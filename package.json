@@ -1,19 +1,70 @@
 {
-  "name": "we-blog",
-  "exports": {
-    ".": "./src/index.ts"
-  },
+  "name": "@ankred/we-blog",
+  "appTitle": "We-Blog",
+  "private": true,
+  "version": "1.0.0-pre.1",
+  "type": "module",
+  "description": "Astro + Svelte 5 製の汎用静的ブログライブラリ＋軽量ブラウザ CMS",
   "main": "./src/index.ts",
   "module": "./src/index.ts",
-  "type": "module",
-  "private": true,
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./cms": "./src/cms/Dashboard.svelte",
+    "./types": "./src/core/types.ts",
+    "./githubClient": "./src/core/githubClient.ts"
+  },
+  "author": {
+    "name": "ANKRED",
+    "url": "https://ank.red",
+    "social": {
+      "x": "https://x.com/_ankred",
+      "misskey": "https://misskey.io/@Ankred"
+    }
+  },
+  "homepage": "https://github.com/Ank-red/we-blog",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Ank-red/we-blog.git"
+  },
+  "bugs": {
+    "url": "https://github.com/Ank-red/we-blog/issues"
+  },
+  "license": "GPL-3.0-only",
   "scripts": {
     "dev": "astro dev",
     "build": "astro build",
-    "preview": "astro preview"
+    "preview": "astro preview",
+    "check": "svelte-check --tsconfig ./tsconfig.json && bun check --no-script && bun fmt",
+    "check:ci": "svelte-check --tsconfig ./tsconfig.json && bun check --no-script && bun fmt --check",
+    "test": "bun test",
+    "update": "bun update",
+    "context": "ank-context",
+    "changelog": "ank-changelog",
+    "release:patch": "ank-release patch",
+    "release:minor": "ank-release minor",
+    "release:major": "ank-release major",
+    "release:pre": "ank-release pre",
+    "release:r": "ank-release release"
+  },
+  "toolkitDev": {
+    "release": {
+      "changelogFile": "README/CHANGELOG.md"
+    },
+    "context": {
+      "outputFile": "context_we-blog.md"
+    },
+    "releaseNotes": {
+      "intro": "We-Blog の最新リリースです。"
+    }
+  },
+  "dependencies": {
+    "beercss": "^5.0.3"
   },
   "devDependencies": {
-    "@types/bun": "latest"
+    "@ankred/toolkit-dev": "github:Ank-red/toolkit-dev#v1.0.0-pre.3",
+    "@types/bun": "^1.4.5",
+    "svelte-check": "^4.7.9"
   },
   "peerDependencies": {
     "typescript": "^6.0.3",

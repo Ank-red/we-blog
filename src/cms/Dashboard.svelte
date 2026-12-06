@@ -1,160 +1,182 @@
 <script lang="ts">
   import { onMount } from "svelte";
+  import type {
+    WeBlogRepoConfig,
+    WeBlogThemeConfig,
+    WeBlogThemeMode,
+    WeBlogThemePreset,
+  } from "../core/types.ts";
+  import { CmsDashboardState } from "../states/cmsState.svelte.ts";
 
-  let token = "";
-  let isSaved = false;
-  let statusMessage = "";
+  interface Props {
+    repoConfig?: WeBlogRepoConfig;
+    initialTheme?: Partial<WeBlogThemeConfig>;
+  }
 
-  // 画面がブラウザで読み込まれた時にlocalStorageから復元
+  const { repoConfig, initialTheme }: Props = $props();
+  const cms = new CmsDashboardState();
+
   onMount(() => {
-    const savedToken = localStorage.getItem("we_blog_pat");
-    if (savedToken) {
-      token = savedToken;
-      isSaved = true;
-    }
+    cms.hydrate({ repoConfig, initialTheme });
   });
 
-  // 保存ボタンが押された時の処理
-  function handleSave() {
-    if (token.trim() === "") {
-      alert("トークンが空です");
-      return;
-    }
-    localStorage.setItem("we_blog_pat", token);
-    isSaved = true;
-    alert("GitHubトークンを保存しました！");
+  function onModeChange(event: Event): void {
+    const value = (event.currentTarget as HTMLSelectElement)
+      .value as WeBlogThemeMode;
+    cms.updateTheme({ mode: value });
   }
 
-  // リセット（削除）ボタンの処理
-  function handleReset() {
-    localStorage.removeItem("we_blog_pat");
-    token = "";
-    isSaved = false;
-    alert("保存されているトークンを削除しました");
+  function onPresetChange(event: Event): void {
+    const value = (event.currentTarget as HTMLSelectElement)
+      .value as WeBlogThemePreset;
+    cms.updateTheme({ preset: value });
   }
 
-  // 【追加】日本語を安全にBase64エンコードする関数
-  function encodeToBase64(text: string): string {
-    const bytes = new TextEncoder().encode(text);
-    const binaryString = Array.from(bytes, (byte) =>
-      String.fromCharCode(byte),
-    ).join("");
-    return btoa(binaryString);
-  }
-
-  // GitHubにファイルを送信（作成・更新）するテスト関数
-  async function handleCreateFile() {
-    if (!token) {
-      alert("先にGitHubトークンを保存してください");
-      return;
-    }
-
-    statusMessage = "GitHubにファイルを送信中...";
-
-    // リポジトリの情報やパス
-    const owner = "Ank-red";
-    const repo = "we-blog_template";
-    const path = "content/article/test_0.md";
-
-    // 日本語を含む文字列を安全にエンコードする
-    const rawContent = `---
-title: "テスト投稿 0"
-date: "2026-06-12"
----
-これはCMSからAPI経由で作成したテスト記事です。（日本語対応版）`;
-
-    const content = encodeToBase64(rawContent);
-
-    try {
-      const response = await fetch(
-        `https://api.github.com/repos/${owner}/${repo}/contents/${path}`,
-        {
-          method: "PUT",
-          headers: {
-            Authorization: `Bearer ${token}`,
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            message: "CMSから記事を追加",
-            content: content,
-          }),
-        },
-      );
-
-      if (response.ok) {
-        statusMessage = "ファイルの作成に成功しました！";
-      } else {
-        const errorData = await response.json();
-        statusMessage = `エラー: ${errorData.message}`;
-      }
-    } catch (error: any) {
-      statusMessage = `通信エラーが発生しました: ${error.message}`;
-    }
+  function onPrimaryColorChange(event: Event): void {
+    const value = (event.currentTarget as HTMLInputElement).value;
+    cms.updateTheme({ primaryColor: value });
   }
 </script>
 
-<div class="admin-container">
-  <h2>ANKRED CMS (Svelte)</h2>
+<main
+  class="we-blog-cms responsive"
+  class:dark={cms.theme.mode === "dark"}
+  class:light={cms.theme.mode === "light"}
+  data-theme-preset={cms.theme.preset}
+  style:--we-blog-primary={cms.theme.primaryColor ?? "#6750a4"}
+>
+  <header class="row">
+    <h5 class="max">We-Blog CMS</h5>
+    <span class="chip">
+      {cms.isSaved ? "トークン保存済" : "未認証"}
+    </span>
+  </header>
 
-  <div class="panel">
-    <h3>GitHub認証設定</h3>
-    <p class="status-text">
-      状態:
-      {#if isSaved}
-        <span style="color: green;">トークンが保存されています</span>
-      {:else}
-        <span style="color: gray;">未設定</span>
-      {/if}
-    </p>
-
-    <input
-      type="password"
-      bind:value={token}
-      placeholder="Fine-grained PAT を入力"
-    />
-
-    <div class="button-group">
-      <button on:click={handleSave}>保存</button>
-      <button on:click={handleReset} style="background-color: #ffcccc;"
-        >クリア</button
-      >
+  <article class="border round padding">
+    <h6>GitHub 認証・リポジトリ設定</h6>
+    <div class="grid">
+      <div class="s12 m6 field label border">
+        <input id="wb-owner" type="text" bind:value={cms.repoConfig.owner} />
+        <label for="wb-owner">Owner</label>
+      </div>
+      <div class="s12 m6 field label border">
+        <input id="wb-repo" type="text" bind:value={cms.repoConfig.repo} />
+        <label for="wb-repo">Repository</label>
+      </div>
+      <div class="s12 m6 field label border">
+        <input id="wb-branch" type="text" bind:value={cms.repoConfig.branch} />
+        <label for="wb-branch">Branch</label>
+      </div>
+      <div class="s12 m6 field label border">
+        <input
+          id="wb-content-dir"
+          type="text"
+          bind:value={cms.repoConfig.contentDir}
+        />
+        <label for="wb-content-dir">Content Directory</label>
+      </div>
+      <div class="s12 field label border">
+        <input
+          id="wb-token"
+          type="password"
+          bind:value={cms.token}
+          placeholder="Fine-grained PAT"
+        />
+        <label for="wb-token">GitHub Fine-grained PAT</label>
+      </div>
     </div>
-  </div>
-  <div class="panel" style="margin-top: 15px;">
-    <h3>記事の送信テスト</h3>
-    <button on:click={handleCreateFile}>テスト記事を送信</button>
-    <p>{statusMessage}</p>
-  </div>
-</div>
+    <nav>
+      <button type="button" onclick={() => cms.saveToken()}>保存</button>
+      <button type="button" class="border" onclick={() => cms.clearToken()}>
+        クリア
+      </button>
+    </nav>
+  </article>
+
+  <article class="border round padding">
+    <h6>テーマ設定</h6>
+    <div class="grid">
+      <div class="s12 m4 field label border">
+        <select
+          id="wb-theme-mode"
+          value={cms.theme.mode}
+          onchange={onModeChange}
+        >
+          <option value="auto">自動 (Device)</option>
+          <option value="light">ライト</option>
+          <option value="dark">ダーク</option>
+        </select>
+        <label for="wb-theme-mode">カラーモード</label>
+      </div>
+      <div class="s12 m4 field label border">
+        <select
+          id="wb-theme-preset"
+          value={cms.theme.preset}
+          onchange={onPresetChange}
+        >
+          <option value="beercss">BeerCSS (既定)</option>
+          <option value="custom">カスタム</option>
+        </select>
+        <label for="wb-theme-preset">UI プリセット</label>
+      </div>
+      <div class="s12 m4 field label border">
+        <input
+          id="wb-theme-color"
+          type="color"
+          value={cms.theme.primaryColor ?? "#6750a4"}
+          oninput={onPrimaryColorChange}
+        />
+        <label for="wb-theme-color">アクセントカラー</label>
+      </div>
+    </div>
+  </article>
+
+  <article class="border round padding">
+    <h6>記事の作成・送信</h6>
+    <div class="grid">
+      <div class="s12 m6 field label border">
+        <input id="wb-slug" type="text" bind:value={cms.slug} />
+        <label for="wb-slug">ファイル名 (slug)</label>
+      </div>
+      <div class="s12 m6 field label border">
+        <input id="wb-date" type="date" bind:value={cms.date} />
+        <label for="wb-date">日付</label>
+      </div>
+      <div class="s12 field label border">
+        <input id="wb-title" type="text" bind:value={cms.title} />
+        <label for="wb-title">タイトル</label>
+      </div>
+      <div class="s12 field textarea label border">
+        <textarea id="wb-body" rows="8" bind:value={cms.body}></textarea>
+        <label for="wb-body">本文 (Markdown)</label>
+      </div>
+    </div>
+    <nav>
+      <button
+        type="button"
+        disabled={!cms.canSubmit}
+        onclick={() => cms.submitArticle()}
+      >
+        {cms.isSubmitting ? "送信中..." : "記事を送信"}
+      </button>
+    </nav>
+    {#if cms.statusMessage}
+      <p class="status-message">{cms.statusMessage}</p>
+    {/if}
+  </article>
+</main>
 
 <style>
-  .admin-container {
-    padding: 20px;
-    font-family: sans-serif;
+  .we-blog-cms {
+    display: grid;
+    gap: 1rem;
+    padding: 1.5rem;
+    max-width: 960px;
+    margin: 0 auto;
   }
-  .panel {
-    background: #f4f4f4;
-    padding: 15px;
-    border-radius: 6px;
-    margin-top: 10px;
-  }
-  .status-text {
-    font-size: 0.9em;
-    margin-bottom: 8px;
-  }
-  input {
-    padding: 8px;
-    width: 300px;
-    margin-right: 8px;
-  }
-  .button-group {
-    margin-top: 10px;
-  }
-  button {
-    padding: 8px 16px;
-    cursor: pointer;
-    border-radius: 4px;
-    border: 1px solid #ccc;
-    margin-right: 6px;
+
+  .status-message {
+    margin-top: 0.75rem;
+    font-size: 0.95rem;
   }
 </style>
