@@ -33,10 +33,17 @@ export {
 } from "./core/feedSeo.ts";
 export {
   buildArticleFilePath,
+  buildAssetFilePath,
   DEFAULT_PAT_STORAGE_KEY,
+  DEFAULT_REPO_STORAGE_KEY,
+  DEFAULT_STORAGE_MODE_KEY,
   DEFAULT_THEME_STORAGE_KEY,
+  decodeBase64ToUtf8,
+  encodeBytesToBase64,
+  encodeGitHubPath,
   encodeUtf8ToBase64,
   WeBlogGithubClient,
+  type FetchLike,
   type KeyValueStorage,
 } from "./core/githubClient.ts";
 export {

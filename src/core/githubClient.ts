@@ -1,26 +1,104 @@
+import { buildArticleMarkdown, parseArticleMarkdown } from "./markdown.ts";
 import type {
+  WeBlogCmsArticleSummary,
+  WeBlogConnectionResult,
+  WeBlogDeleteResult,
+  WeBlogGetArticleResult,
+  WeBlogListArticlesResult,
   WeBlogPublishInput,
   WeBlogPublishResult,
   WeBlogRepoConfig,
+  WeBlogStorageMode,
   WeBlogThemeConfig,
+  WeBlogUploadImageResult,
 } from "./types.ts";
 
-/** PAT 保存用の既定 localStorage キー */
+export { buildArticleMarkdown };
+
+/** PAT 保存用の既定ストレージキー */
 export const DEFAULT_PAT_STORAGE_KEY = "we_blog_pat";
 
-/** テーマ設定保存用の既定 localStorage キー */
+/** テーマ設定保存用の既定ストレージキー */
 export const DEFAULT_THEME_STORAGE_KEY = "we_blog_theme";
+
+/** リポジトリ設定保存用の既定ストレージキー */
+export const DEFAULT_REPO_STORAGE_KEY = "we_blog_repo";
+
+/** ストレージモード（local / session）保存用の既定ストレージキー */
+export const DEFAULT_STORAGE_MODE_KEY = "we_blog_storage_mode";
+
+/** fetch 互換の関数型（標準 fetch およびテスト用モック対応） */
+export type FetchLike = (
+  input: string | URL | Request,
+  init?: RequestInit,
+) => Promise<Response>;
+
+/**
+ * バイト列を Base64 文字列へエンコードする
+ */
+export function encodeBytesToBase64(bytes: Uint8Array): string {
+  const chunkSize = 0x8000;
+  let binary = "";
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    const chunk = bytes.subarray(i, i + chunkSize);
+    for (const byte of chunk) {
+      binary += String.fromCharCode(byte);
+    }
+  }
+  return btoa(binary);
+}
 
 /**
  * UTF-8 文字列（日本語を含む）を安全に Base64 エンコードする
  */
 export function encodeUtf8ToBase64(text: string): string {
   const bytes = new TextEncoder().encode(text);
-  let binary = "";
-  for (const byte of bytes) {
-    binary += String.fromCharCode(byte);
+  return encodeBytesToBase64(bytes);
+}
+
+/**
+ * Base64 文字列（改行・空白を含む GitHub API レスポンス対応）を UTF-8 文字列へデコードする
+ */
+export function decodeBase64ToUtf8(base64: string): string {
+  const cleaned = base64.replace(/\s+/g, "");
+  if (!cleaned) return "";
+  const binary = atob(cleaned);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) {
+    bytes[i] = binary.charCodeAt(i);
   }
-  return btoa(binary);
+  return new TextDecoder("utf-8").decode(bytes);
+}
+
+/**
+ * リポジトリ内パスをスラッシュ区切りのセグメント単位で URL エンコードする
+ */
+export function encodeGitHubPath(path: string): string {
+  return path
+    .replace(/\\/g, "/")
+    .replace(/^\/+|\/+$/g, "")
+    .split("/")
+    .filter((segment) => segment.length > 0)
+    .map((segment) => encodeURIComponent(segment))
+    .join("/");
+}
+
+/**
+ * パス文字列を正規化しパストラバーサルを検証する
+ */
+function sanitizePathSegment(raw: string, errorMessage: string): string {
+  const normalized = raw
+    .trim()
+    .replace(/\\/g, "/")
+    .replace(/^\/+|\/+$/g, "");
+  const segments = normalized.split("/");
+  if (
+    !normalized ||
+    segments.some((seg) => seg === "" || seg === "." || seg === "..")
+  ) {
+    throw new Error(errorMessage);
+  }
+  return normalized;
 }
 
 /**
@@ -28,82 +106,279 @@ export function encodeUtf8ToBase64(text: string): string {
  */
 export function buildArticleFilePath(contentDir: string, slug: string): string {
   const cleanDir = contentDir.replace(/\\/g, "/").replace(/^\/+|\/+$/g, "");
-  const cleanSlug = slug
-    .trim()
-    .replace(/\\/g, "/")
-    .replace(/^\/+|\/+$/g, "");
-
-  if (!cleanSlug || cleanSlug.includes("..")) {
-    throw new Error("有効な記事ファイル名（slug）を指定してください");
-  }
-
-  const fileName = cleanSlug.endsWith(".md") ? cleanSlug : `${cleanSlug}.md`;
+  const cleanSlug = sanitizePathSegment(
+    slug,
+    "有効な記事ファイル名（slug）を指定してください",
+  );
+  const fileName = /\.(md|mdx)$/i.test(cleanSlug)
+    ? cleanSlug
+    : `${cleanSlug}.md`;
   return cleanDir ? `${cleanDir}/${fileName}` : fileName;
 }
 
 /**
- * frontmatter 付きの Markdown 記事文字列を組み立てる
+ * 画像ファイル名と格納ディレクトリから安全なアセット保存パスを構築する
  */
-export function buildArticleMarkdown(input: WeBlogPublishInput): string {
-  const safeTitle = input.title.replace(/"/g, '\\"').trim();
-  const safeDate = input.date.trim();
-  const body = input.body.trimEnd();
-  return `---\ntitle: "${safeTitle}"\ndate: "${safeDate}"\n---\n\n${body}\n`;
+export function buildAssetFilePath(
+  assetsDir: string,
+  fileName: string,
+): string {
+  const cleanDir = assetsDir.replace(/\\/g, "/").replace(/^\/+|\/+$/g, "");
+  const cleanFileName = sanitizePathSegment(
+    fileName,
+    "有効な画像ファイル名を指定してください",
+  );
+  return cleanDir ? `${cleanDir}/${cleanFileName}` : cleanFileName;
 }
 
-/** Storage 抽象（ブラウザ `localStorage` およびテスト用モック対応） */
+/**
+ * アセットのリポジトリパスから Markdown 埋め込み用パスを導出する
+ */
+function toMarkdownAssetPath(repoPath: string): string {
+  const normalized = repoPath.replace(/^\/+/, "");
+  if (normalized.startsWith("public/")) {
+    return `/${normalized.slice("public/".length)}`;
+  }
+  return `/${normalized}`;
+}
+
+/**
+ * ファイル名から拡張子を除去したスラグを抽出する
+ */
+function stripMarkdownExtension(fileName: string): string {
+  return fileName.replace(/\.(md|mdx)$/i, "");
+}
+
+/** Storage 抽象（ブラウザ `localStorage` / `sessionStorage` およびテスト用モック対応） */
 export interface KeyValueStorage {
   getItem(key: string): string | null;
   setItem(key: string, value: string): void;
   removeItem(key: string): void;
 }
 
+/** GitHub API エラーレスポンスの部分型 */
+interface GitHubErrorPayload {
+  message?: string;
+}
+
+/** GitHub Contents API の単一アイテムレスポンス部分型 */
+interface GitHubContentItem {
+  type?: string;
+  name?: string;
+  path?: string;
+  sha?: string;
+  size?: number;
+  content?: string;
+  encoding?: string;
+  html_url?: string;
+  download_url?: string;
+}
+
+/** GitHub Contents PUT レスポンス部分型 */
+interface GitHubWriteResponse {
+  content?: {
+    path?: string;
+    sha?: string;
+    download_url?: string;
+  };
+}
+
+/** GitHub Repo メタデータ部分型 */
+interface GitHubRepoResponse {
+  default_branch?: string;
+  permissions?: {
+    push?: boolean;
+    pull?: boolean;
+    admin?: boolean;
+  };
+}
+
 /**
- * GitHub Contents API を介して記事を作成・更新するサービスクラス
+ * GitHub API リクエスト用の共通ヘッダーを構築する
+ */
+function buildAuthHeaders(
+  cleanToken: string,
+  hasJsonBody = false,
+): Record<string, string> {
+  const headers: Record<string, string> = {
+    Authorization: `Bearer ${cleanToken}`,
+    Accept: "application/vnd.github+json",
+  };
+  if (hasJsonBody) {
+    headers["Content-Type"] = "application/json";
+  }
+  return headers;
+}
+
+/**
+ * GitHub API エラーレスポンスから安全なエラーメッセージを取り出す
+ */
+async function readGitHubErrorMessage(response: Response): Promise<string> {
+  const errorData = (await response
+    .json()
+    .catch(() => ({}))) as GitHubErrorPayload;
+  return errorData.message ?? response.statusText ?? "不明なエラー";
+}
+
+/**
+ * GitHub Contents API を介して記事・画像を管理するサービスクラス
  */
 export class WeBlogGithubClient {
   readonly storageKey: string;
   readonly themeStorageKey: string;
-  private readonly storage: KeyValueStorage | null;
+  readonly repoStorageKey: string;
+  readonly storageModeKey: string;
+  private readonly localStorageRef: KeyValueStorage | null;
+  private readonly sessionStorageRef: KeyValueStorage | null;
 
   constructor(options?: {
     storage?: KeyValueStorage | null;
+    sessionStorage?: KeyValueStorage | null;
     storageKey?: string;
     themeStorageKey?: string;
+    repoStorageKey?: string;
+    storageModeKey?: string;
   }) {
     this.storageKey = options?.storageKey ?? DEFAULT_PAT_STORAGE_KEY;
     this.themeStorageKey =
       options?.themeStorageKey ?? DEFAULT_THEME_STORAGE_KEY;
-    this.storage =
+    this.repoStorageKey = options?.repoStorageKey ?? DEFAULT_REPO_STORAGE_KEY;
+    this.storageModeKey = options?.storageModeKey ?? DEFAULT_STORAGE_MODE_KEY;
+
+    this.localStorageRef =
       options?.storage !== undefined
         ? options.storage
         : typeof globalThis.localStorage !== "undefined"
           ? globalThis.localStorage
           : null;
+
+    this.sessionStorageRef =
+      options?.sessionStorage !== undefined
+        ? options.sessionStorage
+        : options?.storage !== undefined
+          ? null
+          : typeof globalThis.sessionStorage !== "undefined"
+            ? globalThis.sessionStorage
+            : null;
+  }
+
+  /** トークン保存先モード（`local` / `session`）を読み込む */
+  loadStorageMode(): WeBlogStorageMode {
+    const raw = this.localStorageRef?.getItem(this.storageModeKey);
+    return raw === "session" ? "session" : "local";
+  }
+
+  /** トークン保存先モード（`local` / `session`）を保存する */
+  saveStorageMode(mode: WeBlogStorageMode): void {
+    const normalized: WeBlogStorageMode =
+      mode === "session" ? "session" : "local";
+    this.localStorageRef?.setItem(this.storageModeKey, normalized);
+  }
+
+  /** 指定モード（省略時は現在設定）に応じたトークン用ストレージを返す */
+  private resolveTokenStorage(
+    mode?: WeBlogStorageMode,
+  ): KeyValueStorage | null {
+    const effective = mode ?? this.loadStorageMode();
+    if (effective === "session") {
+      return this.sessionStorageRef ?? this.localStorageRef;
+    }
+    return this.localStorageRef;
   }
 
   /** 保存済みの Fine-grained PAT を読み込む */
-  loadToken(): string {
-    return this.storage?.getItem(this.storageKey) ?? "";
+  loadToken(mode?: WeBlogStorageMode): string {
+    const primary = this.resolveTokenStorage(mode);
+    const saved = primary?.getItem(this.storageKey);
+    if (saved) return saved;
+    if (mode === undefined && this.loadStorageMode() === "local") {
+      return this.sessionStorageRef?.getItem(this.storageKey) ?? "";
+    }
+    return "";
   }
 
-  /** Fine-grained PAT を保存する */
-  saveToken(token: string): void {
+  /** Fine-grained PAT を選択中ストレージへ保存し、別側ストレージの古い値を消去する */
+  saveToken(token: string, mode?: WeBlogStorageMode): void {
     const trimmed = token.trim();
     if (!trimmed) {
       throw new Error("GitHub トークンが空です");
     }
-    this.storage?.setItem(this.storageKey, trimmed);
+    const targetMode = mode ?? this.loadStorageMode();
+    if (mode) {
+      this.saveStorageMode(targetMode);
+    }
+    const target = this.resolveTokenStorage(targetMode);
+    const opposite =
+      targetMode === "session" ? this.localStorageRef : this.sessionStorageRef;
+
+    target?.setItem(this.storageKey, trimmed);
+    if (opposite && opposite !== target) {
+      opposite.removeItem(this.storageKey);
+    }
   }
 
-  /** 保存済み PAT を削除する */
+  /** 保存済み PAT を全ストレージから削除する */
   clearToken(): void {
-    this.storage?.removeItem(this.storageKey);
+    this.localStorageRef?.removeItem(this.storageKey);
+    this.sessionStorageRef?.removeItem(this.storageKey);
+  }
+
+  /** リポジトリ接続設定を読み込む */
+  loadRepoConfig(fallback: WeBlogRepoConfig): WeBlogRepoConfig {
+    const raw = this.localStorageRef?.getItem(this.repoStorageKey);
+    if (!raw) return fallback;
+    try {
+      const parsed = JSON.parse(raw) as Partial<WeBlogRepoConfig>;
+      return {
+        owner:
+          typeof parsed.owner === "string" && parsed.owner.trim()
+            ? parsed.owner.trim()
+            : fallback.owner,
+        repo:
+          typeof parsed.repo === "string" && parsed.repo.trim()
+            ? parsed.repo.trim()
+            : fallback.repo,
+        branch:
+          typeof parsed.branch === "string" && parsed.branch.trim()
+            ? parsed.branch.trim()
+            : fallback.branch,
+        contentDir:
+          typeof parsed.contentDir === "string" && parsed.contentDir.trim()
+            ? parsed.contentDir.trim()
+            : fallback.contentDir,
+        assetsDir:
+          typeof parsed.assetsDir === "string" && parsed.assetsDir.trim()
+            ? parsed.assetsDir.trim()
+            : fallback.assetsDir,
+      };
+    } catch {
+      return fallback;
+    }
+  }
+
+  /** リポジトリ接続設定を永続化する */
+  saveRepoConfig(config: WeBlogRepoConfig): void {
+    const normalized: WeBlogRepoConfig = {
+      owner: config.owner.trim(),
+      repo: config.repo.trim(),
+      branch: config.branch?.trim() || "prime",
+      contentDir: config.contentDir?.trim() || "content/article",
+      assetsDir: config.assetsDir?.trim() || "public/images",
+    };
+    this.localStorageRef?.setItem(
+      this.repoStorageKey,
+      JSON.stringify(normalized),
+    );
+  }
+
+  /** 永続化されたリポジトリ接続設定を削除する */
+  clearRepoConfig(): void {
+    this.localStorageRef?.removeItem(this.repoStorageKey);
   }
 
   /** 管理画面テーマ設定を読み込む */
   loadTheme(fallback: WeBlogThemeConfig): WeBlogThemeConfig {
-    const raw = this.storage?.getItem(this.themeStorageKey);
+    const raw = this.localStorageRef?.getItem(this.themeStorageKey);
     if (!raw) return fallback;
     try {
       const parsed = JSON.parse(raw) as Partial<WeBlogThemeConfig>;
@@ -128,24 +403,21 @@ export class WeBlogGithubClient {
 
   /** 管理画面テーマ設定を保存する */
   saveTheme(theme: WeBlogThemeConfig): void {
-    this.storage?.setItem(this.themeStorageKey, JSON.stringify(theme));
+    this.localStorageRef?.setItem(this.themeStorageKey, JSON.stringify(theme));
   }
 
-  /**
-   * 指定リポジトリへ Markdown 記事を作成（または上書き更新）する
-   */
-  async publishArticle(
+  /** 共通の owner / repo / token バリデーション */
+  private validateCredentials(
     repoConfig: WeBlogRepoConfig,
     token: string,
-    input: WeBlogPublishInput,
-    fetchImpl: typeof fetch = fetch,
-  ): Promise<WeBlogPublishResult> {
+  ):
+    | { ok: true; owner: string; repo: string; cleanToken: string }
+    | { ok: false; message: string } {
     const owner = repoConfig.owner.trim();
     const repo = repoConfig.repo.trim();
     if (!owner || !repo) {
       return {
         ok: false,
-        path: "",
         message: "リポジトリの owner / repo が設定されていません",
       };
     }
@@ -153,62 +425,580 @@ export class WeBlogGithubClient {
     if (!cleanToken) {
       return {
         ok: false,
-        path: "",
         message: "先に GitHub トークンを保存してください",
       };
     }
+    return { ok: true, owner, repo, cleanToken };
+  }
 
-    const filePath = buildArticleFilePath(
-      repoConfig.contentDir ?? "content/article",
-      input.slug,
+  /**
+   * 対象リポジトリへの接続・認証および書き込み権限を確認する
+   */
+  async verifyConnection(
+    repoConfig: WeBlogRepoConfig,
+    token: string,
+    fetchImpl: FetchLike = fetch,
+  ): Promise<WeBlogConnectionResult> {
+    const valid = this.validateCredentials(repoConfig, token);
+    if (!valid.ok) {
+      return { ok: false, message: valid.message };
+    }
+
+    const url = `https://api.github.com/repos/${encodeURIComponent(valid.owner)}/${encodeURIComponent(valid.repo)}`;
+
+    try {
+      const response = await fetchImpl(url, {
+        method: "GET",
+        headers: buildAuthHeaders(valid.cleanToken),
+      });
+
+      if (response.ok) {
+        const data = (await response
+          .json()
+          .catch(() => ({}))) as GitHubRepoResponse;
+        const canPush = data.permissions?.push;
+        const permissionNote =
+          canPush === false
+            ? "（読み取り専用権限のため記事の保存はできません）"
+            : "";
+        return {
+          ok: true,
+          defaultBranch: data.default_branch,
+          permissions: data.permissions,
+          status: response.status,
+          message: `接続に成功しました (${valid.owner}/${valid.repo})${permissionNote}`,
+        };
+      }
+
+      if (response.status === 401) {
+        return {
+          ok: false,
+          status: 401,
+          message:
+            "認証に失敗しました (401)。Fine-grained PAT が有効か確認してください",
+        };
+      }
+      if (response.status === 403) {
+        return {
+          ok: false,
+          status: 403,
+          message:
+            "リポジトリへのアクセス権限がありません (403)。PAT の権限設定を確認してください",
+        };
+      }
+      if (response.status === 404) {
+        return {
+          ok: false,
+          status: 404,
+          message:
+            "リポジトリが見つかりません (404)。owner / repo 名または PAT の対象リポジトリ設定を確認してください",
+        };
+      }
+
+      const apiMsg = await readGitHubErrorMessage(response);
+      return {
+        ok: false,
+        status: response.status,
+        message: `GitHub API エラー (${response.status}): ${apiMsg}`,
+      };
+    } catch (err) {
+      return {
+        ok: false,
+        message: `通信エラーが発生しました: ${err instanceof Error ? err.message : String(err)}`,
+      };
+    }
+  }
+
+  /**
+   * 指定ディレクトリの Markdown 記事一覧を取得する
+   */
+  async listArticles(
+    repoConfig: WeBlogRepoConfig,
+    token: string,
+    fetchImpl: FetchLike = fetch,
+  ): Promise<WeBlogListArticlesResult> {
+    const valid = this.validateCredentials(repoConfig, token);
+    if (!valid.ok) {
+      return { ok: false, items: [], message: valid.message };
+    }
+
+    const contentDir = (repoConfig.contentDir ?? "content/article")
+      .replace(/\\/g, "/")
+      .replace(/^\/+|\/+$/g, "");
+    const encodedDir = encodeGitHubPath(contentDir);
+    const branch = repoConfig.branch?.trim();
+    const query = branch ? `?ref=${encodeURIComponent(branch)}` : "";
+    const contentsPath = encodedDir ? `/contents/${encodedDir}` : "/contents";
+    const url = `https://api.github.com/repos/${encodeURIComponent(valid.owner)}/${encodeURIComponent(valid.repo)}${contentsPath}${query}`;
+
+    try {
+      const response = await fetchImpl(url, {
+        method: "GET",
+        headers: buildAuthHeaders(valid.cleanToken),
+      });
+
+      if (response.status === 404) {
+        return {
+          ok: true,
+          items: [],
+          status: 404,
+          message: `ディレクトリ (${contentDir || "/"}) にまだ記事がありません`,
+        };
+      }
+
+      if (!response.ok) {
+        const apiMsg = await readGitHubErrorMessage(response);
+        return {
+          ok: false,
+          items: [],
+          status: response.status,
+          message: `記事一覧の取得に失敗しました (${response.status}): ${apiMsg}`,
+        };
+      }
+
+      const raw = (await response.json()) as unknown;
+      if (!Array.isArray(raw)) {
+        return {
+          ok: false,
+          items: [],
+          status: response.status,
+          message: "指定された contentDir はディレクトリではありません",
+        };
+      }
+
+      const items: WeBlogCmsArticleSummary[] = [];
+      for (const entry of raw) {
+        const item = entry as GitHubContentItem;
+        if (
+          item.type !== "file" ||
+          typeof item.name !== "string" ||
+          !/\.(md|mdx)$/i.test(item.name) ||
+          typeof item.path !== "string" ||
+          typeof item.sha !== "string"
+        ) {
+          continue;
+        }
+        items.push({
+          name: item.name,
+          slug: stripMarkdownExtension(item.name),
+          path: item.path,
+          sha: item.sha,
+          size: typeof item.size === "number" ? item.size : 0,
+          htmlUrl: item.html_url,
+        });
+      }
+
+      items.sort((a, b) => a.name.localeCompare(b.name, "ja"));
+
+      return {
+        ok: true,
+        items,
+        status: response.status,
+        message: `${items.length} 件の記事を取得しました`,
+      };
+    } catch (err) {
+      return {
+        ok: false,
+        items: [],
+        message: `通信エラーが発生しました: ${err instanceof Error ? err.message : String(err)}`,
+      };
+    }
+  }
+
+  /**
+   * 記事のスラグまたはフルパスをリポジトリ内パスへ解決する
+   */
+  private resolveArticlePath(
+    repoConfig: WeBlogRepoConfig,
+    slugOrPath: string,
+  ): string {
+    const contentDir = (repoConfig.contentDir ?? "content/article")
+      .replace(/\\/g, "/")
+      .replace(/^\/+|\/+$/g, "");
+    const cleaned = sanitizePathSegment(
+      slugOrPath,
+      "有効な記事ファイル名（slug または path）を指定してください",
     );
+
+    if (
+      contentDir &&
+      (cleaned === contentDir || cleaned.startsWith(`${contentDir}/`))
+    ) {
+      return /\.(md|mdx)$/i.test(cleaned) ? cleaned : `${cleaned}.md`;
+    }
+    return buildArticleFilePath(contentDir, cleaned);
+  }
+
+  /**
+   * 個別記事の本文・frontmatter・SHA を取得する
+   */
+  async getArticle(
+    repoConfig: WeBlogRepoConfig,
+    token: string,
+    slugOrPath: string,
+    fetchImpl: FetchLike = fetch,
+  ): Promise<WeBlogGetArticleResult> {
+    const valid = this.validateCredentials(repoConfig, token);
+    if (!valid.ok) {
+      return { ok: false, message: valid.message };
+    }
+
+    let filePath: string;
+    try {
+      filePath = this.resolveArticlePath(repoConfig, slugOrPath);
+    } catch (err) {
+      return {
+        ok: false,
+        message: err instanceof Error ? err.message : String(err),
+      };
+    }
+
+    const branch = repoConfig.branch?.trim();
+    const query = branch ? `?ref=${encodeURIComponent(branch)}` : "";
+    const url = `https://api.github.com/repos/${encodeURIComponent(valid.owner)}/${encodeURIComponent(valid.repo)}/contents/${encodeGitHubPath(filePath)}${query}`;
+
+    try {
+      const response = await fetchImpl(url, {
+        method: "GET",
+        headers: buildAuthHeaders(valid.cleanToken),
+      });
+
+      if (!response.ok) {
+        const apiMsg = await readGitHubErrorMessage(response);
+        return {
+          ok: false,
+          status: response.status,
+          message: `記事 (${filePath}) の取得に失敗しました (${response.status}): ${apiMsg}`,
+        };
+      }
+
+      const item = (await response.json()) as GitHubContentItem;
+      if (typeof item.sha !== "string" || typeof item.content !== "string") {
+        return {
+          ok: false,
+          status: response.status,
+          message:
+            "記事データの形式が不正です（content / sha が不足しています）",
+        };
+      }
+
+      const raw = decodeBase64ToUtf8(item.content);
+      const parsed = parseArticleMarkdown(raw);
+      const resolvedPath = item.path ?? filePath;
+      const baseName = resolvedPath.split("/").pop() ?? resolvedPath;
+
+      return {
+        ok: true,
+        status: response.status,
+        article: {
+          slug: stripMarkdownExtension(baseName),
+          path: resolvedPath,
+          sha: item.sha,
+          raw,
+          data: parsed.data,
+          body: parsed.body,
+        },
+        message: `記事 (${resolvedPath}) を読み込みました`,
+      };
+    } catch (err) {
+      return {
+        ok: false,
+        message: `通信エラーが発生しました: ${err instanceof Error ? err.message : String(err)}`,
+      };
+    }
+  }
+
+  /**
+   * 指定リポジトリへ Markdown 記事を作成（または `sha` 指定で上書き更新）する
+   */
+  async publishArticle(
+    repoConfig: WeBlogRepoConfig,
+    token: string,
+    input: WeBlogPublishInput,
+    fetchImpl: FetchLike = fetch,
+  ): Promise<WeBlogPublishResult> {
+    const valid = this.validateCredentials(repoConfig, token);
+    if (!valid.ok) {
+      return {
+        ok: false,
+        path: "",
+        message: valid.message,
+      };
+    }
+
+    let filePath: string;
+    try {
+      filePath = buildArticleFilePath(
+        repoConfig.contentDir ?? "content/article",
+        input.slug,
+      );
+    } catch (err) {
+      return {
+        ok: false,
+        path: "",
+        message: err instanceof Error ? err.message : String(err),
+      };
+    }
+
     const markdown = buildArticleMarkdown(input);
     const encodedContent = encodeUtf8ToBase64(markdown);
+    const sha = input.sha?.trim();
+    const isUpdate = Boolean(sha);
     const commitMessage =
-      input.commitMessage?.trim() || `Add: 記事「${input.title.trim()}」を投稿`;
+      input.commitMessage?.trim() ||
+      (isUpdate
+        ? `Change: 記事「${input.title.trim()}」を更新`
+        : `Add: 記事「${input.title.trim()}」を投稿`);
 
     const payload: Record<string, string> = {
       message: commitMessage,
       content: encodedContent,
     };
+    if (sha) {
+      payload.sha = sha;
+    }
     if (repoConfig.branch?.trim()) {
       payload.branch = repoConfig.branch.trim();
     }
 
+    const url = `https://api.github.com/repos/${encodeURIComponent(valid.owner)}/${encodeURIComponent(valid.repo)}/contents/${encodeGitHubPath(filePath)}`;
+
     try {
-      const response = await fetchImpl(
-        `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/contents/${filePath}`,
-        {
-          method: "PUT",
-          headers: {
-            Authorization: `Bearer ${cleanToken}`,
-            "Content-Type": "application/json",
-            Accept: "application/vnd.github+json",
-          },
-          body: JSON.stringify(payload),
-        },
-      );
+      const response = await fetchImpl(url, {
+        method: "PUT",
+        headers: buildAuthHeaders(valid.cleanToken, true),
+        body: JSON.stringify(payload),
+      });
 
       if (response.ok) {
+        const resData = (await response
+          .json()
+          .catch(() => ({}))) as GitHubWriteResponse;
         return {
           ok: true,
-          path: filePath,
-          message: `記事 (${filePath}) の送信に成功しました`,
+          path: resData.content?.path ?? filePath,
+          sha: resData.content?.sha,
+          status: response.status,
+          message: isUpdate
+            ? `記事 (${filePath}) を更新しました`
+            : `記事 (${filePath}) の送信に成功しました`,
         };
       }
 
-      const errorData = (await response.json().catch(() => ({}))) as {
-        message?: string;
-      };
+      if (response.status === 409) {
+        return {
+          ok: false,
+          path: filePath,
+          status: 409,
+          message:
+            "記事の保存が競合しました (409 Conflict)。リモート側で更新されているため、最新の記事を再読み込みしてからやり直してください",
+        };
+      }
+
+      const apiMsg = await readGitHubErrorMessage(response);
       return {
         ok: false,
         path: filePath,
-        message: `GitHub API エラー (${response.status}): ${errorData.message ?? response.statusText}`,
+        status: response.status,
+        message: `GitHub API エラー (${response.status}): ${apiMsg}`,
       };
     } catch (err) {
       return {
         ok: false,
         path: filePath,
+        message: `通信エラーが発生しました: ${err instanceof Error ? err.message : String(err)}`,
+      };
+    }
+  }
+
+  /**
+   * 指定リポジトリの記事ファイルを削除する
+   */
+  async deleteArticle(
+    repoConfig: WeBlogRepoConfig,
+    token: string,
+    pathOrSlug: string,
+    sha: string,
+    message?: string,
+    fetchImpl: FetchLike = fetch,
+  ): Promise<WeBlogDeleteResult> {
+    const valid = this.validateCredentials(repoConfig, token);
+    if (!valid.ok) {
+      return { ok: false, path: "", message: valid.message };
+    }
+
+    const cleanSha = sha.trim();
+    if (!cleanSha) {
+      return {
+        ok: false,
+        path: "",
+        message: "削除に必要なファイル SHA が指定されていません",
+      };
+    }
+
+    let filePath: string;
+    try {
+      filePath = this.resolveArticlePath(repoConfig, pathOrSlug);
+    } catch (err) {
+      return {
+        ok: false,
+        path: "",
+        message: err instanceof Error ? err.message : String(err),
+      };
+    }
+
+    const payload: Record<string, string> = {
+      message: message?.trim() || `Remove: 記事 (${filePath}) を削除`,
+      sha: cleanSha,
+    };
+    if (repoConfig.branch?.trim()) {
+      payload.branch = repoConfig.branch.trim();
+    }
+
+    const url = `https://api.github.com/repos/${encodeURIComponent(valid.owner)}/${encodeURIComponent(valid.repo)}/contents/${encodeGitHubPath(filePath)}`;
+
+    try {
+      const response = await fetchImpl(url, {
+        method: "DELETE",
+        headers: buildAuthHeaders(valid.cleanToken, true),
+        body: JSON.stringify(payload),
+      });
+
+      if (response.ok) {
+        return {
+          ok: true,
+          path: filePath,
+          status: response.status,
+          message: `記事 (${filePath}) を削除しました`,
+        };
+      }
+
+      if (response.status === 409) {
+        return {
+          ok: false,
+          path: filePath,
+          status: 409,
+          message:
+            "記事の削除が競合しました (409 Conflict)。最新の記事一覧を再読み込みしてからやり直してください",
+        };
+      }
+
+      const apiMsg = await readGitHubErrorMessage(response);
+      return {
+        ok: false,
+        path: filePath,
+        status: response.status,
+        message: `記事の削除に失敗しました (${response.status}): ${apiMsg}`,
+      };
+    } catch (err) {
+      return {
+        ok: false,
+        path: filePath,
+        message: `通信エラーが発生しました: ${err instanceof Error ? err.message : String(err)}`,
+      };
+    }
+  }
+
+  /**
+   * 画像バイナリを Base64 エンコードしてリポジトリの `assetsDir` へアップロードする
+   */
+  async uploadImage(
+    repoConfig: WeBlogRepoConfig,
+    token: string,
+    fileName: string,
+    bytes: Uint8Array,
+    assetsDir?: string,
+    message?: string,
+    fetchImpl: FetchLike = fetch,
+  ): Promise<WeBlogUploadImageResult> {
+    const valid = this.validateCredentials(repoConfig, token);
+    if (!valid.ok) {
+      return {
+        ok: false,
+        path: "",
+        markdownPath: "",
+        message: valid.message,
+      };
+    }
+
+    if (bytes.byteLength === 0) {
+      return {
+        ok: false,
+        path: "",
+        markdownPath: "",
+        message: "空の画像ファイルはアップロードできません",
+      };
+    }
+
+    const targetDir = assetsDir ?? repoConfig.assetsDir ?? "public/images";
+    let filePath: string;
+    try {
+      filePath = buildAssetFilePath(targetDir, fileName);
+    } catch (err) {
+      return {
+        ok: false,
+        path: "",
+        markdownPath: "",
+        message: err instanceof Error ? err.message : String(err),
+      };
+    }
+
+    const payload: Record<string, string> = {
+      message: message?.trim() || `Add: 画像 (${fileName.trim()}) を追加`,
+      content: encodeBytesToBase64(bytes),
+    };
+    if (repoConfig.branch?.trim()) {
+      payload.branch = repoConfig.branch.trim();
+    }
+
+    const url = `https://api.github.com/repos/${encodeURIComponent(valid.owner)}/${encodeURIComponent(valid.repo)}/contents/${encodeGitHubPath(filePath)}`;
+
+    try {
+      const response = await fetchImpl(url, {
+        method: "PUT",
+        headers: buildAuthHeaders(valid.cleanToken, true),
+        body: JSON.stringify(payload),
+      });
+
+      if (response.ok) {
+        const resData = (await response
+          .json()
+          .catch(() => ({}))) as GitHubWriteResponse;
+        const resolvedPath = resData.content?.path ?? filePath;
+        return {
+          ok: true,
+          path: resolvedPath,
+          markdownPath: toMarkdownAssetPath(resolvedPath),
+          sha: resData.content?.sha,
+          downloadUrl: resData.content?.download_url,
+          status: response.status,
+          message: `画像 (${resolvedPath}) をアップロードしました`,
+        };
+      }
+
+      if (response.status === 409 || response.status === 422) {
+        return {
+          ok: false,
+          path: filePath,
+          markdownPath: "",
+          status: response.status,
+          message: `同名の画像ファイルが既に存在するか競合しました (${response.status})。ファイル名を変更して再試行してください`,
+        };
+      }
+
+      const apiMsg = await readGitHubErrorMessage(response);
+      return {
+        ok: false,
+        path: filePath,
+        markdownPath: "",
+        status: response.status,
+        message: `画像のアップロードに失敗しました (${response.status}): ${apiMsg}`,
+      };
+    } catch (err) {
+      return {
+        ok: false,
+        path: filePath,
+        markdownPath: "",
         message: `通信エラーが発生しました: ${err instanceof Error ? err.message : String(err)}`,
       };
     }
