@@ -1,5 +1,19 @@
 # 更新履歴
 
+## [1.0.0-pre.3] - 2026-12-07
+
+### 🛠️ 変更・改善
+
+- CMS 画像 D&D/ペースト・下書き復元・未知 frontmatter 保持・BeerCSS 5 テーマ反映を実装 ([`d7e28e9`](https://github.com/Ank-red/we-blog/commit/d7e28e9))
+- astro:content を @ankred/we-blog/astro へ完全隔離し draft 除外・ヘルパーを拡充 ([`e38ec8f`](https://github.com/Ank-red/we-blog/commit/e38ec8f))
+
+### 🐛 修正
+
+- sanitizeCustomCss のコメント・エスケープ難読化および外部 url(...) 遮断を強化 ([`2c07fb9`](https://github.com/Ank-red/we-blog/commit/2c07fb9))
+- siteThemePath 変更時に旧 siteThemeSha と既定値フラグを即時リセット ([`8944dc1`](https://github.com/Ank-red/we-blog/commit/8944dc1))
+- 上書き防止・mediaDir/mediaPublicPath 注入・PAT マスク・下書き安全保存を実装 ([`6a2e348`](https://github.com/Ank-red/we-blog/commit/6a2e348))
+- 未知 frontmatter 非破壊往復とプロトコル相対 URL XSS 遮断を実装 ([`b84bb77`](https://github.com/Ank-red/we-blog/commit/b84bb77))
+
 ## [1.0.0-pre.2] - 2026-12-07
 
 ### ✨ 追加
