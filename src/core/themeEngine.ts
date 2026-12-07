@@ -222,34 +222,109 @@ function pickContrastColor(backgroundHex: string): string {
 }
 
 /**
- * アクセントカラーと解決済みカラーモードから BeerCSS 互換の `--primary` 系変数マップを算出する
+ * アクセントカラーと解決済みカラーモードから BeerCSS 5 互換の全 M3 テーマ変数マップを算出する
  */
 export function deriveThemePalette(
   primaryColor: string | undefined,
   resolvedMode: "light" | "dark",
+  secondaryColor?: string,
 ): Record<string, string> {
-  const seed = normalizeHexColor(primaryColor);
+  const seed = normalizeHexColor(primaryColor, DEFAULT_PRIMARY_COLOR);
+  const secondarySeed = normalizeHexColor(
+    secondaryColor,
+    DEFAULT_SECONDARY_COLOR,
+  );
 
   if (resolvedMode === "dark") {
     const primary = mixHex(seed, "#ffffff", 0.35);
     const primaryContainer = mixHex(seed, "#121212", 0.45);
+    const secondary = mixHex(secondarySeed, "#ffffff", 0.32);
+    const secondaryContainer = mixHex(secondarySeed, "#121212", 0.42);
+    const tertiary = mixHex(seed, "#efb8c8", 0.55);
+    const tertiaryContainer = mixHex(seed, "#4a2532", 0.55);
     return {
       "--primary": primary,
       "--on-primary": pickContrastColor(primary),
       "--primary-container": primaryContainer,
       "--on-primary-container": pickContrastColor(primaryContainer),
+      "--secondary": secondary,
+      "--on-secondary": pickContrastColor(secondary),
+      "--secondary-container": secondaryContainer,
+      "--on-secondary-container": pickContrastColor(secondaryContainer),
+      "--tertiary": tertiary,
+      "--on-tertiary": pickContrastColor(tertiary),
+      "--tertiary-container": tertiaryContainer,
+      "--on-tertiary-container": pickContrastColor(tertiaryContainer),
+      "--error": "#ffb4ab",
+      "--on-error": "#690005",
+      "--error-container": "#93000a",
+      "--on-error-container": "#ffb4ab",
+      "--background": "#1c1b1e",
+      "--on-background": "#e6e1e6",
+      "--surface": "#141316",
+      "--on-surface": "#e6e1e6",
+      "--surface-variant": "#49454e",
+      "--on-surface-variant": "#cac4cf",
+      "--outline": "#948f99",
+      "--outline-variant": "#49454e",
+      "--inverse-surface": "#e6e1e6",
+      "--inverse-on-surface": "#313033",
+      "--inverse-primary": seed,
+      "--surface-dim": "#141316",
+      "--surface-bright": "#3a383c",
+      "--surface-container-lowest": "#0f0e11",
+      "--surface-container-low": "#1c1b1e",
+      "--surface-container": "#201f22",
+      "--surface-container-high": "#2b292d",
+      "--surface-container-highest": "#363438",
       "--we-blog-primary": primary,
+      "--we-blog-secondary": secondary,
     };
   }
 
   const primary = seed;
   const primaryContainer = mixHex(seed, "#ffffff", 0.78);
+  const secondary = secondarySeed;
+  const secondaryContainer = mixHex(secondarySeed, "#ffffff", 0.78);
+  const tertiary = mixHex(seed, "#7e5260", 0.5);
+  const tertiaryContainer = mixHex(seed, "#ffd9e3", 0.7);
   return {
     "--primary": primary,
     "--on-primary": pickContrastColor(primary),
     "--primary-container": primaryContainer,
     "--on-primary-container": pickContrastColor(primaryContainer),
+    "--secondary": secondary,
+    "--on-secondary": pickContrastColor(secondary),
+    "--secondary-container": secondaryContainer,
+    "--on-secondary-container": pickContrastColor(secondaryContainer),
+    "--tertiary": tertiary,
+    "--on-tertiary": pickContrastColor(tertiary),
+    "--tertiary-container": tertiaryContainer,
+    "--on-tertiary-container": pickContrastColor(tertiaryContainer),
+    "--error": "#ba1a1a",
+    "--on-error": "#ffffff",
+    "--error-container": "#ffdad6",
+    "--on-error-container": "#410002",
+    "--background": "#fffbff",
+    "--on-background": "#1c1b1e",
+    "--surface": "#fdf8fd",
+    "--on-surface": "#1c1b1e",
+    "--surface-variant": "#e7e0eb",
+    "--on-surface-variant": "#49454e",
+    "--outline": "#7a757f",
+    "--outline-variant": "#cac4cf",
+    "--inverse-surface": "#313033",
+    "--inverse-on-surface": "#f4eff4",
+    "--inverse-primary": mixHex(seed, "#ffffff", 0.45),
+    "--surface-dim": "#ddd8dd",
+    "--surface-bright": "#fdf8fd",
+    "--surface-container-lowest": "#ffffff",
+    "--surface-container-low": "#f7f2f7",
+    "--surface-container": "#f2ecf1",
+    "--surface-container-high": "#ece7eb",
+    "--surface-container-highest": "#e6e1e6",
     "--we-blog-primary": primary,
+    "--we-blog-secondary": secondary,
   };
 }
 
@@ -263,13 +338,29 @@ export function sanitizeCustomCss(rawCss: string | undefined): string {
     .replace(/@import\b[^;\n]*(?:;|$)/gi, "")
     .replace(/expression\s*\(/gi, "")
     .replace(/javascript\s*:/gi, "")
+    .replace(/vbscript\s*:/gi, "")
     .replace(/behavior\s*:/gi, "")
     .replace(/-moz-binding\s*:/gi, "")
     .trim();
 }
 
 /**
- * 指定要素へ管理画面カラーモードクラス・BeerCSS `--primary` 系変数・安全なカスタム CSS を適用する
+ * パレット変数マップを対象要素用 `<style>` テキストへ構築する
+ */
+function buildScopedPaletteCss(
+  scopeAttrName: string,
+  scopeValue: string,
+  palette: Record<string, string>,
+): string {
+  const declarations = Object.entries(palette)
+    .map(([key, value]) => `${key}: ${value};`)
+    .join(" ");
+  return `[${scopeAttrName}="${scopeValue}"] { ${declarations} }`;
+}
+
+/**
+ * 指定要素へ管理画面カラーモードクラス・BeerCSS 5 全変数・安全なカスタム CSS を適用する
+ * （`customCss` による CSS 変数上書きを可能にするため、パレット `<style>` の直後に `customCss` `<style>` を配置する）
  */
 export function applyThemeToElement(
   element: HTMLElement,
@@ -278,6 +369,7 @@ export function applyThemeToElement(
     prefersDark?: boolean;
     doc?: Document;
     styleElementId?: string;
+    syncBody?: boolean;
   },
 ): "light" | "dark" {
   const prefersDark =
@@ -287,22 +379,73 @@ export function applyThemeToElement(
       : false);
 
   const resolvedMode = resolveThemeMode(config.mode, prefersDark);
+  const styleId = options?.styleElementId ?? DEFAULT_CUSTOM_CSS_ELEMENT_ID;
+  const scopeId = `${styleId}-scope`;
+
   element.classList.toggle("dark", resolvedMode === "dark");
   element.classList.toggle("light", resolvedMode === "light");
   element.dataset.themePreset = config.preset;
+  element.dataset.themeMode = resolvedMode;
+  element.setAttribute("data-we-blog-theme-scope", scopeId);
 
-  const palette = deriveThemePalette(config.primaryColor, resolvedMode);
-  for (const [key, value] of Object.entries(palette)) {
-    element.style.setProperty(key, value);
+  const doc =
+    options?.doc ??
+    (typeof globalThis.document !== "undefined"
+      ? globalThis.document
+      : undefined);
+
+  if (doc?.body && options?.syncBody !== false) {
+    doc.body.classList.toggle("dark", resolvedMode === "dark");
+    doc.body.classList.toggle("light", resolvedMode === "light");
   }
 
-  injectSanitizedCustomCss(
-    options?.doc,
-    options?.styleElementId ?? DEFAULT_CUSTOM_CSS_ELEMENT_ID,
-    config.customCss,
-  );
+  const palette = deriveThemePalette(config.primaryColor, resolvedMode);
+
+  if (doc) {
+    // 以前のインライン変数が残っていると customCss の変数上書きを阻害するため除去し、専用 <style> へ出力する
+    for (const key of Object.keys(palette)) {
+      element.style.removeProperty(key);
+    }
+    const varsStyleId = `${styleId}-vars`;
+    const varsCss = buildScopedPaletteCss(
+      "data-we-blog-theme-scope",
+      scopeId,
+      palette,
+    );
+    upsertStyleElement(doc, varsStyleId, varsCss);
+    // customCss 用 <style> を必ず varsStyle の後ろへ配置して上書き優先度を保証する
+    injectSanitizedCustomCss(doc, styleId, config.customCss);
+  } else {
+    for (const [key, value] of Object.entries(palette)) {
+      element.style.setProperty(key, value);
+    }
+  }
 
   return resolvedMode;
+}
+
+/**
+ * `<head>` 内に指定 ID の `<style>` 要素を作成または末尾へ再配置・更新する
+ */
+function upsertStyleElement(
+  doc: Document,
+  styleId: string,
+  cssText: string,
+): void {
+  const existing = doc.getElementById(styleId);
+  if (cssText) {
+    const styleEl =
+      existing ??
+      (() => {
+        const el = doc.createElement("style");
+        el.id = styleId;
+        return el;
+      })();
+    styleEl.textContent = cssText;
+    doc.head.appendChild(styleEl);
+  } else if (existing) {
+    existing.remove();
+  }
 }
 
 /**
@@ -321,25 +464,11 @@ function injectSanitizedCustomCss(
   if (!doc) return;
 
   const sanitized = sanitizeCustomCss(rawCss);
-  const existing = doc.getElementById(styleId);
-
-  if (sanitized) {
-    const styleEl =
-      existing ??
-      (() => {
-        const el = doc.createElement("style");
-        el.id = styleId;
-        doc.head.appendChild(el);
-        return el;
-      })();
-    styleEl.textContent = sanitized;
-  } else if (existing) {
-    existing.remove();
-  }
+  upsertStyleElement(doc, styleId, sanitized);
 }
 
 /**
- * 公開サイト要素へカラーモード・解決済み CSS 変数・安全な公開サイト用カスタム CSS を適用する
+ * 公開サイト要素へカラーモード・解決済み BeerCSS 5 全変数・安全な公開サイト用カスタム CSS を適用する
  */
 export function applySiteThemeToElement(
   element: HTMLElement,
@@ -352,6 +481,7 @@ export function applySiteThemeToElement(
       | Partial<Record<`--${string}`, string | undefined>>;
     doc?: Document;
     styleElementId?: string;
+    syncBody?: boolean;
   },
 ): "light" | "dark" {
   const normalized = normalizeSiteThemeConfig(config);
@@ -363,20 +493,31 @@ export function applySiteThemeToElement(
 
   const effectiveMode = options?.modeOverride ?? normalized.mode;
   const resolvedMode = resolveThemeMode(effectiveMode, prefersDark);
+  const styleId = options?.styleElementId ?? DEFAULT_SITE_CUSTOM_CSS_ELEMENT_ID;
+
   element.classList.toggle("dark", resolvedMode === "dark");
   element.classList.toggle("light", resolvedMode === "light");
   element.dataset.weBlogTheme = normalized.activeThemeId;
   element.dataset.weBlogThemeMode = effectiveMode;
 
-  const palette = deriveThemePalette(normalized.primaryColor, resolvedMode);
+  const doc =
+    options?.doc ??
+    (typeof globalThis.document !== "undefined"
+      ? globalThis.document
+      : undefined);
+
+  if (doc?.body && options?.syncBody) {
+    doc.body.classList.toggle("dark", resolvedMode === "dark");
+    doc.body.classList.toggle("light", resolvedMode === "light");
+  }
+
+  const palette = deriveThemePalette(
+    normalized.primaryColor,
+    resolvedMode,
+    normalized.secondaryColor,
+  );
   for (const [key, value] of Object.entries(palette)) {
     element.style.setProperty(key, value);
-  }
-  if (normalized.secondaryColor) {
-    element.style.setProperty(
-      "--we-blog-secondary",
-      normalizeHexColor(normalized.secondaryColor, DEFAULT_SECONDARY_COLOR),
-    );
   }
 
   if (options?.tokens) {
@@ -387,11 +528,7 @@ export function applySiteThemeToElement(
     }
   }
 
-  injectSanitizedCustomCss(
-    options?.doc,
-    options?.styleElementId ?? DEFAULT_SITE_CUSTOM_CSS_ELEMENT_ID,
-    normalized.customCss,
-  );
+  injectSanitizedCustomCss(doc, styleId, normalized.customCss);
 
   return resolvedMode;
 }

@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import {
+  applyThemeToElement,
   buildReaderThemeInitScript,
+  DEFAULT_CUSTOM_CSS_ELEMENT_ID,
   DEFAULT_PRIMARY_COLOR,
   DEFAULT_SITE_THEME_ID,
   deriveThemePalette,
@@ -79,5 +81,112 @@ describe("we-blog: themeEngine", () => {
     expect(script).toContain('"custom_reader_mode"');
     expect(script).toContain('"dark"');
     expect(script).toContain("document.documentElement");
+  });
+
+  test("deriveThemePalette と applyThemeToElement が BeerCSS 5 全変数・body 同期・カスタム CSS 優先適用を行う", () => {
+    const light = deriveThemePalette("#006494", "light");
+    const dark = deriveThemePalette("#006494", "dark");
+
+    expect(light["--surface"]).toBe("#fdf8fd");
+    expect(light["--on-surface"]).toBe("#1c1b1e");
+    expect(dark["--surface"]).toBe("#141316");
+    expect(dark["--on-surface"]).toBe("#e6e1e6");
+    expect(dark["--surface-container"]).toBe("#201f22");
+    expect(dark["--error"]).toBe("#ffb4ab");
+
+    function createClassList() {
+      const set = new Set<string>();
+      return {
+        toggle: (cls: string, force?: boolean) => {
+          if (force === undefined) {
+            if (set.has(cls)) {
+              set.delete(cls);
+              return false;
+            }
+            set.add(cls);
+            return true;
+          }
+          if (force) set.add(cls);
+          else set.delete(cls);
+          return force;
+        },
+        contains: (cls: string) => set.has(cls),
+      };
+    }
+
+    function createFakeStyle() {
+      const props = new Map<string, string>();
+      return {
+        setProperty: (k: string, v: string) => props.set(k, v),
+        removeProperty: (k: string) => props.delete(k),
+        getPropertyValue: (k: string) => props.get(k) ?? "",
+      };
+    }
+
+    interface FakeStyleNode {
+      id: string;
+      textContent: string;
+      remove: () => void;
+    }
+
+    const headChildren: FakeStyleNode[] = [];
+    const fakeDoc = {
+      body: {
+        classList: createClassList(),
+      },
+      head: {
+        appendChild: (node: FakeStyleNode) => {
+          const idx = headChildren.indexOf(node);
+          if (idx !== -1) headChildren.splice(idx, 1);
+          headChildren.push(node);
+          return node;
+        },
+      },
+      getElementById: (id: string) =>
+        headChildren.find((n) => n.id === id) ?? null,
+      createElement: () => {
+        const node: FakeStyleNode = {
+          id: "",
+          textContent: "",
+          remove: () => {
+            const idx = headChildren.indexOf(node);
+            if (idx !== -1) headChildren.splice(idx, 1);
+          },
+        };
+        return node;
+      },
+    } as unknown as Document;
+
+    const fakeRoot = {
+      classList: createClassList(),
+      dataset: {} as Record<string, string>,
+      style: createFakeStyle(),
+      setAttribute: () => {},
+    } as unknown as HTMLElement;
+
+    const mode = applyThemeToElement(
+      fakeRoot,
+      {
+        mode: "auto",
+        preset: "custom",
+        primaryColor: "#1177aa",
+        customCss:
+          '@import url("https://evil.test"); .we-blog-cms { --primary: #ff0055; }',
+      },
+      { prefersDark: true, doc: fakeDoc },
+    );
+
+    expect(mode).toBe("dark");
+    expect(fakeRoot.classList.contains("dark")).toBe(true);
+    expect(fakeDoc.body.classList.contains("dark")).toBe(true);
+    expect(fakeRoot.dataset.themePreset).toBe("custom");
+    // パレット用 <style> が customCss 用 <style> より前に配置されていること
+    expect(headChildren.map((n) => n.id)).toEqual([
+      `${DEFAULT_CUSTOM_CSS_ELEMENT_ID}-vars`,
+      DEFAULT_CUSTOM_CSS_ELEMENT_ID,
+    ]);
+    expect(headChildren[0]?.textContent).toContain("--surface: #141316");
+    expect(headChildren[1]?.textContent).not.toContain("@import");
+    expect(headChildren[1]?.textContent).toContain("--primary: #ff0055");
   });
 });

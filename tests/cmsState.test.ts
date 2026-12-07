@@ -1,0 +1,352 @@
+import { describe, expect, test } from "bun:test";
+import { plugin } from "bun";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { compile, compileModule } from "svelte/compiler";
+import {
+  DEFAULT_DRAFT_STORAGE_KEY,
+  WeBlogDraftStorage,
+} from "../src/core/draftStorage.ts";
+import {
+  encodeUtf8ToBase64,
+  type KeyValueStorage,
+  WeBlogGithubClient,
+} from "../src/core/githubClient.ts";
+import { buildArticleMarkdown } from "../src/core/markdown.ts";
+import type { WeBlogRepoConfig } from "../src/core/types.ts";
+
+const transpiler = new Bun.Transpiler({ loader: "ts" });
+
+plugin({
+  name: "svelte-runes-test-loader",
+  setup(build) {
+    build.onLoad({ filter: /\.svelte\.ts$/ }, (args) => {
+      const tsSource = readFileSync(args.path, "utf8");
+      const jsSource = transpiler.transformSync(tsSource);
+      const compiled = compileModule(jsSource, {
+        filename: args.path,
+        generate: "client",
+      });
+      return {
+        contents: compiled.js.code,
+        loader: "js",
+      };
+    });
+  },
+});
+
+function createMemoryStorage(): KeyValueStorage {
+  const map = new Map<string, string>();
+  return {
+    getItem: (key) => map.get(key) ?? null,
+    setItem: (key, value) => {
+      map.set(key, value);
+    },
+    removeItem: (key) => {
+      map.delete(key);
+    },
+  };
+}
+
+const TEST_REPO: WeBlogRepoConfig = {
+  owner: "Ank-red",
+  repo: "sample-blog",
+  branch: "prime",
+  contentDir: "content/article",
+  mediaDir: "src/assets/blog",
+  mediaPublicPath: "/media",
+};
+
+describe("we-blog: CMS 状態・UI コンパイル・下書き/画像/未知 frontmatter", () => {
+  test("CMS の全 Svelte コンポーネントが svelte/compiler でエラーゼロかつ astro:content 非依存でコンパイルできる", () => {
+    const files = [
+      "src/cms/Dashboard.svelte",
+      "src/cms/CmsArticleEditor.svelte",
+      "src/cms/CmsSettingsPanel.svelte",
+    ];
+
+    for (const rel of files) {
+      const abs = resolve(import.meta.dir, "..", rel);
+      const source = readFileSync(abs, "utf8");
+      const compiled = compile(source, {
+        filename: abs,
+        generate: "client",
+      });
+      expect(compiled.js.code).not.toContain("astro:content");
+      expect(compiled.js.code.length).toBeGreaterThan(100);
+    }
+  });
+
+  test("localStorage 下書きのデバウンス自動保存・復元・破棄ができ PAT は保存されない", async () => {
+    const { CmsDashboardState } =
+      await import("../src/states/cmsState.svelte.ts");
+    const storage = createMemoryStorage();
+    const session = createMemoryStorage();
+    const client = new WeBlogGithubClient({ storage, sessionStorage: session });
+    const draftStorage = new WeBlogDraftStorage({ storage });
+
+    const cms = new CmsDashboardState({
+      repoConfig: TEST_REPO,
+      client,
+      draftStorage,
+      draftAutoSaveDelayMs: 15,
+    });
+
+    const secretPat = "github_pat_SUPER_SECRET_12345";
+    cms.token = secretPat;
+    cms.title = "下書き中のタイトル";
+    cms.slug = "draft-in-progress";
+    cms.body = "自動保存される本文";
+    cms.scheduleDraftAutoSave();
+
+    await new Promise((r) => setTimeout(r, 40));
+
+    const savedJson = storage.getItem(DEFAULT_DRAFT_STORAGE_KEY) ?? "";
+    expect(savedJson).toContain("下書き中のタイトル");
+    expect(savedJson).toContain("自動保存される本文");
+    expect(savedJson).not.toContain(secretPat);
+    expect(savedJson).not.toContain('"token"');
+
+    // リロード相当（新規インスタンスで hydrate）→ 即上書きせず復元バナー待ちになる
+    const reloaded = new CmsDashboardState({
+      repoConfig: TEST_REPO,
+      client,
+      draftStorage,
+      draftAutoSaveDelayMs: 15,
+    });
+    reloaded.hydrate();
+    expect(reloaded.hasPendingDraft).toBe(true);
+    expect(reloaded.pendingDraft?.title).toBe("下書き中のタイトル");
+    expect(reloaded.body).toBe("");
+
+    reloaded.restorePendingDraft();
+    expect(reloaded.hasPendingDraft).toBe(false);
+    expect(reloaded.activeTab).toBe("editor");
+    expect(reloaded.title).toBe("下書き中のタイトル");
+    expect(reloaded.body).toBe("自動保存される本文");
+
+    reloaded.discardPendingDraft();
+    expect(storage.getItem(DEFAULT_DRAFT_STORAGE_KEY)).toBeNull();
+    cms.dispose();
+    reloaded.dispose();
+  });
+
+  test("既存記事を開いて未知 frontmatter を保持したまま編集・更新送信できる", async () => {
+    const { CmsDashboardState } =
+      await import("../src/states/cmsState.svelte.ts");
+    const storage = createMemoryStorage();
+    const client = new WeBlogGithubClient({ storage });
+    client.saveToken("ghp_cms_valid_token", "local");
+    client.saveRepoConfig(TEST_REPO);
+
+    const originalMd = buildArticleMarkdown({
+      slug: "custom-post",
+      title: "元のタイトル",
+      date: "2026-12-07",
+      tags: ["Astro"],
+      draft: false,
+      extraFrontmatter: {
+        subtitle: "保持すべき副題",
+        order: 7,
+        seo: { noindex: true },
+      },
+      body: "元の本文です。",
+    });
+
+    let putBodyMarkdown = "";
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = Object.assign(
+      async (input: string | URL | Request, init?: RequestInit) => {
+        const url = String(input);
+        if (init?.method === "PUT" && url.includes("custom-post.md")) {
+          const parsed = JSON.parse(String(init.body ?? "{}")) as {
+            content: string;
+          };
+          putBodyMarkdown = Buffer.from(parsed.content, "base64").toString(
+            "utf8",
+          );
+          return new Response(
+            JSON.stringify({
+              content: { path: "content/article/custom-post.md", sha: "sha-2" },
+            }),
+            { status: 200 },
+          );
+        }
+        if (url.includes("custom-post.md")) {
+          return new Response(
+            JSON.stringify({
+              path: "content/article/custom-post.md",
+              sha: "sha-1",
+              content: encodeUtf8ToBase64(originalMd),
+            }),
+            { status: 200 },
+          );
+        }
+        if (url.includes("site-theme.json")) {
+          return new Response(JSON.stringify({ message: "Not Found" }), {
+            status: 404,
+          });
+        }
+        return new Response(JSON.stringify([]), { status: 200 });
+      },
+      { preconnect: originalFetch.preconnect },
+    );
+
+    try {
+      const cms = new CmsDashboardState({
+        repoConfig: TEST_REPO,
+        client,
+        draftStorage: new WeBlogDraftStorage({ storage }),
+      });
+      cms.token = "ghp_cms_valid_token";
+      cms.isSaved = true;
+
+      await cms.openArticle({
+        name: "custom-post.md",
+        slug: "custom-post",
+        path: "content/article/custom-post.md",
+        sha: "sha-1",
+        size: 100,
+      });
+
+      expect(cms.extraFrontmatter).toEqual({
+        subtitle: "保持すべき副題",
+        order: 7,
+        seo: { noindex: true },
+      });
+
+      // 不正な JSON 編集中はエラーになり送信ブロックされる
+      cms.updateExtraFrontmatterText("{ invalid json");
+      expect(cms.extraFrontmatterError).not.toBe("");
+      expect(cms.canSubmit).toBe(false);
+
+      // 有効な JSON へ戻して保存すると未知フィールドが欠落せず送信される
+      cms.updateExtraFrontmatterText(
+        JSON.stringify({
+          subtitle: "更新後の副題",
+          order: 7,
+          seo: { noindex: true },
+        }),
+      );
+      expect(cms.extraFrontmatterError).toBe("");
+      cms.title = "新しいタイトル";
+      await cms.submitArticle();
+
+      expect(putBodyMarkdown).toContain('title: "新しいタイトル"');
+      expect(putBodyMarkdown).toContain('subtitle: "更新後の副題"');
+      expect(putBodyMarkdown).toContain("order: 7");
+      expect(putBodyMarkdown).toContain("noindex: true");
+      cms.dispose();
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+
+  test("画像ファイル添付（D&D/ペースト相当）がローカルプレビュー・カーソル位置挿入・一括アップロードに対応する", async () => {
+    const { CmsDashboardState } =
+      await import("../src/states/cmsState.svelte.ts");
+    const storage = createMemoryStorage();
+    const client = new WeBlogGithubClient({ storage });
+    const cms = new CmsDashboardState({
+      repoConfig: TEST_REPO,
+      client,
+      draftStorage: new WeBlogDraftStorage({ storage }),
+      draftAutoSaveDelayMs: 0,
+    });
+
+    cms.body = "導入文。\n\n結び文。";
+    const pngBytes = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
+    const imageFile = new File([pngBytes], "image.png", { type: "image/png" });
+
+    // 未認証状態でカーソル位置 (4) へペースト添付 → ローカル下書き画像としてプレビュー挿入
+    const nextCursor = await cms.attachOrUploadImageFile(imageFile, 4, 4, {
+      fromPaste: true,
+    });
+    expect(typeof nextCursor).toBe("number");
+    expect(cms.localDraftImages.length).toBe(1);
+    const localPlaceholder = cms.localDraftImages[0]?.placeholderPath ?? "";
+    expect(localPlaceholder).toContain("/__we-blog-draft-image__/");
+    expect(cms.body).toContain(`![pasted-`);
+    expect(cms.previewHtml).toContain("data:image/png;base64,");
+
+    // 認証設定後に一括アップロードすると mediaDir / mediaPublicPath に従って本番パスへ置換される
+    cms.token = "ghp_upload_token";
+    cms.isSaved = true;
+
+    let uploadedUrl = "";
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = Object.assign(
+      async (input: string | URL | Request) => {
+        uploadedUrl = String(input);
+        return new Response(
+          JSON.stringify({
+            content: {
+              path: "src/assets/blog/uploaded.png",
+              sha: "img-sha-9",
+            },
+          }),
+          { status: 201 },
+        );
+      },
+      { preconnect: originalFetch.preconnect },
+    );
+
+    try {
+      await cms.uploadLocalDraftImages();
+      expect(uploadedUrl).toContain("/contents/src/assets/blog/pasted-");
+      expect(cms.localDraftImages.length).toBe(0);
+      expect(cms.body).not.toContain("/__we-blog-draft-image__/");
+      expect(cms.body).toContain("(/media/pasted-");
+      cms.dispose();
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+
+  test("認証済み状態で画像をカーソル位置へ添付すると即時 GitHub アップロードされ指定位置へ挿入される", async () => {
+    const { CmsDashboardState } =
+      await import("../src/states/cmsState.svelte.ts");
+    const storage = createMemoryStorage();
+    const client = new WeBlogGithubClient({ storage });
+    const cms = new CmsDashboardState({
+      repoConfig: TEST_REPO,
+      client,
+      draftStorage: new WeBlogDraftStorage({ storage }),
+      draftAutoSaveDelayMs: 0,
+    });
+    cms.token = "ghp_direct_upload_token";
+    cms.isSaved = true;
+    cms.body = "前半テキスト\n後半テキスト";
+
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = Object.assign(
+      async () => {
+        return new Response(
+          JSON.stringify({
+            content: {
+              path: "src/assets/blog/hero.png",
+              sha: "hero-sha-1",
+            },
+          }),
+          { status: 201 },
+        );
+      },
+      { preconnect: originalFetch.preconnect },
+    );
+
+    try {
+      const file = new File([new Uint8Array([1, 2, 3, 4])], "hero.png", {
+        type: "image/png",
+      });
+      const nextCursor = await cms.attachOrUploadImageFile(file, 6, 6);
+      expect(typeof nextCursor).toBe("number");
+      expect(cms.localDraftImages.length).toBe(0);
+      expect(cms.body).toBe(
+        "前半テキスト\n\n![hero](/media/hero.png)\n\n後半テキスト",
+      );
+      cms.dispose();
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+});

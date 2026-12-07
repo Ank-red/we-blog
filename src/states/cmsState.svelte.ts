@@ -1,10 +1,18 @@
 import {
+  DEFAULT_DRAFT_STORAGE_KEY,
+  WeBlogDraftStorage,
+} from "../core/draftStorage.ts";
+import {
+  encodeBytesToBase64,
   DEFAULT_SITE_THEME_PATH,
+  sanitizeSecretFromText,
   WeBlogGithubClient,
 } from "../core/githubClient.ts";
 import {
   estimateReadingTimeMinutes,
   extractExcerpt,
+  extractExtraFrontmatter,
+  insertMarkdownAtCursor,
   renderSafeMarkdownPreview,
 } from "../core/markdown.ts";
 import {
@@ -14,7 +22,9 @@ import {
 } from "../core/themeEngine.ts";
 import type {
   WeBlogCmsArticleSummary,
+  WeBlogCmsDraft,
   WeBlogCmsThemeConfig,
+  WeBlogLocalDraftImage,
   WeBlogRepoConfig,
   WeBlogSiteThemeConfig,
   WeBlogSiteThemeLayoutConfig,
@@ -52,6 +62,15 @@ const DEFAULT_REPO_CONFIG: WeBlogRepoConfig = {
   assetsDir: "public/images",
 };
 
+const SAFE_PREVIEW_IMAGE_MIMES = new Set([
+  "image/png",
+  "image/jpeg",
+  "image/jpg",
+  "image/gif",
+  "image/webp",
+  "image/avif",
+]);
+
 function getTodayIsoDate(): string {
   return new Date().toISOString().slice(0, 10);
 }
@@ -64,6 +83,43 @@ function formatDateField(value: string | Date | undefined): string {
       : "";
   }
   return value.trim();
+}
+
+function inferImageExtension(mimeType: string, rawName: string): string {
+  const match = /\.(png|jpe?g|gif|webp|avif|svg)$/i.exec(rawName);
+  if (match?.[1]) return match[1].toLowerCase();
+  if (mimeType === "image/jpeg" || mimeType === "image/jpg") return "jpg";
+  if (mimeType === "image/webp") return "webp";
+  if (mimeType === "image/gif") return "gif";
+  if (mimeType === "image/avif") return "avif";
+  return "png";
+}
+
+function normalizeImageFileName(
+  rawName: string,
+  mimeType: string,
+  fromPaste: boolean,
+  counter: number,
+): string {
+  const cleaned = rawName.trim().replace(/[\\/]+/g, "-");
+  if (!fromPaste && cleaned && cleaned !== "image.png") {
+    return cleaned;
+  }
+  const now = new Date();
+  const stamp = [
+    now.getUTCFullYear(),
+    String(now.getUTCMonth() + 1).padStart(2, "0"),
+    String(now.getUTCDate()).padStart(2, "0"),
+    "-",
+    String(now.getUTCHours()).padStart(2, "0"),
+    String(now.getUTCMinutes()).padStart(2, "0"),
+    String(now.getUTCSeconds()).padStart(2, "0"),
+  ].join("");
+  const ext = inferImageExtension(mimeType, cleaned);
+  if (!cleaned || cleaned === "image.png" || fromPaste) {
+    return `pasted-${stamp}-${counter}.${ext}`;
+  }
+  return cleaned;
 }
 
 /**
@@ -125,10 +181,19 @@ export class CmsDashboardState {
   author = $state("");
   body = $state("");
   commitMessage = $state("");
+  extraFrontmatter = $state<Record<string, unknown>>({});
+  extraFrontmatterText = $state("{}");
+  extraFrontmatterError = $state("");
   showPreview = $state(true);
   isLoadingArticle = $state(false);
   isSubmitting = $state(false);
   isUploadingImage = $state(false);
+  isDraggingOverEditor = $state(false);
+
+  // 下書き自動保存・ローカル添付画像プレビュー
+  pendingDraft = $state<WeBlogCmsDraft | null>(null);
+  draftSavedAt = $state("");
+  localDraftImages = $state<WeBlogLocalDraftImage[]>([]);
 
   readonly parsedTags = $derived.by(() => {
     const seen = new Set<string>();
@@ -153,10 +218,28 @@ export class CmsDashboardState {
     );
   });
 
-  readonly previewHtml = $derived(renderSafeMarkdownPreview(this.body));
+  readonly localAssetUrlMap = $derived.by(() => {
+    const map: Record<string, string> = {};
+    for (const img of this.localDraftImages) {
+      if (img.previewUrl) {
+        map[img.placeholderPath] = img.previewUrl;
+      }
+    }
+    return map;
+  });
+
+  readonly previewHtml = $derived(
+    renderSafeMarkdownPreview(this.body, {
+      localAssetUrls: this.localAssetUrlMap,
+    }),
+  );
   readonly readingTimeMinutes = $derived(estimateReadingTimeMinutes(this.body));
   readonly autoExcerpt = $derived(extractExcerpt(this.body, 100));
   readonly isEditingExisting = $derived(Boolean(this.editingSha));
+  readonly hasPendingDraft = $derived(this.pendingDraft !== null);
+  readonly extraFrontmatterCount = $derived(
+    Object.keys(this.extraFrontmatter).length,
+  );
 
   readonly hasRepoConfig = $derived(
     this.repoConfig.owner.trim().length > 0 &&
@@ -167,11 +250,16 @@ export class CmsDashboardState {
     this.isSaved &&
       !this.isSubmitting &&
       this.hasRepoConfig &&
+      !this.extraFrontmatterError &&
       this.slug.trim().length > 0 &&
       this.title.trim().length > 0,
   );
 
   private readonly client: WeBlogGithubClient;
+  private readonly draftStorage: WeBlogDraftStorage;
+  private readonly draftAutoSaveDelayMs: number;
+  private draftSaveTimer: ReturnType<typeof setTimeout> | null = null;
+  private pasteCounter = 0;
 
   constructor(options?: {
     repoConfig?: WeBlogRepoConfig;
@@ -179,8 +267,18 @@ export class CmsDashboardState {
     siteThemePath?: string;
     availableSiteThemes?: readonly CmsSiteThemeChoice[];
     client?: WeBlogGithubClient;
+    draftStorage?: WeBlogDraftStorage;
+    draftAutoSaveDelayMs?: number;
   }) {
     this.client = options?.client ?? new WeBlogGithubClient();
+    this.draftStorage =
+      options?.draftStorage ??
+      new WeBlogDraftStorage({ storageKey: DEFAULT_DRAFT_STORAGE_KEY });
+    this.draftAutoSaveDelayMs = Math.max(
+      0,
+      options?.draftAutoSaveDelayMs ?? 500,
+    );
+
     if (options?.repoConfig) {
       this.repoConfig = {
         ...DEFAULT_REPO_CONFIG,
@@ -206,7 +304,7 @@ export class CmsDashboardState {
     message: string,
     kind: "info" | "success" | "error" = "info",
   ): void {
-    this.statusMessage = message;
+    this.statusMessage = sanitizeSecretFromText(message, [this.token]);
     this.statusKind = kind;
   }
 
@@ -214,8 +312,20 @@ export class CmsDashboardState {
     message: string,
     kind: "info" | "success" | "error" = "info",
   ): void {
-    this.siteThemeStatusMessage = message;
+    this.siteThemeStatusMessage = sanitizeSecretFromText(message, [this.token]);
     this.siteThemeStatusKind = kind;
+  }
+
+  private clearDraftTimer(): void {
+    if (this.draftSaveTimer !== null) {
+      clearTimeout(this.draftSaveTimer);
+      this.draftSaveTimer = null;
+    }
+  }
+
+  /** コンポーネント破棄時などに未発火の自動保存タイマーを解放する */
+  dispose(): void {
+    this.clearDraftTimer();
   }
 
   /** 親コンポーネントから注入された初期設定を反映し、ブラウザ側ストレージから復元する */
@@ -255,6 +365,9 @@ export class CmsDashboardState {
       this.isSaved = true;
     }
 
+    // 既存未保存下書きは強制上書きせずユーザー選択待ちバナーとして検出する
+    this.pendingDraft = this.draftStorage.load();
+
     if (this.isSaved && this.hasRepoConfig) {
       void this.fetchArticleList();
       void this.fetchSiteThemeConfig();
@@ -285,14 +398,23 @@ export class CmsDashboardState {
 
   /** リポジトリ設定を永続化する */
   saveRepoSettings(): void {
-    this.client.saveRepoConfig(this.repoConfig);
-    this.setStatus("リポジトリ設定を保存しました", "success");
+    try {
+      this.client.saveRepoConfig($state.snapshot(this.repoConfig));
+      this.setStatus("リポジトリ設定を保存しました", "success");
+    } catch (err) {
+      this.setStatus(
+        err instanceof Error
+          ? err.message
+          : "リポジトリ設定の保存に失敗しました",
+        "error",
+      );
+    }
   }
 
   /** PAT とリポジトリ設定を保存する */
   saveToken(): void {
     try {
-      this.client.saveRepoConfig(this.repoConfig);
+      this.client.saveRepoConfig($state.snapshot(this.repoConfig));
       this.client.saveStorageMode(this.storageMode);
       this.client.saveToken(this.token, this.storageMode);
       this.isSaved = true;
@@ -330,7 +452,7 @@ export class CmsDashboardState {
       ...this.theme,
       ...patch,
     };
-    this.client.saveTheme(this.theme);
+    this.client.saveTheme($state.snapshot(this.theme));
   }
 
   /** 公開サイトテーマ設定（基本項目）をローカル編集状態へ反映する */
@@ -381,7 +503,7 @@ export class CmsDashboardState {
     );
     try {
       const result = await this.client.getSiteThemeConfig(
-        this.repoConfig,
+        $state.snapshot(this.repoConfig),
         this.token,
         this.siteThemePath,
       );
@@ -415,7 +537,7 @@ export class CmsDashboardState {
     try {
       const snapshot = $state.snapshot(this.siteTheme);
       const result = await this.client.saveSiteThemeConfig(
-        this.repoConfig,
+        $state.snapshot(this.repoConfig),
         this.token,
         snapshot,
         {
@@ -445,14 +567,15 @@ export class CmsDashboardState {
     this.connectionMessage = "接続を確認しています...";
     try {
       const result = await this.client.verifyConnection(
-        this.repoConfig,
+        $state.snapshot(this.repoConfig),
         this.token,
       );
+      const safeMessage = sanitizeSecretFromText(result.message, [this.token]);
       this.connectionStatus = result.ok ? "connected" : "error";
-      this.connectionMessage = result.message;
-      this.setStatus(result.message, result.ok ? "success" : "error");
+      this.connectionMessage = safeMessage;
+      this.setStatus(safeMessage, result.ok ? "success" : "error");
       if (result.ok) {
-        this.client.saveRepoConfig(this.repoConfig);
+        this.client.saveRepoConfig($state.snapshot(this.repoConfig));
         await Promise.all([
           this.fetchArticleList(),
           this.fetchSiteThemeConfig(),
@@ -475,7 +598,7 @@ export class CmsDashboardState {
     this.isLoadingList = true;
     try {
       const result = await this.client.listArticles(
-        this.repoConfig,
+        $state.snapshot(this.repoConfig),
         this.token,
       );
       if (result.ok) {
@@ -489,8 +612,122 @@ export class CmsDashboardState {
     }
   }
 
+  /** 現在の編集内容を即時 `localStorage` へ下書き保存する（PAT は絶対に含めない） */
+  saveDraftNow(): WeBlogCmsDraft | null {
+    this.clearDraftTimer();
+    const saved = this.draftStorage.save(
+      {
+        editingSha: this.editingSha,
+        editingPath: this.editingPath,
+        slug: this.slug,
+        title: this.title,
+        date: this.date,
+        updatedAt: this.updatedAt,
+        description: this.description,
+        category: this.category,
+        tagsInput: this.tagsInput,
+        draft: this.draft,
+        cover: this.cover,
+        author: this.author,
+        body: this.body,
+        commitMessage: this.commitMessage,
+        extraFrontmatter: $state.snapshot(this.extraFrontmatter),
+      },
+      [this.token],
+    );
+    this.draftSavedAt = saved?.savedAt ?? "";
+    if (saved) {
+      this.pendingDraft = null;
+    }
+    return saved;
+  }
+
+  /** エディタ変更時にデバウンス付きで下書き自動保存をスケジュールする */
+  scheduleDraftAutoSave(): void {
+    this.clearDraftTimer();
+    if (this.draftAutoSaveDelayMs === 0) {
+      this.saveDraftNow();
+      return;
+    }
+    this.draftSaveTimer = setTimeout(() => {
+      this.draftSaveTimer = null;
+      this.saveDraftNow();
+    }, this.draftAutoSaveDelayMs);
+  }
+
+  /** `localStorage` に残っている未保存下書きをエディタへ復元する */
+  restorePendingDraft(): void {
+    const pending = this.pendingDraft ?? this.draftStorage.load();
+    if (!pending) return;
+
+    this.clearDraftTimer();
+    this.editingSha = pending.editingSha;
+    this.editingPath = pending.editingPath;
+    this.slug = pending.slug || "new-article";
+    this.title = pending.title;
+    this.date = pending.date || getTodayIsoDate();
+    this.updatedAt = pending.updatedAt;
+    this.description = pending.description;
+    this.category = pending.category;
+    this.tagsInput = pending.tagsInput;
+    this.draft = pending.draft;
+    this.cover = pending.cover;
+    this.author = pending.author;
+    this.body = pending.body;
+    this.commitMessage = pending.commitMessage;
+
+    const extra = pending.extraFrontmatter
+      ? extractExtraFrontmatter(pending.extraFrontmatter)
+      : {};
+    this.extraFrontmatter = extra;
+    this.extraFrontmatterText = JSON.stringify(extra, null, 2);
+    this.extraFrontmatterError = "";
+    this.draftSavedAt = pending.savedAt;
+    this.pendingDraft = null;
+    this.activeTab = "editor";
+    this.setStatus("保存されていた下書きを復元しました", "success");
+  }
+
+  /** `localStorage` に残っている未保存下書きを破棄する */
+  discardPendingDraft(): void {
+    this.clearDraftTimer();
+    this.draftStorage.clear();
+    this.pendingDraft = null;
+    this.draftSavedAt = "";
+    this.setStatus("保存されていた下書きを破棄しました", "info");
+  }
+
+  /** 拡張 frontmatter JSON テキストの編集内容を検証・反映する */
+  updateExtraFrontmatterText(rawText: string): void {
+    this.extraFrontmatterText = rawText;
+    const trimmed = rawText.trim();
+    if (!trimmed) {
+      this.extraFrontmatter = {};
+      this.extraFrontmatterError = "";
+      this.scheduleDraftAutoSave();
+      return;
+    }
+    try {
+      const parsed = JSON.parse(trimmed) as unknown;
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+        this.extraFrontmatterError =
+          "拡張 frontmatter は JSON オブジェクト形式で記述してください";
+        return;
+      }
+      this.extraFrontmatter = extractExtraFrontmatter(
+        parsed as Record<string, unknown>,
+      );
+      this.extraFrontmatterError = "";
+      this.scheduleDraftAutoSave();
+    } catch {
+      this.extraFrontmatterError =
+        "拡張 frontmatter の JSON 構文が正しくありません";
+    }
+  }
+
   /** 新規記事作成状態へエディタを初期化する */
   startNewArticle(): void {
+    this.clearDraftTimer();
     this.editingSha = undefined;
     this.editingPath = undefined;
     this.slug = "new-article";
@@ -505,17 +742,21 @@ export class CmsDashboardState {
     this.author = "";
     this.body = "";
     this.commitMessage = "";
+    this.extraFrontmatter = {};
+    this.extraFrontmatterText = "{}";
+    this.extraFrontmatterError = "";
+    this.localDraftImages = [];
     this.activeTab = "editor";
     this.setStatus("新規記事の作成モードに切り替えました", "info");
   }
 
-  /** 既存記事を読み込んで編集モードで開く */
+  /** 既存記事を読み込んで編集モードで開く（未知 frontmatter も保持） */
   async openArticle(summary: WeBlogCmsArticleSummary): Promise<void> {
     this.isLoadingArticle = true;
     this.setStatus(`記事 (${summary.name}) を読み込んでいます...`, "info");
     try {
       const result = await this.client.getArticle(
-        this.repoConfig,
+        $state.snapshot(this.repoConfig),
         this.token,
         summary.path,
       );
@@ -525,6 +766,7 @@ export class CmsDashboardState {
       }
 
       const article = result.article;
+      this.clearDraftTimer();
       this.editingSha = article.sha;
       this.editingPath = article.path;
       this.slug = article.slug;
@@ -548,6 +790,12 @@ export class CmsDashboardState {
         typeof article.data.author === "string" ? article.data.author : "";
       this.body = article.body;
       this.commitMessage = "";
+
+      const extra = extractExtraFrontmatter(article.data);
+      this.extraFrontmatter = extra;
+      this.extraFrontmatterText = JSON.stringify(extra, null, 2);
+      this.extraFrontmatterError = "";
+      this.localDraftImages = [];
       this.activeTab = "editor";
       this.setStatus(result.message, "success");
     } finally {
@@ -573,7 +821,7 @@ export class CmsDashboardState {
     this.isDeleting = true;
     try {
       const result = await this.client.deleteArticle(
-        this.repoConfig,
+        $state.snapshot(this.repoConfig),
         this.token,
         target.path,
         target.sha,
@@ -592,33 +840,172 @@ export class CmsDashboardState {
     }
   }
 
-  /** 画像ファイルをリポジトリへアップロードし本文へ Markdown 記法を追記する */
-  async uploadImageFile(file: File): Promise<void> {
+  /** 本文の指定カーソル位置へスニペットを挿入し、自動保存をトリガする */
+  insertSnippetAtCursor(
+    snippet: string,
+    selectionStart?: number,
+    selectionEnd?: number,
+    options?: { ensureNewlines?: boolean },
+  ): number {
+    const updated = insertMarkdownAtCursor(
+      this.body,
+      snippet,
+      selectionStart,
+      selectionEnd,
+      options,
+    );
+    this.body = updated.body;
+    this.scheduleDraftAutoSave();
+    return updated.cursor;
+  }
+
+  /**
+   * 画像ファイルをカーソル位置へ添付する
+   * - 認証済みの場合は `githubClient` 経由でアップロードし本番画像記法を挿入
+   * - 未認証時はローカル下書き画像として保持しプレビュー可能な仮パスを挿入
+   */
+  async attachOrUploadImageFile(
+    file: File,
+    selectionStart?: number,
+    selectionEnd?: number,
+    options?: { fromPaste?: boolean },
+  ): Promise<number | null> {
+    this.pasteCounter += 1;
+    const fileName = normalizeImageFileName(
+      file.name,
+      file.type,
+      Boolean(options?.fromPaste),
+      this.pasteCounter,
+    );
+    const alt = fileName.replace(/\.[^.]+$/, "");
+    const bytes = new Uint8Array(await file.arrayBuffer());
+
+    if (bytes.byteLength === 0) {
+      this.setStatus("空の画像ファイルは添付できません", "error");
+      return null;
+    }
+
+    if (this.isSaved && this.hasRepoConfig) {
+      this.isUploadingImage = true;
+      this.setStatus(`画像 (${fileName}) をアップロードしています...`, "info");
+      try {
+        const result = await this.client.uploadImage(
+          $state.snapshot(this.repoConfig),
+          this.token,
+          fileName,
+          bytes,
+        );
+        this.setStatus(result.message, result.ok ? "success" : "error");
+        if (result.ok) {
+          const snippet = `![${alt}](${result.markdownPath})`;
+          return this.insertSnippetAtCursor(
+            snippet,
+            selectionStart,
+            selectionEnd,
+            { ensureNewlines: true },
+          );
+        }
+        return null;
+      } finally {
+        this.isUploadingImage = false;
+      }
+    }
+
+    // 未認証・下書き編集中はローカル下書き添付としてプレビュー保持
+    const id = `local-${Date.now()}-${this.pasteCounter}`;
+    const placeholderPath = `/__we-blog-draft-image__/${id}/${encodeURIComponent(fileName)}`;
+    const mimeLower = file.type.toLowerCase();
+    const previewUrl = SAFE_PREVIEW_IMAGE_MIMES.has(mimeLower)
+      ? `data:${mimeLower};base64,${encodeBytesToBase64(bytes)}`
+      : "";
+
+    this.localDraftImages = [
+      ...this.localDraftImages,
+      {
+        id,
+        fileName,
+        alt,
+        mimeType: mimeLower || "application/octet-stream",
+        size: bytes.byteLength,
+        placeholderPath,
+        previewUrl,
+        bytes,
+      },
+    ];
+
+    const snippet = `![${alt}](${placeholderPath})`;
+    const nextCursor = this.insertSnippetAtCursor(
+      snippet,
+      selectionStart,
+      selectionEnd,
+      { ensureNewlines: true },
+    );
+    this.setStatus(
+      `画像 (${fileName}) をローカル下書きに添付しました。GitHub 認証後に一括アップロードできます`,
+      "info",
+    );
+    return nextCursor;
+  }
+
+  /** 後方互換: ファイル選択ボタンからの画像アップロード／添付 */
+  async uploadImageFile(
+    file: File,
+    selectionStart?: number,
+    selectionEnd?: number,
+  ): Promise<number | null> {
+    return this.attachOrUploadImageFile(file, selectionStart, selectionEnd);
+  }
+
+  /** ローカル下書き画像を一覧から削除する */
+  removeLocalDraftImage(id: string): void {
+    this.localDraftImages = this.localDraftImages.filter(
+      (item) => item.id !== id,
+    );
+  }
+
+  /** 認証設定後に未アップロードのローカル下書き画像を GitHub へ一括アップロードし本文パスを置換する */
+  async uploadLocalDraftImages(): Promise<void> {
     if (!this.isSaved || !this.hasRepoConfig) {
       this.setStatus(
-        "画像アップロード前に設定とトークンを保存してください",
+        "画像を一括アップロードするにはリポジトリ設定とトークンを保存してください",
         "error",
       );
       return;
     }
+    if (this.localDraftImages.length === 0) return;
+
     this.isUploadingImage = true;
-    this.setStatus(`画像 (${file.name}) をアップロードしています...`, "info");
+    const remaining: WeBlogLocalDraftImage[] = [];
+    let uploadedCount = 0;
+
     try {
-      const bytes = new Uint8Array(await file.arrayBuffer());
-      const result = await this.client.uploadImage(
-        this.repoConfig,
-        this.token,
-        file.name,
-        bytes,
-        this.repoConfig.assetsDir,
-      );
-      this.setStatus(result.message, result.ok ? "success" : "error");
-      if (result.ok) {
-        const alt = file.name.replace(/\.[^.]+$/, "");
-        const snippet = `![${alt}](${result.markdownPath})`;
-        this.body = this.body.trimEnd()
-          ? `${this.body.trimEnd()}\n\n${snippet}\n`
-          : `${snippet}\n`;
+      for (const item of this.localDraftImages) {
+        const result = await this.client.uploadImage(
+          $state.snapshot(this.repoConfig),
+          this.token,
+          item.fileName,
+          item.bytes,
+        );
+        if (result.ok) {
+          uploadedCount += 1;
+          this.body = this.body
+            .split(item.placeholderPath)
+            .join(result.markdownPath);
+          if (this.cover === item.placeholderPath) {
+            this.cover = result.markdownPath;
+          }
+        } else {
+          remaining.push(item);
+          this.setStatus(result.message, "error");
+        }
+      }
+      this.localDraftImages = remaining;
+      if (uploadedCount > 0) {
+        this.scheduleDraftAutoSave();
+        this.setStatus(
+          `${uploadedCount} 件のローカル下書き画像を GitHub へアップロードし本文を更新しました`,
+          remaining.length === 0 ? "success" : "info",
+        );
       }
     } finally {
       this.isUploadingImage = false;
@@ -629,7 +1016,9 @@ export class CmsDashboardState {
   async submitArticle(): Promise<void> {
     if (!this.canSubmit) {
       this.setStatus(
-        "リポジトリ設定・トークン・ファイル名・タイトルを入力してください",
+        this.extraFrontmatterError
+          ? this.extraFrontmatterError
+          : "リポジトリ設定・トークン・ファイル名・タイトルを入力してください",
         "error",
       );
       return;
@@ -638,12 +1027,13 @@ export class CmsDashboardState {
     this.setStatus("GitHub へ記事を送信しています...", "info");
     try {
       const result = await this.client.publishArticle(
-        this.repoConfig,
+        $state.snapshot(this.repoConfig),
         this.token,
         {
           slug: this.slug,
           title: this.title,
           date: this.date,
+          mode: this.isEditingExisting ? "update" : "create",
           updatedAt: this.updatedAt || undefined,
           description: this.description || undefined,
           category: this.category || undefined,
@@ -651,6 +1041,7 @@ export class CmsDashboardState {
           draft: this.draft,
           cover: this.cover || undefined,
           author: this.author || undefined,
+          extraFrontmatter: $state.snapshot(this.extraFrontmatter),
           body: this.body,
           sha: this.editingSha,
           commitMessage: this.commitMessage || undefined,
@@ -663,6 +1054,10 @@ export class CmsDashboardState {
         }
         this.editingPath = result.path;
         this.commitMessage = "";
+        this.clearDraftTimer();
+        this.draftStorage.clear();
+        this.pendingDraft = null;
+        this.draftSavedAt = "";
         await this.fetchArticleList();
       }
     } finally {
