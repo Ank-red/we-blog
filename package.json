@@ -16,7 +16,10 @@
     "./helpers": "./src/core/blogHelpers.ts",
     "./feedSeo": "./src/core/feedSeo.ts",
     "./githubClient": "./src/core/githubClient.ts",
-    "./themeEngine": "./src/core/themeEngine.ts"
+    "./themeEngine": "./src/core/themeEngine.ts",
+    "./themes": "./src/themes/index.ts",
+    "./themeRegistry": "./src/core/themeRegistry.ts",
+    "./urara": "./src/core/uraraCompat.ts"
   },
   "author": {
     "name": "ANKRED",
