@@ -13,6 +13,7 @@ import {
   WeBlogGithubClient,
 } from "../src/core/githubClient.ts";
 import { buildArticleMarkdown } from "../src/core/markdown.ts";
+import { createDefaultSiteThemeConfig } from "../src/core/themeEngine.ts";
 import type { WeBlogRepoConfig } from "../src/core/types.ts";
 
 const transpiler = new Bun.Transpiler({ loader: "ts" });
@@ -344,6 +345,105 @@ describe("we-blog: CMS 状態・UI コンパイル・下書き/画像/未知 fro
       expect(cms.body).toBe(
         "前半テキスト\n\n![hero](/media/hero.png)\n\n後半テキスト",
       );
+      cms.dispose();
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+
+  test("既存テーマ読込後に siteThemePath を別パスへ変更すると siteThemeSha と isSiteThemeDefault がリセットされ保存時に旧 SHA が渡らない", async () => {
+    const { CmsDashboardState } =
+      await import("../src/states/cmsState.svelte.ts");
+    const storage = createMemoryStorage();
+    const client = new WeBlogGithubClient({ storage });
+    const cms = new CmsDashboardState({
+      repoConfig: TEST_REPO,
+      client,
+      draftStorage: new WeBlogDraftStorage({ storage }),
+    });
+    cms.token = "ghp_site_theme_token";
+    cms.isSaved = true;
+
+    const existingTheme = {
+      ...createDefaultSiteThemeConfig(),
+      primaryColor: "#112233",
+    };
+    const putCalls: Array<{
+      url: string;
+      payload: Record<string, unknown>;
+    }> = [];
+
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = Object.assign(
+      async (input: string | URL | Request, init?: RequestInit) => {
+        const url = String(input);
+        if (init?.method === "PUT") {
+          const payload = JSON.parse(String(init.body ?? "{}")) as Record<
+            string,
+            unknown
+          >;
+          putCalls.push({ url, payload });
+          return new Response(
+            JSON.stringify({
+              content: {
+                path: "content/custom-site-theme.json",
+                sha: "new-theme-sha-2",
+              },
+            }),
+            { status: 201 },
+          );
+        }
+        if (url.includes("content/site-theme.json")) {
+          return new Response(
+            JSON.stringify({
+              path: "content/site-theme.json",
+              sha: "existing-theme-sha-1",
+              content: encodeUtf8ToBase64(JSON.stringify(existingTheme)),
+            }),
+            { status: 200 },
+          );
+        }
+        return new Response(JSON.stringify({ message: "Not Found" }), {
+          status: 404,
+        });
+      },
+      { preconnect: originalFetch.preconnect },
+    );
+
+    try {
+      await cms.fetchSiteThemeConfig();
+      expect(cms.siteThemeSha).toBe("existing-theme-sha-1");
+      expect(cms.isSiteThemeDefault).toBe(false);
+      expect(cms.siteTheme.primaryColor).toBe("#112233");
+
+      // 前後空白のみの変更（trim 比較で同一パス）では SHA を保持する
+      cms.setSiteThemePath("  content/site-theme.json  ");
+      expect(cms.siteThemeSha).toBe("existing-theme-sha-1");
+      expect(cms.isSiteThemeDefault).toBe(false);
+
+      // 別パスへ変更した瞬間に旧 SHA と既定値フラグがリセットされる
+      cms.setSiteThemePath("content/custom-site-theme.json");
+      expect(cms.siteThemePath).toBe("content/custom-site-theme.json");
+      expect(cms.siteThemeSha).toBeUndefined();
+      expect(cms.isSiteThemeDefault).toBe(true);
+
+      // 元のパスへ戻してもリセット済みの SHA は勝手に復活しない
+      cms.setSiteThemePath("content/site-theme.json");
+      expect(cms.siteThemeSha).toBeUndefined();
+      expect(cms.isSiteThemeDefault).toBe(true);
+
+      // 保存先を新パスにして保存すると旧 SHA がリクエストへ渡らない
+      cms.setSiteThemePath("content/custom-site-theme.json");
+      await cms.saveSiteThemeConfig();
+
+      expect(putCalls.length).toBe(1);
+      expect(putCalls[0]?.url).toContain(
+        "/contents/content/custom-site-theme.json",
+      );
+      expect("sha" in (putCalls[0]?.payload ?? {})).toBe(false);
+      expect(putCalls[0]?.payload.sha).toBeUndefined();
+      expect(cms.siteThemeSha).toBe("new-theme-sha-2");
+      expect(cms.isSiteThemeDefault).toBe(false);
       cms.dispose();
     } finally {
       globalThis.fetch = originalFetch;

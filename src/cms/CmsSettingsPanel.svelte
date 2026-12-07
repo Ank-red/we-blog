@@ -52,6 +52,11 @@
     cms.updateTheme({ customCss: value });
   }
 
+  function onSiteThemePathInput(event: Event): void {
+    const value = (event.currentTarget as HTMLInputElement).value;
+    cms.setSiteThemePath(value);
+  }
+
   function onSiteThemeIdChange(event: Event): void {
     const value = (event.currentTarget as HTMLInputElement).value;
     cms.updateSiteTheme({ activeThemeId: value });
@@ -331,7 +336,8 @@
         id="wb-site-theme-path"
         type="text"
         placeholder=" "
-        bind:value={cms.siteThemePath}
+        value={cms.siteThemePath}
+        oninput={onSiteThemePathInput}
       />
       <label for="wb-site-theme-path" class="active">設定ファイルパス</label>
     </div>

@@ -260,6 +260,7 @@ export class CmsDashboardState {
   private readonly draftAutoSaveDelayMs: number;
   private draftSaveTimer: ReturnType<typeof setTimeout> | null = null;
   private pasteCounter = 0;
+  private loadedSiteThemePath: string | undefined = undefined;
 
   constructor(options?: {
     repoConfig?: WeBlogRepoConfig;
@@ -290,7 +291,7 @@ export class CmsDashboardState {
       ...options?.initialTheme,
     };
     if (options?.siteThemePath?.trim()) {
-      this.siteThemePath = options.siteThemePath.trim();
+      this.setSiteThemePath(options.siteThemePath.trim());
     }
     if (
       options?.availableSiteThemes &&
@@ -349,7 +350,7 @@ export class CmsDashboardState {
     this.theme = this.client.loadTheme(injectedTheme);
 
     if (options?.siteThemePath?.trim()) {
-      this.siteThemePath = options.siteThemePath.trim();
+      this.setSiteThemePath(options.siteThemePath.trim());
     }
     if (
       options?.availableSiteThemes &&
@@ -455,6 +456,24 @@ export class CmsDashboardState {
     this.client.saveTheme($state.snapshot(this.theme));
   }
 
+  /** 公開サイトテーマ設定ファイルの保存先パスを更新する（別パス変更時は旧 SHA を即時リセット） */
+  setSiteThemePath(nextPath: string): void {
+    const normalizedNext = nextPath.trim();
+    const normalizedCurrent = this.siteThemePath.trim();
+    const hasChanged =
+      normalizedNext !== normalizedCurrent ||
+      (this.loadedSiteThemePath !== undefined &&
+        normalizedNext !== this.loadedSiteThemePath);
+
+    this.siteThemePath = nextPath;
+
+    if (hasChanged) {
+      this.siteThemeSha = undefined;
+      this.isSiteThemeDefault = true;
+      this.loadedSiteThemePath = undefined;
+    }
+  }
+
   /** 公開サイトテーマ設定（基本項目）をローカル編集状態へ反映する */
   updateSiteTheme(
     patch: Partial<Omit<WeBlogSiteThemeConfig, "layout" | "urara">>,
@@ -496,21 +515,29 @@ export class CmsDashboardState {
       );
       return;
     }
+    const requestedPath = this.siteThemePath;
+    const requestedTrimmed = requestedPath.trim();
     this.isLoadingSiteTheme = true;
     this.setSiteThemeStatus(
-      `公開サイトテーマ設定 (${this.siteThemePath}) を読み込んでいます...`,
+      `公開サイトテーマ設定 (${requestedPath}) を読み込んでいます...`,
       "info",
     );
     try {
       const result = await this.client.getSiteThemeConfig(
         $state.snapshot(this.repoConfig),
         this.token,
-        this.siteThemePath,
+        requestedPath,
       );
+      if (this.siteThemePath.trim() !== requestedTrimmed) {
+        return;
+      }
       if (result.ok && result.config) {
         this.siteTheme = result.config;
         this.siteThemeSha = result.sha;
         this.isSiteThemeDefault = result.isDefault === true;
+        this.loadedSiteThemePath = result.sha
+          ? (result.path || requestedTrimmed).trim()
+          : undefined;
         this.setSiteThemeStatus(result.message, "info");
       } else {
         this.setSiteThemeStatus(result.message, "error");
@@ -529,9 +556,11 @@ export class CmsDashboardState {
       this.setStatus(msg, "error");
       return;
     }
+    const targetPath = this.siteThemePath;
+    const requestedTrimmed = targetPath.trim();
     this.isSavingSiteTheme = true;
     this.setSiteThemeStatus(
-      `公開サイトテーマ設定 (${this.siteThemePath}) を GitHub へ保存しています...`,
+      `公開サイトテーマ設定 (${targetPath}) を GitHub へ保存しています...`,
       "info",
     );
     try {
@@ -541,7 +570,7 @@ export class CmsDashboardState {
         this.token,
         snapshot,
         {
-          path: this.siteThemePath,
+          path: targetPath,
           sha: this.siteThemeSha,
           commitMessage: this.siteThemeCommitMessage || undefined,
         },
@@ -549,11 +578,12 @@ export class CmsDashboardState {
       const kind = result.ok ? "success" : "error";
       this.setSiteThemeStatus(result.message, kind);
       this.setStatus(result.message, kind);
-      if (result.ok) {
+      if (result.ok && this.siteThemePath.trim() === requestedTrimmed) {
         if (result.sha) {
           this.siteThemeSha = result.sha;
         }
         this.isSiteThemeDefault = false;
+        this.loadedSiteThemePath = (result.path || requestedTrimmed).trim();
         this.siteThemeCommitMessage = "";
       }
     } finally {
