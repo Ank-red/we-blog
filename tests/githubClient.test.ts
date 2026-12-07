@@ -3,11 +3,14 @@ import {
   buildArticleFilePath,
   buildArticleMarkdown,
   buildAssetFilePath,
+  buildMediaPublicPath,
   decodeBase64ToUtf8,
   encodeGitHubPath,
   encodeUtf8ToBase64,
   type FetchLike,
   type KeyValueStorage,
+  normalizeMediaPublicPath,
+  sanitizeSecretFromText,
   WeBlogGithubClient,
 } from "../src/core/githubClient.ts";
 import type { WeBlogRepoConfig } from "../src/core/types.ts";
@@ -534,5 +537,233 @@ describe("we-blog: githubClient API operations", () => {
     expect(conflict.ok).toBe(false);
     expect(conflict.status).toBe(409);
     expect(conflict.message).toContain("409 Conflict");
+  });
+
+  test("publishArticle が新規作成時の既存ファイル上書きを防止し未存在時のみ作成できる", async () => {
+    const client = new WeBlogGithubClient({ storage: createMemoryStorage() });
+
+    let putCalled = false;
+    const mockExistingFile: FetchLike = async (_input, init) => {
+      if (init?.method === "PUT") {
+        putCalled = true;
+      }
+      return new Response(
+        JSON.stringify({
+          type: "file",
+          path: "content/article/existing-post.md",
+          sha: "existing-sha-777",
+        }),
+        { status: 200 },
+      );
+    };
+
+    const blocked = await client.publishArticle(
+      TEST_REPO,
+      "ghp_test_token_123",
+      {
+        slug: "existing-post",
+        title: "意図しない上書きテスト",
+        date: "2026-12-07",
+        body: "本文",
+      },
+      mockExistingFile,
+    );
+
+    expect(blocked.ok).toBe(false);
+    expect(blocked.status).toBe(409);
+    expect(blocked.conflict).toBe(true);
+    expect(blocked.existingSha).toBe("existing-sha-777");
+    expect(putCalled).toBe(false);
+
+    // 事前 GET が 404 の場合は PUT を実行して新規作成成功
+    const methods: string[] = [];
+    const mockCreateOk: FetchLike = async (_input, init) => {
+      const method = init?.method ?? "GET";
+      methods.push(method);
+      if (method === "GET") {
+        return new Response(JSON.stringify({ message: "Not Found" }), {
+          status: 404,
+        });
+      }
+      return new Response(
+        JSON.stringify({
+          content: {
+            path: "content/article/brand-new.md",
+            sha: "created-sha-1",
+          },
+        }),
+        { status: 201 },
+      );
+    };
+
+    const created = await client.publishArticle(
+      TEST_REPO,
+      "ghp_test_token_123",
+      {
+        slug: "brand-new",
+        title: "新規記事",
+        date: "2026-12-07",
+        mode: "create",
+        body: "本文",
+      },
+      mockCreateOk,
+    );
+
+    expect(created.ok).toBe(true);
+    expect(created.sha).toBe("created-sha-1");
+    expect(methods).toEqual(["GET", "PUT"]);
+
+    // update モードで sha 未指定は拒否
+    const missingSha = await client.publishArticle(
+      TEST_REPO,
+      "ghp_test_token_123",
+      {
+        slug: "missing-sha",
+        title: "SHA不足",
+        date: "2026-12-07",
+        mode: "update",
+        body: "本文",
+      },
+      mockCreateOk,
+    );
+    expect(missingSha.ok).toBe(false);
+  });
+
+  test("mediaDir / mediaPublicPath 外部注入とパストラバーサル検証が正しく機能する", async () => {
+    expect(() => buildArticleFilePath("../evil", "post")).toThrow();
+    expect(() => buildAssetFilePath("public/../secret", "a.png")).toThrow();
+    expect(() =>
+      buildAssetFilePath("public/images", "..%2fsecret.png"),
+    ).toThrow();
+    expect(() => normalizeMediaPublicPath("//evil.com/media")).toThrow();
+    expect(() => normalizeMediaPublicPath("/images/../secret")).toThrow();
+    expect(() => normalizeMediaPublicPath("javascript:alert(1)")).toThrow();
+    expect(normalizeMediaPublicPath("media/uploads/")).toBe("/media/uploads");
+    expect(
+      buildMediaPublicPath("src/assets/media/hero.png", "/assets/blog/"),
+    ).toBe("/assets/blog/hero.png");
+
+    const storage = createMemoryStorage();
+    const client = new WeBlogGithubClient({
+      storage,
+      mediaDir: "src/assets/media",
+      mediaPublicPath: "/media",
+    });
+
+    const customRepo: WeBlogRepoConfig = {
+      owner: "Ank-red",
+      repo: "sample-blog",
+      branch: "prime",
+      contentDir: "content/article",
+      mediaDir: "static/uploads",
+      mediaPublicPath: "/cdn-media",
+    };
+    client.saveRepoConfig(customRepo);
+    const loaded = client.loadRepoConfig({ owner: "", repo: "" });
+    expect(loaded.mediaDir).toBe("static/uploads");
+    expect(loaded.mediaPublicPath).toBe("/cdn-media");
+
+    let capturedUrl = "";
+    const mockUpload: FetchLike = async (input) => {
+      capturedUrl = String(input);
+      return new Response(
+        JSON.stringify({
+          content: {
+            path: "static/uploads/photo.webp",
+            sha: "media-sha-1",
+          },
+        }),
+        { status: 201 },
+      );
+    };
+
+    const uploaded = await client.uploadImage(
+      customRepo,
+      "ghp_token_value",
+      "photo.webp",
+      new Uint8Array([1, 2, 3]),
+      undefined,
+      undefined,
+      mockUpload,
+    );
+    expect(uploaded.ok).toBe(true);
+    expect(uploaded.path).toBe("static/uploads/photo.webp");
+    expect(uploaded.markdownPath).toBe("/cdn-media/photo.webp");
+    expect(capturedUrl).toContain("/contents/static/uploads/photo.webp");
+
+    // 不正な mediaDir / mediaPublicPath は API 呼び出し前に拒否する
+    const badDir = await client.uploadImage(
+      customRepo,
+      "ghp_token_value",
+      "photo.webp",
+      new Uint8Array([1, 2, 3]),
+      { mediaDir: "static/../../outside" },
+      undefined,
+      mockUpload,
+    );
+    expect(badDir.ok).toBe(false);
+
+    const badPublic = await client.uploadImage(
+      customRepo,
+      "ghp_token_value",
+      "photo.webp",
+      new Uint8Array([1, 2, 3]),
+      { mediaPublicPath: "//evil.com/assets" },
+      undefined,
+      mockUpload,
+    );
+    expect(badPublic.ok).toBe(false);
+  });
+
+  test("sanitizeSecretFromText とエラーレスポンスで GitHub PAT / Bearer が完全にマスクされる", async () => {
+    const sampleRaw = [
+      "ghp_1234567890abcdef",
+      "github_pat_11AAA_secret_XYZ",
+      "gho_oauthSecret999",
+      "Authorization: Bearer super_secret_token_value",
+      "Bearer another_token_456",
+      "https://x-access-token:ghs_appSecret11@github.com/org/repo.git",
+    ].join(" | ");
+
+    const masked = sanitizeSecretFromText(sampleRaw, ["custom_secret_token"]);
+    expect(masked).not.toContain("ghp_1234567890abcdef");
+    expect(masked).not.toContain("github_pat_11AAA_secret_XYZ");
+    expect(masked).not.toContain("gho_oauthSecret999");
+    expect(masked).not.toContain("super_secret_token_value");
+    expect(masked).not.toContain("another_token_456");
+    expect(masked).not.toContain("ghs_appSecret11");
+    expect(masked).toContain("[REDACTED]");
+
+    const client = new WeBlogGithubClient({ storage: createMemoryStorage() });
+    const leakedPat = "github_pat_99LEAKED_TOKEN_XYZ";
+    const mockLeakedError: FetchLike = async () =>
+      new Response(
+        JSON.stringify({
+          message: `Auth failed for Bearer ${leakedPat} and ghp_inlineSecret99`,
+        }),
+        { status: 500 },
+      );
+
+    const apiFail = await client.listArticles(
+      TEST_REPO,
+      leakedPat,
+      mockLeakedError,
+    );
+    expect(apiFail.ok).toBe(false);
+    expect(apiFail.message).not.toContain(leakedPat);
+    expect(apiFail.message).not.toContain("ghp_inlineSecret99");
+    expect(apiFail.message).toContain("[REDACTED]");
+
+    const mockThrow: FetchLike = async () => {
+      throw new Error(`Network failed using Bearer ${leakedPat}`);
+    };
+    const netFail = await client.verifyConnection(
+      TEST_REPO,
+      leakedPat,
+      mockThrow,
+    );
+    expect(netFail.ok).toBe(false);
+    expect(netFail.message).not.toContain(leakedPat);
+    expect(netFail.message).toContain("[REDACTED]");
   });
 });

@@ -18,6 +18,7 @@ import type {
   WeBlogSaveSiteThemeResult,
   WeBlogSiteThemeConfig,
   WeBlogStorageMode,
+  WeBlogUploadImageOptions,
   WeBlogUploadImageResult,
 } from "./types.ts";
 
@@ -95,9 +96,72 @@ export function encodeGitHubPath(path: string): string {
 }
 
 /**
+ * エラーメッセージやログ出力から GitHub PAT・Bearer トークン等の秘密情報を `[REDACTED]` へ完全マスクする
+ */
+export function sanitizeSecretFromText(
+  text: string,
+  extraSecrets?: readonly string[],
+): string {
+  if (!text) return "";
+  let sanitized = text;
+
+  if (extraSecrets && extraSecrets.length > 0) {
+    const ordered = [...extraSecrets]
+      .map((s) => s.trim())
+      .filter((s) => s.length >= 6)
+      .sort((a, b) => b.length - a.length);
+    for (const secret of ordered) {
+      const escaped = secret.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      sanitized = sanitized.replace(new RegExp(escaped, "g"), "[REDACTED]");
+    }
+  }
+
+  return sanitized
+    .replace(/\bgithub_pat_[A-Za-z0-9_]{4,}/g, "[REDACTED]")
+    .replace(/\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9_]{4,}/g, "[REDACTED]")
+    .replace(/\bBearer\s+(?:\[REDACTED\]|[^\s"'`]+)/gi, "[REDACTED]")
+    .replace(
+      /\bAuthorization\s*:\s*(?:token\s+)?(?:\[REDACTED\]|[^\s"'`]+)/gi,
+      "Authorization: [REDACTED]",
+    )
+    .replace(
+      /\btoken\s+(?:\[REDACTED\]|(?:gh[pousr]_|github_pat_)[A-Za-z0-9_]+|[^\s"'`]{8,})/gi,
+      "[REDACTED]",
+    )
+    .replace(
+      /(https?:\/\/)([^:@/\s]+):([^@/\s]+)@/gi,
+      "$1[REDACTED]:[REDACTED]@",
+    )
+    .replace(/(https?:\/\/)([^:@/\s]+)@/gi, "$1[REDACTED]@");
+}
+
+/**
+ * URL エンコードされた隠蔽文字列も含めて危険なパス文字・トラバーサルを検出する
+ */
+function hasPathTraversalPattern(raw: string): boolean {
+  if (/[\u0000-\u001f\u007f]/.test(raw)) return true;
+  if (/^[A-Za-z]:/.test(raw.trim())) return true;
+  if (/%(?:2e|2f|5c|00)/i.test(raw)) {
+    try {
+      const decoded = decodeURIComponent(raw);
+      const decodedSegments = decoded.replace(/\\/g, "/").split("/");
+      if (decodedSegments.some((seg) => seg === "." || seg === "..")) {
+        return true;
+      }
+    } catch {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
  * パス文字列を正規化しパストラバーサルを検証する
  */
 function sanitizePathSegment(raw: string, errorMessage: string): string {
+  if (hasPathTraversalPattern(raw)) {
+    throw new Error(errorMessage);
+  }
   const normalized = raw
     .trim()
     .replace(/\\/g, "/")
@@ -113,10 +177,32 @@ function sanitizePathSegment(raw: string, errorMessage: string): string {
 }
 
 /**
+ * ディレクトリパスを正規化しパストラバーサルを検証する（空文字はルートとして許容）
+ */
+function sanitizeDirectoryPath(
+  rawDir: string | undefined,
+  fallback: string,
+  errorMessage: string,
+): string {
+  if (rawDir === undefined) {
+    return sanitizePathSegment(fallback, errorMessage);
+  }
+  const trimmed = rawDir.trim();
+  if (!trimmed) {
+    return "";
+  }
+  return sanitizePathSegment(trimmed, errorMessage);
+}
+
+/**
  * 記事スラグと格納ディレクトリからパストラバーサルを除外した安全な保存パスを構築する
  */
 export function buildArticleFilePath(contentDir: string, slug: string): string {
-  const cleanDir = contentDir.replace(/\\/g, "/").replace(/^\/+|\/+$/g, "");
+  const cleanDir = sanitizeDirectoryPath(
+    contentDir,
+    "content/article",
+    "有効な記事ディレクトリ（contentDir）を指定してください",
+  );
   const cleanSlug = sanitizePathSegment(
     slug,
     "有効な記事ファイル名（slug）を指定してください",
@@ -134,7 +220,11 @@ export function buildAssetFilePath(
   assetsDir: string,
   fileName: string,
 ): string {
-  const cleanDir = assetsDir.replace(/\\/g, "/").replace(/^\/+|\/+$/g, "");
+  const cleanDir = sanitizeDirectoryPath(
+    assetsDir,
+    "public/images",
+    "有効なメディア保存ディレクトリ（mediaDir / assetsDir）を指定してください",
+  );
   const cleanFileName = sanitizePathSegment(
     fileName,
     "有効な画像ファイル名を指定してください",
@@ -143,9 +233,48 @@ export function buildAssetFilePath(
 }
 
 /**
- * アセットのリポジトリパスから Markdown 埋め込み用パスを導出する
+ * `mediaPublicPath` プレフィックスを正規化しパストラバーサル・危険スキームを拒否する
  */
-function toMarkdownAssetPath(repoPath: string): string {
+export function normalizeMediaPublicPath(
+  rawPublicPath: string,
+  errorMessage = "有効な公開メディアパス（mediaPublicPath）を指定してください",
+): string {
+  const trimmed = rawPublicPath.trim();
+  if (!trimmed) {
+    throw new Error(errorMessage);
+  }
+  if (
+    /[\u0000-\u001f\u007f\\<>"]/.test(trimmed) ||
+    hasPathTraversalPattern(trimmed) ||
+    trimmed.startsWith("//") ||
+    /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(trimmed)
+  ) {
+    throw new Error(errorMessage);
+  }
+  const stripped = trimmed.replace(/^\/+|\/+$/g, "");
+  if (!stripped) {
+    return "/";
+  }
+  const cleanRelative = sanitizePathSegment(stripped, errorMessage);
+  return `/${cleanRelative}`;
+}
+
+/**
+ * アセットのリポジトリパスと `mediaPublicPath` から Markdown 埋め込み用パスを導出する
+ */
+export function buildMediaPublicPath(
+  repoPath: string,
+  mediaPublicPath?: string,
+): string {
+  if (mediaPublicPath !== undefined && mediaPublicPath.trim() !== "") {
+    const cleanPrefix = normalizeMediaPublicPath(mediaPublicPath);
+    const cleanRepoPath = sanitizePathSegment(
+      repoPath,
+      "有効なメディアパスを指定してください",
+    );
+    const fileName = cleanRepoPath.split("/").pop() ?? cleanRepoPath;
+    return cleanPrefix === "/" ? `/${fileName}` : `${cleanPrefix}/${fileName}`;
+  }
   const normalized = repoPath.replace(/^\/+/, "");
   if (normalized.startsWith("public/")) {
     return `/${normalized.slice("public/".length)}`;
@@ -222,13 +351,39 @@ function buildAuthHeaders(
 }
 
 /**
- * GitHub API エラーレスポンスから安全なエラーメッセージを取り出す
+ * GitHub API エラーレスポンスから PAT をマスクした安全なエラーメッセージを取り出す
  */
-async function readGitHubErrorMessage(response: Response): Promise<string> {
-  const errorData = (await response
-    .json()
-    .catch(() => ({}))) as GitHubErrorPayload;
-  return errorData.message ?? response.statusText ?? "不明なエラー";
+async function readGitHubErrorMessage(
+  response: Response,
+  extraSecrets?: readonly string[],
+): Promise<string> {
+  let rawMessage = "";
+  const bodyText = await response.text().catch(() => "");
+  if (bodyText) {
+    try {
+      const parsed = JSON.parse(bodyText) as GitHubErrorPayload;
+      if (typeof parsed.message === "string" && parsed.message.trim()) {
+        rawMessage = parsed.message;
+      } else {
+        rawMessage = bodyText;
+      }
+    } catch {
+      rawMessage = bodyText;
+    }
+  }
+  const fallback = rawMessage || response.statusText || "不明なエラー";
+  return sanitizeSecretFromText(fallback, extraSecrets);
+}
+
+/**
+ * 例外オブジェクトから PAT をマスクした安全なエラー文字列を生成する
+ */
+function formatSafeErrorMessage(
+  err: unknown,
+  extraSecrets?: readonly string[],
+): string {
+  const raw = err instanceof Error ? err.message : String(err);
+  return sanitizeSecretFromText(raw, extraSecrets);
 }
 
 /**
@@ -239,6 +394,8 @@ export class WeBlogGithubClient {
   readonly themeStorageKey: string;
   readonly repoStorageKey: string;
   readonly storageModeKey: string;
+  readonly defaultMediaDir?: string;
+  readonly defaultMediaPublicPath?: string;
   private readonly localStorageRef: KeyValueStorage | null;
   private readonly sessionStorageRef: KeyValueStorage | null;
 
@@ -249,12 +406,24 @@ export class WeBlogGithubClient {
     themeStorageKey?: string;
     repoStorageKey?: string;
     storageModeKey?: string;
+    mediaDir?: string;
+    mediaPublicPath?: string;
   }) {
     this.storageKey = options?.storageKey ?? DEFAULT_PAT_STORAGE_KEY;
     this.themeStorageKey =
       options?.themeStorageKey ?? DEFAULT_THEME_STORAGE_KEY;
     this.repoStorageKey = options?.repoStorageKey ?? DEFAULT_REPO_STORAGE_KEY;
     this.storageModeKey = options?.storageModeKey ?? DEFAULT_STORAGE_MODE_KEY;
+    this.defaultMediaDir = options?.mediaDir?.trim()
+      ? sanitizeDirectoryPath(
+          options.mediaDir,
+          "public/images",
+          "有効な mediaDir を指定してください",
+        )
+      : undefined;
+    this.defaultMediaPublicPath = options?.mediaPublicPath?.trim()
+      ? normalizeMediaPublicPath(options.mediaPublicPath)
+      : undefined;
 
     this.localStorageRef =
       options?.storage !== undefined
@@ -340,7 +509,7 @@ export class WeBlogGithubClient {
     if (!raw) return fallback;
     try {
       const parsed = JSON.parse(raw) as Partial<WeBlogRepoConfig>;
-      return {
+      const result: WeBlogRepoConfig = {
         owner:
           typeof parsed.owner === "string" && parsed.owner.trim()
             ? parsed.owner.trim()
@@ -362,6 +531,22 @@ export class WeBlogGithubClient {
             ? parsed.assetsDir.trim()
             : fallback.assetsDir,
       };
+      const mediaDir =
+        typeof parsed.mediaDir === "string" && parsed.mediaDir.trim()
+          ? parsed.mediaDir.trim()
+          : fallback.mediaDir;
+      if (mediaDir) {
+        result.mediaDir = mediaDir;
+      }
+      const mediaPublicPath =
+        typeof parsed.mediaPublicPath === "string" &&
+        parsed.mediaPublicPath.trim()
+          ? parsed.mediaPublicPath.trim()
+          : fallback.mediaPublicPath;
+      if (mediaPublicPath) {
+        result.mediaPublicPath = mediaPublicPath;
+      }
+      return result;
     } catch {
       return fallback;
     }
@@ -376,6 +561,18 @@ export class WeBlogGithubClient {
       contentDir: config.contentDir?.trim() || "content/article",
       assetsDir: config.assetsDir?.trim() || "public/images",
     };
+    if (config.mediaDir?.trim()) {
+      normalized.mediaDir = sanitizeDirectoryPath(
+        config.mediaDir,
+        "public/images",
+        "有効な mediaDir を指定してください",
+      );
+    }
+    if (config.mediaPublicPath?.trim()) {
+      normalized.mediaPublicPath = normalizeMediaPublicPath(
+        config.mediaPublicPath,
+      );
+    }
     this.localStorageRef?.setItem(
       this.repoStorageKey,
       JSON.stringify(normalized),
@@ -506,7 +703,7 @@ export class WeBlogGithubClient {
         };
       }
 
-      const apiMsg = await readGitHubErrorMessage(response);
+      const apiMsg = await readGitHubErrorMessage(response, [valid.cleanToken]);
       return {
         ok: false,
         status: response.status,
@@ -515,7 +712,7 @@ export class WeBlogGithubClient {
     } catch (err) {
       return {
         ok: false,
-        message: `通信エラーが発生しました: ${err instanceof Error ? err.message : String(err)}`,
+        message: `通信エラーが発生しました: ${formatSafeErrorMessage(err, [valid.cleanToken])}`,
       };
     }
   }
@@ -533,9 +730,20 @@ export class WeBlogGithubClient {
       return { ok: false, items: [], message: valid.message };
     }
 
-    const contentDir = (repoConfig.contentDir ?? "content/article")
-      .replace(/\\/g, "/")
-      .replace(/^\/+|\/+$/g, "");
+    let contentDir: string;
+    try {
+      contentDir = sanitizeDirectoryPath(
+        repoConfig.contentDir,
+        "content/article",
+        "有効な記事ディレクトリ（contentDir）を指定してください",
+      );
+    } catch (err) {
+      return {
+        ok: false,
+        items: [],
+        message: formatSafeErrorMessage(err, [valid.cleanToken]),
+      };
+    }
     const encodedDir = encodeGitHubPath(contentDir);
     const branch = repoConfig.branch?.trim();
     const query = branch ? `?ref=${encodeURIComponent(branch)}` : "";
@@ -558,7 +766,9 @@ export class WeBlogGithubClient {
       }
 
       if (!response.ok) {
-        const apiMsg = await readGitHubErrorMessage(response);
+        const apiMsg = await readGitHubErrorMessage(response, [
+          valid.cleanToken,
+        ]);
         return {
           ok: false,
           items: [],
@@ -611,7 +821,7 @@ export class WeBlogGithubClient {
       return {
         ok: false,
         items: [],
-        message: `通信エラーが発生しました: ${err instanceof Error ? err.message : String(err)}`,
+        message: `通信エラーが発生しました: ${formatSafeErrorMessage(err, [valid.cleanToken])}`,
       };
     }
   }
@@ -623,9 +833,11 @@ export class WeBlogGithubClient {
     repoConfig: WeBlogRepoConfig,
     slugOrPath: string,
   ): string {
-    const contentDir = (repoConfig.contentDir ?? "content/article")
-      .replace(/\\/g, "/")
-      .replace(/^\/+|\/+$/g, "");
+    const contentDir = sanitizeDirectoryPath(
+      repoConfig.contentDir,
+      "content/article",
+      "有効な記事ディレクトリ（contentDir）を指定してください",
+    );
     const cleaned = sanitizePathSegment(
       slugOrPath,
       "有効な記事ファイル名（slug または path）を指定してください",
@@ -660,7 +872,7 @@ export class WeBlogGithubClient {
     } catch (err) {
       return {
         ok: false,
-        message: err instanceof Error ? err.message : String(err),
+        message: formatSafeErrorMessage(err, [valid.cleanToken]),
       };
     }
 
@@ -675,7 +887,9 @@ export class WeBlogGithubClient {
       });
 
       if (!response.ok) {
-        const apiMsg = await readGitHubErrorMessage(response);
+        const apiMsg = await readGitHubErrorMessage(response, [
+          valid.cleanToken,
+        ]);
         return {
           ok: false,
           status: response.status,
@@ -714,13 +928,14 @@ export class WeBlogGithubClient {
     } catch (err) {
       return {
         ok: false,
-        message: `通信エラーが発生しました: ${err instanceof Error ? err.message : String(err)}`,
+        message: `通信エラーが発生しました: ${formatSafeErrorMessage(err, [valid.cleanToken])}`,
       };
     }
   }
 
   /**
    * 指定リポジトリへ Markdown 記事を作成（または `sha` 指定で上書き更新）する
+   * （新規作成時は既存ファイルの事前確認を行い、意図しない上書きを防止する）
    */
   async publishArticle(
     repoConfig: WeBlogRepoConfig,
@@ -747,14 +962,72 @@ export class WeBlogGithubClient {
       return {
         ok: false,
         path: "",
-        message: err instanceof Error ? err.message : String(err),
+        message: formatSafeErrorMessage(err, [valid.cleanToken]),
       };
+    }
+
+    const sha = input.sha?.trim();
+    const mode = input.mode ?? (sha ? "update" : "create");
+
+    if (mode === "update" && !sha) {
+      return {
+        ok: false,
+        path: filePath,
+        message:
+          "既存記事の更新にはファイル SHA が必要です。最新の記事を再読み込みしてから保存してください",
+      };
+    }
+
+    const branch = repoConfig.branch?.trim();
+    const contentsUrl = `https://api.github.com/repos/${encodeURIComponent(valid.owner)}/${encodeURIComponent(valid.repo)}/contents/${encodeGitHubPath(filePath)}`;
+
+    if (mode === "create") {
+      const refQuery = branch ? `?ref=${encodeURIComponent(branch)}` : "";
+      try {
+        const checkResponse = await fetchImpl(`${contentsUrl}${refQuery}`, {
+          method: "GET",
+          headers: buildAuthHeaders(valid.cleanToken),
+        });
+
+        if (checkResponse.ok) {
+          const existing = (await checkResponse
+            .json()
+            .catch(() => ({}))) as GitHubContentItem;
+          const existingSha =
+            typeof existing.sha === "string" ? existing.sha : undefined;
+          return {
+            ok: false,
+            path: filePath,
+            status: 409,
+            conflict: true,
+            existingSha,
+            message: `同名の記事ファイル (${filePath}) が既に存在するため新規作成を中止しました (409 Conflict)。上書きする場合は既存記事を開いて更新するか、別のファイル名 (slug) を指定してください`,
+          };
+        }
+
+        if (checkResponse.status !== 404) {
+          const apiMsg = await readGitHubErrorMessage(checkResponse, [
+            valid.cleanToken,
+          ]);
+          return {
+            ok: false,
+            path: filePath,
+            status: checkResponse.status,
+            message: `記事 (${filePath}) の事前確認に失敗しました (${checkResponse.status}): ${apiMsg}`,
+          };
+        }
+      } catch (err) {
+        return {
+          ok: false,
+          path: filePath,
+          message: `通信エラーが発生しました: ${formatSafeErrorMessage(err, [valid.cleanToken])}`,
+        };
+      }
     }
 
     const markdown = buildArticleMarkdown(input);
     const encodedContent = encodeUtf8ToBase64(markdown);
-    const sha = input.sha?.trim();
-    const isUpdate = Boolean(sha);
+    const isUpdate = mode === "update";
     const commitMessage =
       input.commitMessage?.trim() ||
       (isUpdate
@@ -768,14 +1041,12 @@ export class WeBlogGithubClient {
     if (sha) {
       payload.sha = sha;
     }
-    if (repoConfig.branch?.trim()) {
-      payload.branch = repoConfig.branch.trim();
+    if (branch) {
+      payload.branch = branch;
     }
 
-    const url = `https://api.github.com/repos/${encodeURIComponent(valid.owner)}/${encodeURIComponent(valid.repo)}/contents/${encodeGitHubPath(filePath)}`;
-
     try {
-      const response = await fetchImpl(url, {
+      const response = await fetchImpl(contentsUrl, {
         method: "PUT",
         headers: buildAuthHeaders(valid.cleanToken, true),
         body: JSON.stringify(payload),
@@ -796,17 +1067,19 @@ export class WeBlogGithubClient {
         };
       }
 
-      if (response.status === 409) {
+      if (response.status === 409 || (!isUpdate && response.status === 422)) {
         return {
           ok: false,
           path: filePath,
-          status: 409,
-          message:
-            "記事の保存が競合しました (409 Conflict)。リモート側で更新されているため、最新の記事を再読み込みしてからやり直してください",
+          status: response.status,
+          conflict: true,
+          message: isUpdate
+            ? "記事の保存が競合しました (409 Conflict)。リモート側で更新されているため、最新の記事を再読み込みしてからやり直してください"
+            : `同名の記事ファイル (${filePath}) が既に存在するか競合しました (${response.status})。別のファイル名 (slug) を指定するか、既存記事を開いて更新してください`,
         };
       }
 
-      const apiMsg = await readGitHubErrorMessage(response);
+      const apiMsg = await readGitHubErrorMessage(response, [valid.cleanToken]);
       return {
         ok: false,
         path: filePath,
@@ -817,7 +1090,7 @@ export class WeBlogGithubClient {
       return {
         ok: false,
         path: filePath,
-        message: `通信エラーが発生しました: ${err instanceof Error ? err.message : String(err)}`,
+        message: `通信エラーが発生しました: ${formatSafeErrorMessage(err, [valid.cleanToken])}`,
       };
     }
   }
@@ -854,7 +1127,7 @@ export class WeBlogGithubClient {
       return {
         ok: false,
         path: "",
-        message: err instanceof Error ? err.message : String(err),
+        message: formatSafeErrorMessage(err, [valid.cleanToken]),
       };
     }
 
@@ -894,7 +1167,7 @@ export class WeBlogGithubClient {
         };
       }
 
-      const apiMsg = await readGitHubErrorMessage(response);
+      const apiMsg = await readGitHubErrorMessage(response, [valid.cleanToken]);
       return {
         ok: false,
         path: filePath,
@@ -905,20 +1178,20 @@ export class WeBlogGithubClient {
       return {
         ok: false,
         path: filePath,
-        message: `通信エラーが発生しました: ${err instanceof Error ? err.message : String(err)}`,
+        message: `通信エラーが発生しました: ${formatSafeErrorMessage(err, [valid.cleanToken])}`,
       };
     }
   }
 
   /**
-   * 画像バイナリを Base64 エンコードしてリポジトリの `assetsDir` へアップロードする
+   * 画像バイナリを Base64 エンコードしてリポジトリの `mediaDir` / `assetsDir` へアップロードする
    */
   async uploadImage(
     repoConfig: WeBlogRepoConfig,
     token: string,
     fileName: string,
     bytes: Uint8Array,
-    assetsDir?: string,
+    assetsDirOrOptions?: string | WeBlogUploadImageOptions,
     message?: string,
     fetchImpl: FetchLike = fetch,
   ): Promise<WeBlogUploadImageResult> {
@@ -941,21 +1214,47 @@ export class WeBlogGithubClient {
       };
     }
 
-    const targetDir = assetsDir ?? repoConfig.assetsDir ?? "public/images";
+    const uploadOptions =
+      typeof assetsDirOrOptions === "object" && assetsDirOrOptions !== null
+        ? assetsDirOrOptions
+        : undefined;
+    const explicitDir =
+      typeof assetsDirOrOptions === "string"
+        ? assetsDirOrOptions
+        : (uploadOptions?.mediaDir ?? uploadOptions?.assetsDir);
+
+    const targetDir =
+      explicitDir ??
+      repoConfig.mediaDir ??
+      repoConfig.assetsDir ??
+      this.defaultMediaDir ??
+      "public/images";
+    const targetPublicPath =
+      uploadOptions?.mediaPublicPath ??
+      repoConfig.mediaPublicPath ??
+      this.defaultMediaPublicPath;
+
     let filePath: string;
+    let publicMarkdownPath: string;
     try {
       filePath = buildAssetFilePath(targetDir, fileName);
+      publicMarkdownPath = buildMediaPublicPath(filePath, targetPublicPath);
     } catch (err) {
       return {
         ok: false,
         path: "",
         markdownPath: "",
-        message: err instanceof Error ? err.message : String(err),
+        message: formatSafeErrorMessage(err, [valid.cleanToken]),
       };
     }
 
+    const commitMsg =
+      uploadOptions?.message?.trim() ||
+      message?.trim() ||
+      `Add: 画像 (${fileName.trim()}) を追加`;
+
     const payload: Record<string, string> = {
-      message: message?.trim() || `Add: 画像 (${fileName.trim()}) を追加`,
+      message: commitMsg,
       content: encodeBytesToBase64(bytes),
     };
     if (repoConfig.branch?.trim()) {
@@ -976,10 +1275,14 @@ export class WeBlogGithubClient {
           .json()
           .catch(() => ({}))) as GitHubWriteResponse;
         const resolvedPath = resData.content?.path ?? filePath;
+        const resolvedMarkdownPath =
+          targetPublicPath !== undefined && targetPublicPath.trim() !== ""
+            ? publicMarkdownPath
+            : buildMediaPublicPath(resolvedPath);
         return {
           ok: true,
           path: resolvedPath,
-          markdownPath: toMarkdownAssetPath(resolvedPath),
+          markdownPath: resolvedMarkdownPath,
           sha: resData.content?.sha,
           downloadUrl: resData.content?.download_url,
           status: response.status,
@@ -992,12 +1295,13 @@ export class WeBlogGithubClient {
           ok: false,
           path: filePath,
           markdownPath: "",
+          conflict: true,
           status: response.status,
           message: `同名の画像ファイルが既に存在するか競合しました (${response.status})。ファイル名を変更して再試行してください`,
         };
       }
 
-      const apiMsg = await readGitHubErrorMessage(response);
+      const apiMsg = await readGitHubErrorMessage(response, [valid.cleanToken]);
       return {
         ok: false,
         path: filePath,
@@ -1010,7 +1314,7 @@ export class WeBlogGithubClient {
         ok: false,
         path: filePath,
         markdownPath: "",
-        message: `通信エラーが発生しました: ${err instanceof Error ? err.message : String(err)}`,
+        message: `通信エラーが発生しました: ${formatSafeErrorMessage(err, [valid.cleanToken])}`,
       };
     }
   }
@@ -1040,7 +1344,7 @@ export class WeBlogGithubClient {
       return {
         ok: false,
         path,
-        message: err instanceof Error ? err.message : String(err),
+        message: formatSafeErrorMessage(err, [valid.cleanToken]),
       };
     }
 
@@ -1066,7 +1370,9 @@ export class WeBlogGithubClient {
       }
 
       if (!response.ok) {
-        const apiMsg = await readGitHubErrorMessage(response);
+        const apiMsg = await readGitHubErrorMessage(response, [
+          valid.cleanToken,
+        ]);
         return {
           ok: false,
           path: filePath,
@@ -1125,7 +1431,7 @@ export class WeBlogGithubClient {
       return {
         ok: false,
         path: filePath,
-        message: `通信エラーが発生しました: ${err instanceof Error ? err.message : String(err)}`,
+        message: `通信エラーが発生しました: ${formatSafeErrorMessage(err, [valid.cleanToken])}`,
       };
     }
   }
@@ -1156,7 +1462,7 @@ export class WeBlogGithubClient {
       return {
         ok: false,
         path: targetPath,
-        message: err instanceof Error ? err.message : String(err),
+        message: formatSafeErrorMessage(err, [valid.cleanToken]),
       };
     }
 
@@ -1216,7 +1522,7 @@ export class WeBlogGithubClient {
         };
       }
 
-      const apiMsg = await readGitHubErrorMessage(response);
+      const apiMsg = await readGitHubErrorMessage(response, [valid.cleanToken]);
       return {
         ok: false,
         path: filePath,
@@ -1227,7 +1533,7 @@ export class WeBlogGithubClient {
       return {
         ok: false,
         path: filePath,
-        message: `通信エラーが発生しました: ${err instanceof Error ? err.message : String(err)}`,
+        message: `通信エラーが発生しました: ${formatSafeErrorMessage(err, [valid.cleanToken])}`,
       };
     }
   }
