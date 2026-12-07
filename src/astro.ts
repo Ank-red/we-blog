@@ -1,0 +1,92 @@
+import { getCollection } from "astro:content";
+import {
+  filterAndSortArticles,
+  getAllCategories,
+  getAllTags,
+  getArticlesByCategory,
+  getArticlesByTag,
+} from "./core/blogHelpers.ts";
+import type {
+  WeBlogArticleEntry,
+  WeBlogArticleListOptions,
+} from "./core/types.ts";
+
+/** Astro Content Collections 取得用のオプション */
+export interface WeBlogAstroCollectionOptions extends WeBlogArticleListOptions {
+  /** 取得対象のコレクション名（既定: `"article"`） */
+  collection?: string;
+}
+
+/**
+ * 指定コレクション（既定: `article`）の記事一覧を日付降順で取得する（既定で下書きを除外）
+ */
+export async function getArticleList(
+  options?: WeBlogAstroCollectionOptions,
+): Promise<WeBlogArticleEntry[]> {
+  const collectionName = options?.collection?.trim() || "article";
+  const articles = (await getCollection(
+    collectionName,
+  )) as WeBlogArticleEntry[];
+  return filterAndSortArticles(articles, options);
+}
+
+/**
+ * 個別記事ページの `getStaticPaths()` 用パラメータ配列を生成する
+ */
+export async function getArticlePaths(
+  options?: WeBlogAstroCollectionOptions,
+): Promise<
+  Array<{ params: { article: string }; props: { article: WeBlogArticleEntry } }>
+> {
+  const articles = await getArticleList(options);
+  return articles.map((article) => ({
+    params: { article: article.id },
+    props: { article },
+  }));
+}
+
+/**
+ * タグ別記事一覧ページの `getStaticPaths()` 用パラメータ配列を生成する
+ * （`options.includeDrafts` が `true` でない限り下書き記事・下書き限定タグは完全に除外される）
+ */
+export async function getTagPaths(
+  options?: WeBlogAstroCollectionOptions,
+): Promise<
+  Array<{
+    params: { tag: string };
+    props: { tag: string; articles: WeBlogArticleEntry[] };
+  }>
+> {
+  const articles = await getArticleList(options);
+  const tags = getAllTags(articles, options);
+  return tags.map(({ tag }) => ({
+    params: { tag },
+    props: {
+      tag,
+      articles: getArticlesByTag(articles, tag, options),
+    },
+  }));
+}
+
+/**
+ * カテゴリ別記事一覧ページの `getStaticPaths()` 用パラメータ配列を生成する
+ * （`options.includeDrafts` が `true` でない限り下書き記事は完全に除外される）
+ */
+export async function getCategoryPaths(
+  options?: WeBlogAstroCollectionOptions,
+): Promise<
+  Array<{
+    params: { category: string };
+    props: { category: string; articles: WeBlogArticleEntry[] };
+  }>
+> {
+  const articles = await getArticleList(options);
+  const categories = getAllCategories(articles, options);
+  return categories.map(({ category }) => ({
+    params: { category },
+    props: {
+      category,
+      articles: getArticlesByCategory(articles, category, options),
+    },
+  }));
+}

@@ -48,6 +48,29 @@ function extractNormalizedTags(entry: WeBlogArticleEntry): string[] {
   return result;
 }
 
+/** UraraCMS 互換の非公開・下書きフラグ一覧 */
+const UNPUBLISHED_FLAGS = new Set(["unlisted", "draft", "hidden"]);
+
+/**
+ * 記事が下書き（公開ビルド除外対象）かを判定する
+ */
+export function isDraftArticle(entry: WeBlogArticleEntry): boolean {
+  const rawDraft: unknown = entry.data.draft;
+  if (rawDraft === true) return true;
+  if (
+    typeof rawDraft === "string" &&
+    rawDraft.trim().toLowerCase() === "true"
+  ) {
+    return true;
+  }
+  if (rawDraft !== false && Array.isArray(entry.data.flags)) {
+    return entry.data.flags.some((flag) =>
+      UNPUBLISHED_FLAGS.has(String(flag).trim().toLowerCase()),
+    );
+  }
+  return false;
+}
+
 /**
  * 下書き除外と公開日降順ソートを適用した記事一覧を返す
  */
@@ -58,7 +81,7 @@ export function filterAndSortArticles(
   const includeDrafts = options?.includeDrafts ?? false;
   const filtered = includeDrafts
     ? [...articles]
-    : articles.filter((entry) => entry.data.draft !== true);
+    : articles.filter((entry) => !isDraftArticle(entry));
 
   return filtered.sort((a, b) => {
     const diff =
@@ -183,7 +206,7 @@ export function paginateArticles<T = WeBlogArticleEntry>(
 
 /**
  * 指定スラグの前後記事を取得する
- * （`prev` は 1 つ古い記事、`next` は 1 つ新しい記事）
+ * （`prev` は 1 つ古い記事、`next` は 1 つ新しい記事、既定で `draft: true` 除外済み）
  */
 export function getAdjacentArticles(
   articles: readonly WeBlogArticleEntry[],
@@ -199,6 +222,17 @@ export function getAdjacentArticles(
     next: index > 0 ? (sorted[index - 1] ?? null) : null,
     prev: index + 1 < sorted.length ? (sorted[index + 1] ?? null) : null,
   };
+}
+
+/**
+ * 指定スラグの前後記事を取得する（`getAdjacentArticles` の別名）
+ */
+export function getAdjacentPosts(
+  articles: readonly WeBlogArticleEntry[],
+  slug: string,
+  options?: WeBlogArticleListOptions,
+): WeBlogAdjacentArticles {
+  return getAdjacentArticles(articles, slug, options);
 }
 
 /**

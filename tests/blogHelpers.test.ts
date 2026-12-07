@@ -3,11 +3,13 @@ import {
   buildSearchIndex,
   filterAndSortArticles,
   getAdjacentArticles,
+  getAdjacentPosts,
   getAllCategories,
   getAllTags,
   getArticlesByCategory,
   getArticlesByTag,
   getRelatedArticles,
+  isDraftArticle,
   paginateArticles,
   searchArticles,
 } from "../src/core/blogHelpers.ts";
@@ -159,5 +161,74 @@ describe("we-blog: blogHelpers", () => {
 
     const noHit = searchArticles(index, "存在しないキーワード");
     expect(noHit).toEqual([]);
+  });
+
+  test("getAdjacentPosts と isDraftArticle が下書き・Urara 非公開フラグを除外して前後記事・タグ集計を整合する", () => {
+    const mixedArticles: WeBlogArticleEntry[] = [
+      ...SAMPLE_ARTICLES,
+      {
+        id: "middle-draft",
+        data: {
+          title: "中間の下書き",
+          date: "2026-12-06",
+          tags: ["Astro", "中間限定タグ"],
+          draft: true,
+        },
+        body: "公開されない中間記事",
+      },
+      {
+        id: "urara-hidden",
+        data: {
+          title: "Urara 非公開",
+          date: "2026-12-04",
+          tags: ["HiddenOnly"],
+          flags: ["unlisted"],
+        },
+        body: "非公開",
+      },
+      {
+        id: "urara-explicit-public",
+        data: {
+          title: "Urara 明示公開",
+          date: "2026-12-02",
+          tags: ["PublicTag"],
+          draft: false,
+          flags: ["unlisted"],
+        },
+        body: "draft:false が明示されているため公開",
+      },
+    ];
+
+    expect(isDraftArticle(mixedArticles[3]!)).toBe(true);
+    expect(isDraftArticle(mixedArticles[5]!)).toBe(true);
+    expect(isDraftArticle(mixedArticles[6]!)).toBe(false);
+
+    // タグ一覧から下書き専用タグが完全除外される
+    const tags = getAllTags(mixedArticles);
+    expect(tags.some((t) => t.tag === "下書き専用タグ")).toBe(false);
+    expect(tags.some((t) => t.tag === "中間限定タグ")).toBe(false);
+    expect(tags.some((t) => t.tag === "HiddenOnly")).toBe(false);
+    expect(tags.find((t) => t.tag === "PublicTag")?.count).toBe(1);
+    expect(tags.find((t) => t.tag === "Astro")?.count).toBe(2);
+
+    expect(getArticlesByTag(mixedArticles, "中間限定タグ")).toEqual([]);
+
+    // 下書きを挟んだ公開記事同士が getAdjacentPosts で正しく接続される
+    const adj = getAdjacentPosts(mixedArticles, "svelte-runes");
+    expect(adj.next?.id).toBe("we-blog-release");
+    expect(adj.prev?.id).toBe("urara-explicit-public");
+
+    // 対象が下書きの場合は公開モードで前後 null を返す
+    expect(getAdjacentPosts(mixedArticles, "middle-draft")).toEqual({
+      prev: null,
+      next: null,
+    });
+
+    // includeDrafts: true を明示した場合はすべて含まれる
+    const adjWithDrafts = getAdjacentPosts(mixedArticles, "middle-draft", {
+      includeDrafts: true,
+    });
+    expect(adjWithDrafts.next?.id).toBe("we-blog-release");
+    expect(adjWithDrafts.prev?.id).toBe("svelte-runes");
   });
 });
