@@ -3,30 +3,46 @@
   import {
     applyThemeToElement,
     DEFAULT_PRIMARY_COLOR,
+    DEFAULT_SECONDARY_COLOR,
     subscribeSystemColorScheme,
   } from "../core/themeEngine.ts";
   import type {
+    WeBlogCmsThemeConfig,
     WeBlogRepoConfig,
     WeBlogStorageMode,
-    WeBlogThemeConfig,
     WeBlogThemeMode,
     WeBlogThemePreset,
   } from "../core/types.ts";
-  import { CmsDashboardState } from "../states/cmsState.svelte.ts";
+  import {
+    CmsDashboardState,
+    type CmsSiteThemeChoice,
+  } from "../states/cmsState.svelte.ts";
 
   interface Props {
     repoConfig?: WeBlogRepoConfig;
-    initialTheme?: Partial<WeBlogThemeConfig>;
+    initialTheme?: Partial<WeBlogCmsThemeConfig>;
+    siteThemePath?: string;
+    availableSiteThemes?: readonly CmsSiteThemeChoice[];
   }
 
-  const { repoConfig, initialTheme }: Props = $props();
+  const {
+    repoConfig,
+    initialTheme,
+    siteThemePath,
+    availableSiteThemes,
+  }: Props = $props();
   const cms = new CmsDashboardState();
 
   let rootEl = $state<HTMLElement | null>(null);
   let prefersDark = $state(false);
 
   onMount(() => {
-    cms.hydrate({ repoConfig, initialTheme });
+    cms.hydrate({
+      repoConfig,
+      initialTheme,
+      siteThemePath,
+      availableSiteThemes,
+    });
     return subscribeSystemColorScheme((isDark) => {
       prefersDark = isDark;
     });
@@ -57,6 +73,47 @@
   function onCustomCssChange(event: Event): void {
     const value = (event.currentTarget as HTMLTextAreaElement).value;
     cms.updateTheme({ customCss: value });
+  }
+
+  function onSiteThemeIdChange(event: Event): void {
+    const value = (event.currentTarget as HTMLInputElement).value;
+    cms.updateSiteTheme({ activeThemeId: value });
+  }
+
+  function onSiteThemeModeChange(event: Event): void {
+    const value = (event.currentTarget as HTMLSelectElement)
+      .value as WeBlogThemeMode;
+    cms.updateSiteTheme({ mode: value });
+  }
+
+  function onSitePrimaryColorChange(event: Event): void {
+    const value = (event.currentTarget as HTMLInputElement).value;
+    cms.updateSiteTheme({ primaryColor: value });
+  }
+
+  function onSiteSecondaryColorChange(event: Event): void {
+    const value = (event.currentTarget as HTMLInputElement).value;
+    cms.updateSiteTheme({ secondaryColor: value });
+  }
+
+  function onSiteCustomCssChange(event: Event): void {
+    const value = (event.currentTarget as HTMLTextAreaElement).value;
+    cms.updateSiteTheme({ customCss: value });
+  }
+
+  function onSitePostsPerPageChange(event: Event): void {
+    const parsed = Number.parseInt(
+      (event.currentTarget as HTMLInputElement).value,
+      10,
+    );
+    if (Number.isFinite(parsed) && parsed > 0) {
+      cms.updateSiteThemeLayout({ postsPerPage: parsed });
+    }
+  }
+
+  function onSiteUraraThemeNameChange(event: Event): void {
+    const value = (event.currentTarget as HTMLInputElement).value;
+    cms.updateSiteThemeUrara({ themeName: value.trim() || undefined });
   }
 
   function onStorageModeChange(event: Event): void {
@@ -460,7 +517,10 @@
     </article>
 
     <article class="border round padding">
-      <h6>テーマ・カスタム CSS 設定</h6>
+      <h6>管理画面のテーマ設定（このブラウザのみ）</h6>
+      <p class="cms-section-note">
+        この設定は編集者個人のブラウザストレージにのみ保存され、公開サイトの見た目には影響しません。
+      </p>
       <div class="grid">
         <div class="s12 m4 field label border">
           <select
@@ -502,10 +562,241 @@
             oninput={onCustomCssChange}
             placeholder=".we-blog-cms &#123; max-width: 1120px; &#125;"
           ></textarea>
-          <label for="wb-custom-css">カスタム CSS（@import 等は自動除去）</label
-          >
+          <label for="wb-custom-css">
+            管理画面カスタム CSS（@import 等は自動除去）
+          </label>
         </div>
       </div>
+    </article>
+
+    <article class="border round padding">
+      <div class="row cms-editor-head">
+        <div class="max cms-title-wrap">
+          <h6 class="no-margin">
+            公開サイトのテーマ設定（GitHub リポジトリへ保存・閲覧側へ反映）
+          </h6>
+          <small class="cms-repo-label">
+            保存先: {cms.siteThemePath}
+            {#if cms.siteThemeSha}
+              · SHA: {cms.siteThemeSha.slice(0, 8)}
+            {:else if cms.isSiteThemeDefault}
+              · 未作成（既定値）
+            {/if}
+          </small>
+        </div>
+        <button
+          type="button"
+          class="small border"
+          disabled={cms.isLoadingSiteTheme ||
+            !cms.isSaved ||
+            !cms.hasRepoConfig}
+          onclick={() => cms.fetchSiteThemeConfig()}
+        >
+          {cms.isLoadingSiteTheme ? "読込中..." : "GitHub から再読込"}
+        </button>
+      </div>
+
+      <p class="cms-section-note">
+        公開ブログ閲覧側のテーマパッケージ・カラー・レイアウト表示項目をリポジトリ内
+        JSON ファイルへコミットして反映します。
+      </p>
+
+      <div class="grid">
+        <div class="s12 m6 field label border">
+          <input
+            id="wb-site-theme-path"
+            type="text"
+            bind:value={cms.siteThemePath}
+          />
+          <label for="wb-site-theme-path">設定ファイルパス</label>
+        </div>
+        <div class="s12 m6 field label border">
+          <input
+            id="wb-site-theme-id"
+            type="text"
+            list="wb-site-theme-choices"
+            value={cms.siteTheme.activeThemeId}
+            oninput={onSiteThemeIdChange}
+          />
+          <label for="wb-site-theme-id">公開テーマ ID (activeThemeId)</label>
+          <datalist id="wb-site-theme-choices">
+            {#each cms.availableSiteThemes as choice (choice.id)}
+              <option value={choice.id}>{choice.name}</option>
+            {/each}
+          </datalist>
+        </div>
+
+        <div class="s12 m4 field label border">
+          <select
+            id="wb-site-theme-mode"
+            value={cms.siteTheme.mode}
+            onchange={onSiteThemeModeChange}
+          >
+            <option value="auto">自動 (閲覧者 OS 連動)</option>
+            <option value="light">ライト</option>
+            <option value="dark">ダーク</option>
+          </select>
+          <label for="wb-site-theme-mode">既定カラーモード</label>
+        </div>
+        <div class="s12 m4 field label border">
+          <input
+            id="wb-site-primary-color"
+            type="color"
+            value={cms.siteTheme.primaryColor ?? DEFAULT_PRIMARY_COLOR}
+            oninput={onSitePrimaryColorChange}
+          />
+          <label for="wb-site-primary-color">プライマリカラー</label>
+        </div>
+        <div class="s12 m4 field label border">
+          <input
+            id="wb-site-secondary-color"
+            type="color"
+            value={cms.siteTheme.secondaryColor ?? DEFAULT_SECONDARY_COLOR}
+            oninput={onSiteSecondaryColorChange}
+          />
+          <label for="wb-site-secondary-color">セカンダリカラー</label>
+        </div>
+
+        <div class="s12 m4 field label border">
+          <input
+            id="wb-site-posts-per-page"
+            type="number"
+            min="1"
+            max="100"
+            value={cms.siteTheme.layout.postsPerPage ?? 10}
+            oninput={onSitePostsPerPageChange}
+          />
+          <label for="wb-site-posts-per-page">1 ページあたりの記事件数</label>
+        </div>
+        <div class="s12 m8 field label border">
+          <input
+            id="wb-site-urara-theme"
+            type="text"
+            value={cms.siteTheme.urara?.themeName ?? ""}
+            oninput={onSiteUraraThemeNameChange}
+            placeholder="例: cupcake / dracula（Urara 互換テーマ使用時）"
+          />
+          <label for="wb-site-urara-theme">
+            Urara テーマ名（任意・将来互換）
+          </label>
+        </div>
+      </div>
+
+      <div class="cms-checkbox-group">
+        <label class="checkbox">
+          <input
+            type="checkbox"
+            checked={cms.siteTheme.allowReaderToggle}
+            onchange={(e) =>
+              cms.updateSiteTheme({
+                allowReaderToggle: (e.currentTarget as HTMLInputElement)
+                  .checked,
+              })}
+          />
+          <span>閲覧者によるライト/ダーク切替を許可</span>
+        </label>
+        <label class="checkbox">
+          <input
+            type="checkbox"
+            checked={cms.siteTheme.layout.showReadingTime !== false}
+            onchange={(e) =>
+              cms.updateSiteThemeLayout({
+                showReadingTime: (e.currentTarget as HTMLInputElement).checked,
+              })}
+          />
+          <span>読了目安時間を表示</span>
+        </label>
+        <label class="checkbox">
+          <input
+            type="checkbox"
+            checked={cms.siteTheme.layout.showToc !== false}
+            onchange={(e) =>
+              cms.updateSiteThemeLayout({
+                showToc: (e.currentTarget as HTMLInputElement).checked,
+              })}
+          />
+          <span>目次 (TOC) を表示</span>
+        </label>
+        <label class="checkbox">
+          <input
+            type="checkbox"
+            checked={cms.siteTheme.layout.showAuthorCard !== false}
+            onchange={(e) =>
+              cms.updateSiteThemeLayout({
+                showAuthorCard: (e.currentTarget as HTMLInputElement).checked,
+              })}
+          />
+          <span>著者カードを表示</span>
+        </label>
+        <label class="checkbox">
+          <input
+            type="checkbox"
+            checked={cms.siteTheme.layout.showRelatedArticles !== false}
+            onchange={(e) =>
+              cms.updateSiteThemeLayout({
+                showRelatedArticles: (e.currentTarget as HTMLInputElement)
+                  .checked,
+              })}
+          />
+          <span>関連記事を表示</span>
+        </label>
+        <label class="checkbox">
+          <input
+            type="checkbox"
+            checked={cms.siteTheme.urara?.enableMicroformats !== false}
+            onchange={(e) =>
+              cms.updateSiteThemeUrara({
+                enableMicroformats: (e.currentTarget as HTMLInputElement)
+                  .checked,
+              })}
+          />
+          <span>Microformats2 (h-entry / e-content) を出力</span>
+        </label>
+      </div>
+
+      <div class="field textarea label border">
+        <textarea
+          id="wb-site-custom-css"
+          rows="4"
+          value={cms.siteTheme.customCss ?? ""}
+          oninput={onSiteCustomCssChange}
+          placeholder=".we-blog-site &#123; --we-blog-radius-card: 1rem; &#125;"
+        ></textarea>
+        <label for="wb-site-custom-css">
+          公開サイトカスタム CSS（@import 等は自動除去）
+        </label>
+      </div>
+
+      <div class="field label border">
+        <input
+          id="wb-site-theme-commit-msg"
+          type="text"
+          bind:value={cms.siteThemeCommitMessage}
+          placeholder="省略時は自動でコミットメッセージを生成します"
+        />
+        <label for="wb-site-theme-commit-msg">コミットメッセージ（任意）</label>
+      </div>
+
+      <nav class="cms-settings-actions">
+        <button
+          type="button"
+          disabled={cms.isSavingSiteTheme || !cms.isSaved || !cms.hasRepoConfig}
+          onclick={() => cms.saveSiteThemeConfig()}
+        >
+          {cms.isSavingSiteTheme
+            ? "保存中..."
+            : "公開サイトテーマを GitHub へ保存"}
+        </button>
+      </nav>
+
+      {#if cms.siteThemeStatusMessage}
+        <p
+          class="cms-connection-note"
+          data-status-kind={cms.siteThemeStatusKind}
+        >
+          {cms.siteThemeStatusMessage}
+        </p>
+      {/if}
     </article>
   {/if}
 
@@ -666,9 +957,18 @@
   }
 
   .cms-empty-note,
-  .cms-connection-note {
-    margin-top: 0.75rem;
+  .cms-connection-note,
+  .cms-section-note {
+    margin-top: 0.5rem;
+    margin-bottom: 0.75rem;
     opacity: 0.85;
+  }
+
+  .cms-checkbox-group {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem 1.25rem;
+    margin: 0.75rem 0 1rem;
   }
 
   .cms-delete-dialog {

@@ -1,19 +1,30 @@
 import { buildArticleMarkdown, parseArticleMarkdown } from "./markdown.ts";
+import {
+  createDefaultSiteThemeConfig,
+  normalizeSiteThemeConfig,
+} from "./themeEngine.ts";
 import type {
   WeBlogCmsArticleSummary,
+  WeBlogCmsThemeConfig,
   WeBlogConnectionResult,
   WeBlogDeleteResult,
   WeBlogGetArticleResult,
+  WeBlogGetSiteThemeResult,
   WeBlogListArticlesResult,
   WeBlogPublishInput,
   WeBlogPublishResult,
   WeBlogRepoConfig,
+  WeBlogSaveSiteThemeOptions,
+  WeBlogSaveSiteThemeResult,
+  WeBlogSiteThemeConfig,
   WeBlogStorageMode,
-  WeBlogThemeConfig,
   WeBlogUploadImageResult,
 } from "./types.ts";
 
 export { buildArticleMarkdown };
+
+/** 公開サイトテーマ JSON の既定リポジトリ内パス */
+export const DEFAULT_SITE_THEME_PATH = "content/site-theme.json";
 
 /** PAT 保存用の既定ストレージキー */
 export const DEFAULT_PAT_STORAGE_KEY = "we_blog_pat";
@@ -376,12 +387,12 @@ export class WeBlogGithubClient {
     this.localStorageRef?.removeItem(this.repoStorageKey);
   }
 
-  /** 管理画面テーマ設定を読み込む */
-  loadTheme(fallback: WeBlogThemeConfig): WeBlogThemeConfig {
+  /** 管理画面テーマ設定を読み込む（ブラウザローカル保存） */
+  loadTheme(fallback: WeBlogCmsThemeConfig): WeBlogCmsThemeConfig {
     const raw = this.localStorageRef?.getItem(this.themeStorageKey);
     if (!raw) return fallback;
     try {
-      const parsed = JSON.parse(raw) as Partial<WeBlogThemeConfig>;
+      const parsed = JSON.parse(raw) as Partial<WeBlogCmsThemeConfig>;
       return {
         mode:
           parsed.mode === "light" ||
@@ -401,8 +412,8 @@ export class WeBlogGithubClient {
     }
   }
 
-  /** 管理画面テーマ設定を保存する */
-  saveTheme(theme: WeBlogThemeConfig): void {
+  /** 管理画面テーマ設定を保存する（ブラウザローカル保存） */
+  saveTheme(theme: WeBlogCmsThemeConfig): void {
     this.localStorageRef?.setItem(this.themeStorageKey, JSON.stringify(theme));
   }
 
@@ -999,6 +1010,223 @@ export class WeBlogGithubClient {
         ok: false,
         path: filePath,
         markdownPath: "",
+        message: `通信エラーが発生しました: ${err instanceof Error ? err.message : String(err)}`,
+      };
+    }
+  }
+
+  /**
+   * リポジトリ内の公開サイトテーマ設定 JSON（既定 `content/site-theme.json`）を取得する
+   * （404 の場合は未作成状態として既定値を返す）
+   */
+  async getSiteThemeConfig(
+    repoConfig: WeBlogRepoConfig,
+    token: string,
+    path = DEFAULT_SITE_THEME_PATH,
+    fetchImpl: FetchLike = fetch,
+  ): Promise<WeBlogGetSiteThemeResult> {
+    const valid = this.validateCredentials(repoConfig, token);
+    if (!valid.ok) {
+      return { ok: false, path, message: valid.message };
+    }
+
+    let filePath: string;
+    try {
+      filePath = sanitizePathSegment(
+        path,
+        "有効な公開サイトテーマ設定ファイルパスを指定してください",
+      );
+    } catch (err) {
+      return {
+        ok: false,
+        path,
+        message: err instanceof Error ? err.message : String(err),
+      };
+    }
+
+    const branch = repoConfig.branch?.trim();
+    const query = branch ? `?ref=${encodeURIComponent(branch)}` : "";
+    const url = `https://api.github.com/repos/${encodeURIComponent(valid.owner)}/${encodeURIComponent(valid.repo)}/contents/${encodeGitHubPath(filePath)}${query}`;
+
+    try {
+      const response = await fetchImpl(url, {
+        method: "GET",
+        headers: buildAuthHeaders(valid.cleanToken),
+      });
+
+      if (response.status === 404) {
+        return {
+          ok: true,
+          path: filePath,
+          config: createDefaultSiteThemeConfig(),
+          isDefault: true,
+          status: 404,
+          message: `公開サイトテーマ設定 (${filePath}) は未作成のため既定値を使用しています`,
+        };
+      }
+
+      if (!response.ok) {
+        const apiMsg = await readGitHubErrorMessage(response);
+        return {
+          ok: false,
+          path: filePath,
+          status: response.status,
+          message: `公開サイトテーマ設定 (${filePath}) の取得に失敗しました (${response.status}): ${apiMsg}`,
+        };
+      }
+
+      const item = (await response.json()) as GitHubContentItem;
+      if (typeof item.sha !== "string" || typeof item.content !== "string") {
+        return {
+          ok: false,
+          path: filePath,
+          status: response.status,
+          message:
+            "公開サイトテーマ設定の形式が不正です（content / sha が不足しています）",
+        };
+      }
+
+      const rawText = decodeBase64ToUtf8(item.content);
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(rawText);
+      } catch {
+        return {
+          ok: false,
+          path: item.path ?? filePath,
+          status: response.status,
+          message: `公開サイトテーマ設定 (${filePath}) の JSON 解析に失敗しました`,
+        };
+      }
+
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+        return {
+          ok: false,
+          path: item.path ?? filePath,
+          status: response.status,
+          message: `公開サイトテーマ設定 (${filePath}) は JSON オブジェクトである必要があります`,
+        };
+      }
+
+      const config = normalizeSiteThemeConfig(
+        parsed as Partial<WeBlogSiteThemeConfig>,
+      );
+      const resolvedPath = item.path ?? filePath;
+      return {
+        ok: true,
+        path: resolvedPath,
+        config,
+        sha: item.sha,
+        isDefault: false,
+        status: response.status,
+        message: `公開サイトテーマ設定 (${resolvedPath}) を読み込みました`,
+      };
+    } catch (err) {
+      return {
+        ok: false,
+        path: filePath,
+        message: `通信エラーが発生しました: ${err instanceof Error ? err.message : String(err)}`,
+      };
+    }
+  }
+
+  /**
+   * 公開サイトテーマ設定 JSON（既定 `content/site-theme.json`）をリポジトリへ作成または上書き更新する
+   */
+  async saveSiteThemeConfig(
+    repoConfig: WeBlogRepoConfig,
+    token: string,
+    config: WeBlogSiteThemeConfig,
+    options?: WeBlogSaveSiteThemeOptions,
+    fetchImpl: FetchLike = fetch,
+  ): Promise<WeBlogSaveSiteThemeResult> {
+    const targetPath = options?.path ?? DEFAULT_SITE_THEME_PATH;
+    const valid = this.validateCredentials(repoConfig, token);
+    if (!valid.ok) {
+      return { ok: false, path: targetPath, message: valid.message };
+    }
+
+    let filePath: string;
+    try {
+      filePath = sanitizePathSegment(
+        targetPath,
+        "有効な公開サイトテーマ設定ファイルパスを指定してください",
+      );
+    } catch (err) {
+      return {
+        ok: false,
+        path: targetPath,
+        message: err instanceof Error ? err.message : String(err),
+      };
+    }
+
+    const normalized = normalizeSiteThemeConfig(config);
+    const serialized = `${JSON.stringify(normalized, null, 2)}\n`;
+    const sha = options?.sha?.trim();
+    const isUpdate = Boolean(sha);
+    const commitMessage =
+      options?.commitMessage?.trim() ||
+      (isUpdate
+        ? "Change: 公開サイトテーマ設定を更新"
+        : "Add: 公開サイトテーマ設定を作成");
+
+    const payload: Record<string, string> = {
+      message: commitMessage,
+      content: encodeUtf8ToBase64(serialized),
+    };
+    if (sha) {
+      payload.sha = sha;
+    }
+    if (repoConfig.branch?.trim()) {
+      payload.branch = repoConfig.branch.trim();
+    }
+
+    const url = `https://api.github.com/repos/${encodeURIComponent(valid.owner)}/${encodeURIComponent(valid.repo)}/contents/${encodeGitHubPath(filePath)}`;
+
+    try {
+      const response = await fetchImpl(url, {
+        method: "PUT",
+        headers: buildAuthHeaders(valid.cleanToken, true),
+        body: JSON.stringify(payload),
+      });
+
+      if (response.ok) {
+        const resData = (await response
+          .json()
+          .catch(() => ({}))) as GitHubWriteResponse;
+        const resolvedPath = resData.content?.path ?? filePath;
+        return {
+          ok: true,
+          path: resolvedPath,
+          sha: resData.content?.sha,
+          status: response.status,
+          message: isUpdate
+            ? `公開サイトテーマ設定 (${resolvedPath}) を更新しました`
+            : `公開サイトテーマ設定 (${resolvedPath}) を作成しました`,
+        };
+      }
+
+      if (response.status === 409) {
+        return {
+          ok: false,
+          path: filePath,
+          status: 409,
+          message:
+            "公開サイトテーマ設定の保存が競合しました (409 Conflict)。最新の設定を再読み込みしてからやり直してください",
+        };
+      }
+
+      const apiMsg = await readGitHubErrorMessage(response);
+      return {
+        ok: false,
+        path: filePath,
+        status: response.status,
+        message: `公開サイトテーマ設定の保存に失敗しました (${response.status}): ${apiMsg}`,
+      };
+    } catch (err) {
+      return {
+        ok: false,
+        path: filePath,
         message: `通信エラーが発生しました: ${err instanceof Error ? err.message : String(err)}`,
       };
     }

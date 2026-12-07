@@ -15,20 +15,110 @@ export interface WeBlogRepoConfig {
 /** 認証トークン等の保存先ストレージ種別 */
 export type WeBlogStorageMode = "local" | "session";
 
-/** 管理画面の表示カラーモード */
+/** 管理画面・公開サイト共通のカラーモード */
 export type WeBlogThemeMode = "auto" | "light" | "dark";
 
 /** 管理画面の UI テーマプリセット */
 export type WeBlogThemePreset = "beercss" | "custom";
 
-/** 管理画面から指定できるテーマ設定 */
-export interface WeBlogThemeConfig {
+/** 管理画面専用テーマ設定（編集者個人のブラウザストレージに保存） */
+export interface WeBlogCmsThemeConfig {
   mode: WeBlogThemeMode;
   preset: WeBlogThemePreset;
   /** アクセントカラー（HEX 等、任意） */
   primaryColor?: string;
   /** カスタム CSS（任意） */
   customCss?: string;
+}
+
+/**
+ * 管理画面テーマ設定（後方互換エイリアス）
+ * @deprecated 新規コードでは `WeBlogCmsThemeConfig` を使用してください
+ */
+export type WeBlogThemeConfig = WeBlogCmsThemeConfig;
+
+/** 公開サイトのレイアウト表示設定 */
+export interface WeBlogSiteThemeLayoutConfig {
+  /** 読了目安時間を表示するか */
+  showReadingTime?: boolean;
+  /** 目次（TOC）を表示するか */
+  showToc?: boolean;
+  /** 著者カードを表示するか */
+  showAuthorCard?: boolean;
+  /** 関連記事セクションを表示するか */
+  showRelatedArticles?: boolean;
+  /** 1 ページあたりの記事表示件数 */
+  postsPerPage?: number;
+}
+
+/** UraraCMS 互換テーマ向け拡張オプション */
+export interface WeBlogUraraThemeOptions {
+  /** Urara / DaisyUI テーマ名（例: `"cupcake"`, `"dracula"`） */
+  themeName?: string;
+  /** Microformats2 (`h-entry` / `e-content`) クラスを付与するか */
+  enableMicroformats?: boolean;
+  /** IndieWeb / Webmention 連携向けフラグ */
+  enableWebmention?: boolean;
+  /** 将来拡張用オプション */
+  [key: string]: unknown;
+}
+
+/** 公開サイト閲覧側専用テーマ設定（リポジトリ内 JSON ファイルに保存） */
+export interface WeBlogSiteThemeConfig {
+  /** 適用するテーマパッケージ ID（既定: `"beercss-default"`） */
+  activeThemeId: string;
+  /** サイト既定のカラーモード */
+  mode: WeBlogThemeMode;
+  /** 閲覧者によるライト/ダーク切替 UI を許可するか */
+  allowReaderToggle: boolean;
+  /** プライマリカラー（HEX 等、任意） */
+  primaryColor?: string;
+  /** セカンダリカラー（HEX 等、任意） */
+  secondaryColor?: string;
+  /** 公開サイト向けカスタム CSS（任意） */
+  customCss?: string;
+  /** 記事一覧・詳細ページのレイアウト表示オプション */
+  layout: WeBlogSiteThemeLayoutConfig;
+  /** UraraCMS 互換オプション（任意） */
+  urara?: WeBlogUraraThemeOptions;
+}
+
+/** 閲覧側ナビゲーションリンク項目 */
+export interface WeBlogNavLink {
+  label: string;
+  href: string;
+  external?: boolean;
+}
+
+/** 公開サイトテーマ設定取得結果 */
+export interface WeBlogGetSiteThemeResult {
+  ok: boolean;
+  path: string;
+  config?: WeBlogSiteThemeConfig;
+  sha?: string;
+  /** リポジトリ未作成により既定値へフォールバックした場合 `true` */
+  isDefault?: boolean;
+  message: string;
+  status?: number;
+}
+
+/** 公開サイトテーマ設定保存オプション */
+export interface WeBlogSaveSiteThemeOptions {
+  /** 保存先リポジトリ内パス（既定: `"content/site-theme.json"`） */
+  path?: string;
+  /** 既存ファイル上書き更新時の Blob SHA */
+  sha?: string;
+  /** コミットメッセージ（省略時は自動生成） */
+  commitMessage?: string;
+}
+
+/** 公開サイトテーマ設定保存結果 */
+export interface WeBlogSaveSiteThemeResult {
+  ok: boolean;
+  path: string;
+  sha?: string;
+  message: string;
+  status?: number;
 }
 
 /** Astro Content Collections 側の標準記事データ契約 */

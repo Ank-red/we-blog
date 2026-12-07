@@ -390,4 +390,149 @@ describe("we-blog: githubClient API operations", () => {
       "/contents/public/images/%E3%82%B9%E3%82%AF%E3%83%AA%E3%83%BC%E3%83%B3%E3%82%B7%E3%83%A7%E3%83%83%E3%83%88%201.png",
     );
   });
+
+  test("getSiteThemeConfig が site-theme.json を取得・正規化し 404 時は既定値へフォールバックする", async () => {
+    const client = new WeBlogGithubClient({ storage: createMemoryStorage() });
+    const themeJson = JSON.stringify({
+      activeThemeId: "urara-cupcake",
+      mode: "dark",
+      allowReaderToggle: false,
+      primaryColor: "#123456",
+      secondaryColor: "#654321",
+      layout: {
+        showReadingTime: false,
+        postsPerPage: 15,
+      },
+      urara: {
+        themeName: "cupcake",
+        enableMicroformats: true,
+      },
+    });
+
+    let capturedUrl = "";
+    const mockOk: FetchLike = async (input) => {
+      capturedUrl = String(input);
+      return new Response(
+        JSON.stringify({
+          path: "content/site-theme.json",
+          sha: "theme-sha-1",
+          content: encodeUtf8ToBase64(themeJson),
+          encoding: "base64",
+        }),
+        { status: 200 },
+      );
+    };
+
+    const loaded = await client.getSiteThemeConfig(
+      TEST_REPO,
+      "token",
+      undefined,
+      mockOk,
+    );
+    expect(loaded.ok).toBe(true);
+    expect(loaded.isDefault).toBe(false);
+    expect(loaded.sha).toBe("theme-sha-1");
+    expect(capturedUrl).toBe(
+      "https://api.github.com/repos/Ank-red/sample-blog/contents/content/site-theme.json?ref=prime",
+    );
+    expect(loaded.config?.activeThemeId).toBe("urara-cupcake");
+    expect(loaded.config?.mode).toBe("dark");
+    expect(loaded.config?.allowReaderToggle).toBe(false);
+    expect(loaded.config?.layout.showReadingTime).toBe(false);
+    expect(loaded.config?.layout.postsPerPage).toBe(15);
+    expect(loaded.config?.urara?.themeName).toBe("cupcake");
+
+    const mock404: FetchLike = async () =>
+      new Response(JSON.stringify({ message: "Not Found" }), { status: 404 });
+    const missing = await client.getSiteThemeConfig(
+      TEST_REPO,
+      "token",
+      "content/site-theme.json",
+      mock404,
+    );
+    expect(missing.ok).toBe(true);
+    expect(missing.isDefault).toBe(true);
+    expect(missing.status).toBe(404);
+    expect(missing.config?.activeThemeId).toBe("beercss-default");
+  });
+
+  test("saveSiteThemeConfig が sha 付き作成・上書き更新と 409 Conflict 競合エラーを処理する", async () => {
+    const client = new WeBlogGithubClient({ storage: createMemoryStorage() });
+    let capturedBody: Record<string, unknown> = {};
+    let capturedUrl = "";
+
+    const mockSaveOk: FetchLike = async (input, init) => {
+      capturedUrl = String(input);
+      capturedBody = JSON.parse(String(init?.body ?? "{}")) as Record<
+        string,
+        unknown
+      >;
+      return new Response(
+        JSON.stringify({
+          content: {
+            path: "content/site-theme.json",
+            sha: "theme-sha-2",
+          },
+        }),
+        { status: 200 },
+      );
+    };
+
+    const saved = await client.saveSiteThemeConfig(
+      TEST_REPO,
+      "token",
+      {
+        activeThemeId: "beercss-default",
+        mode: "light",
+        allowReaderToggle: true,
+        primaryColor: "#2255aa",
+        secondaryColor: "#445566",
+        customCss: ".we-blog-site { gap: 1rem; }",
+        layout: {
+          showReadingTime: true,
+          showToc: true,
+          showAuthorCard: false,
+          showRelatedArticles: true,
+          postsPerPage: 12,
+        },
+      },
+      { sha: "theme-sha-1", commitMessage: "Change: サイトテーマ更新" },
+      mockSaveOk,
+    );
+
+    expect(saved.ok).toBe(true);
+    expect(saved.sha).toBe("theme-sha-2");
+    expect(capturedUrl).toBe(
+      "https://api.github.com/repos/Ank-red/sample-blog/contents/content/site-theme.json",
+    );
+    expect(capturedBody.sha).toBe("theme-sha-1");
+    expect(capturedBody.branch).toBe("prime");
+    expect(capturedBody.message).toBe("Change: サイトテーマ更新");
+
+    const decodedJson = JSON.parse(
+      decodeBase64ToUtf8(String(capturedBody.content ?? "")),
+    ) as { activeThemeId: string; layout: { postsPerPage: number } };
+    expect(decodedJson.activeThemeId).toBe("beercss-default");
+    expect(decodedJson.layout.postsPerPage).toBe(12);
+
+    const mockConflict: FetchLike = async () =>
+      new Response(JSON.stringify({ message: "sha does not match" }), {
+        status: 409,
+      });
+    const conflict = await client.saveSiteThemeConfig(
+      TEST_REPO,
+      "token",
+      {
+        activeThemeId: "beercss-default",
+        mode: "auto",
+        allowReaderToggle: true,
+        layout: {},
+      },
+      { sha: "stale-sha" },
+      mockConflict,
+    );
+    expect(conflict.ok).toBe(false);
+    expect(conflict.status).toBe(409);
+    expect(conflict.message).toContain("409 Conflict");
+  });
 });

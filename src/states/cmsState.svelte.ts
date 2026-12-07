@@ -1,28 +1,48 @@
-import { WeBlogGithubClient } from "../core/githubClient.ts";
+import {
+  DEFAULT_SITE_THEME_PATH,
+  WeBlogGithubClient,
+} from "../core/githubClient.ts";
 import {
   estimateReadingTimeMinutes,
   extractExcerpt,
   renderSafeMarkdownPreview,
 } from "../core/markdown.ts";
-import { DEFAULT_PRIMARY_COLOR } from "../core/themeEngine.ts";
+import {
+  createDefaultSiteThemeConfig,
+  DEFAULT_PRIMARY_COLOR,
+  DEFAULT_SITE_THEME_ID,
+} from "../core/themeEngine.ts";
 import type {
   WeBlogCmsArticleSummary,
+  WeBlogCmsThemeConfig,
   WeBlogRepoConfig,
+  WeBlogSiteThemeConfig,
+  WeBlogSiteThemeLayoutConfig,
   WeBlogStorageMode,
-  WeBlogThemeConfig,
   WeBlogThemeMode,
   WeBlogThemePreset,
+  WeBlogUraraThemeOptions,
 } from "../core/types.ts";
 
 /** CMS 管理画面のタブ識別子 */
 export type CmsTabId = "articles" | "editor" | "settings";
 
-const DEFAULT_THEME: WeBlogThemeConfig = {
+/** CMS 設定画面で選択候補として表示する公開サイトテーマ項目 */
+export interface CmsSiteThemeChoice {
+  id: string;
+  name: string;
+}
+
+const DEFAULT_CMS_THEME: WeBlogCmsThemeConfig = {
   mode: "auto",
   preset: "beercss",
   primaryColor: DEFAULT_PRIMARY_COLOR,
   customCss: "",
 };
+
+const DEFAULT_THEME_CHOICES: CmsSiteThemeChoice[] = [
+  { id: DEFAULT_SITE_THEME_ID, name: "BeerCSS Default（内蔵デフォルト）" },
+];
 
 const DEFAULT_REPO_CONFIG: WeBlogRepoConfig = {
   owner: "",
@@ -57,8 +77,24 @@ export class CmsDashboardState {
   isSaved = $state(false);
   storageMode = $state<WeBlogStorageMode>("local");
   repoConfig = $state<WeBlogRepoConfig>({ ...DEFAULT_REPO_CONFIG });
-  theme = $state<WeBlogThemeConfig>({ ...DEFAULT_THEME });
+
+  // 管理画面専用テーマ設定（このブラウザのみ保存）
+  theme = $state<WeBlogCmsThemeConfig>({ ...DEFAULT_CMS_THEME });
   resolvedMode = $state<"light" | "dark">("light");
+
+  // 公開サイト専用テーマ設定（GitHub リポジトリ内 JSON に保存）
+  siteTheme = $state<WeBlogSiteThemeConfig>(createDefaultSiteThemeConfig());
+  siteThemePath = $state(DEFAULT_SITE_THEME_PATH);
+  siteThemeSha = $state<string | undefined>(undefined);
+  isSiteThemeDefault = $state(true);
+  isLoadingSiteTheme = $state(false);
+  isSavingSiteTheme = $state(false);
+  siteThemeStatusMessage = $state("");
+  siteThemeStatusKind = $state<"info" | "success" | "error">("info");
+  siteThemeCommitMessage = $state("");
+  availableSiteThemes = $state<CmsSiteThemeChoice[]>([
+    ...DEFAULT_THEME_CHOICES,
+  ]);
 
   // ステータス・接続確認
   statusMessage = $state("");
@@ -139,7 +175,9 @@ export class CmsDashboardState {
 
   constructor(options?: {
     repoConfig?: WeBlogRepoConfig;
-    initialTheme?: Partial<WeBlogThemeConfig>;
+    initialTheme?: Partial<WeBlogCmsThemeConfig>;
+    siteThemePath?: string;
+    availableSiteThemes?: readonly CmsSiteThemeChoice[];
     client?: WeBlogGithubClient;
   }) {
     this.client = options?.client ?? new WeBlogGithubClient();
@@ -150,9 +188,18 @@ export class CmsDashboardState {
       };
     }
     this.theme = {
-      ...DEFAULT_THEME,
+      ...DEFAULT_CMS_THEME,
       ...options?.initialTheme,
     };
+    if (options?.siteThemePath?.trim()) {
+      this.siteThemePath = options.siteThemePath.trim();
+    }
+    if (
+      options?.availableSiteThemes &&
+      options.availableSiteThemes.length > 0
+    ) {
+      this.availableSiteThemes = [...options.availableSiteThemes];
+    }
   }
 
   private setStatus(
@@ -163,10 +210,20 @@ export class CmsDashboardState {
     this.statusKind = kind;
   }
 
+  private setSiteThemeStatus(
+    message: string,
+    kind: "info" | "success" | "error" = "info",
+  ): void {
+    this.siteThemeStatusMessage = message;
+    this.siteThemeStatusKind = kind;
+  }
+
   /** 親コンポーネントから注入された初期設定を反映し、ブラウザ側ストレージから復元する */
   hydrate(options?: {
     repoConfig?: WeBlogRepoConfig;
-    initialTheme?: Partial<WeBlogThemeConfig>;
+    initialTheme?: Partial<WeBlogCmsThemeConfig>;
+    siteThemePath?: string;
+    availableSiteThemes?: readonly CmsSiteThemeChoice[];
   }): void {
     const injectedRepo: WeBlogRepoConfig = {
       ...DEFAULT_REPO_CONFIG,
@@ -175,11 +232,21 @@ export class CmsDashboardState {
     };
     this.repoConfig = this.client.loadRepoConfig(injectedRepo);
 
-    const injectedTheme: WeBlogThemeConfig = {
+    const injectedTheme: WeBlogCmsThemeConfig = {
       ...this.theme,
       ...options?.initialTheme,
     };
     this.theme = this.client.loadTheme(injectedTheme);
+
+    if (options?.siteThemePath?.trim()) {
+      this.siteThemePath = options.siteThemePath.trim();
+    }
+    if (
+      options?.availableSiteThemes &&
+      options.availableSiteThemes.length > 0
+    ) {
+      this.availableSiteThemes = [...options.availableSiteThemes];
+    }
 
     this.storageMode = this.client.loadStorageMode();
     const savedToken = this.client.loadToken(this.storageMode);
@@ -190,6 +257,7 @@ export class CmsDashboardState {
 
     if (this.isSaved && this.hasRepoConfig) {
       void this.fetchArticleList();
+      void this.fetchSiteThemeConfig();
     } else {
       this.activeTab = "settings";
     }
@@ -251,7 +319,7 @@ export class CmsDashboardState {
     this.setStatus("保存されているトークンを削除しました", "info");
   }
 
-  /** 管理画面テーマ設定を更新・永続化する */
+  /** 管理画面テーマ設定を更新・永続化する（このブラウザのみ） */
   updateTheme(patch: {
     mode?: WeBlogThemeMode;
     preset?: WeBlogThemePreset;
@@ -263,6 +331,112 @@ export class CmsDashboardState {
       ...patch,
     };
     this.client.saveTheme(this.theme);
+  }
+
+  /** 公開サイトテーマ設定（基本項目）をローカル編集状態へ反映する */
+  updateSiteTheme(
+    patch: Partial<Omit<WeBlogSiteThemeConfig, "layout" | "urara">>,
+  ): void {
+    this.siteTheme = {
+      ...this.siteTheme,
+      ...patch,
+    };
+  }
+
+  /** 公開サイトテーマ設定のレイアウト表示項目を更新する */
+  updateSiteThemeLayout(patch: Partial<WeBlogSiteThemeLayoutConfig>): void {
+    this.siteTheme = {
+      ...this.siteTheme,
+      layout: {
+        ...this.siteTheme.layout,
+        ...patch,
+      },
+    };
+  }
+
+  /** 公開サイトテーマ設定の Urara 互換項目を更新する */
+  updateSiteThemeUrara(patch: Partial<WeBlogUraraThemeOptions>): void {
+    this.siteTheme = {
+      ...this.siteTheme,
+      urara: {
+        ...(this.siteTheme.urara ?? {}),
+        ...patch,
+      },
+    };
+  }
+
+  /** リポジトリから公開サイトテーマ設定 JSON を読み込む */
+  async fetchSiteThemeConfig(): Promise<void> {
+    if (!this.isSaved || !this.hasRepoConfig) {
+      this.setSiteThemeStatus(
+        "公開サイトテーマ設定を読み込むにはリポジトリ設定とトークンが必要です",
+        "error",
+      );
+      return;
+    }
+    this.isLoadingSiteTheme = true;
+    this.setSiteThemeStatus(
+      `公開サイトテーマ設定 (${this.siteThemePath}) を読み込んでいます...`,
+      "info",
+    );
+    try {
+      const result = await this.client.getSiteThemeConfig(
+        this.repoConfig,
+        this.token,
+        this.siteThemePath,
+      );
+      if (result.ok && result.config) {
+        this.siteTheme = result.config;
+        this.siteThemeSha = result.sha;
+        this.isSiteThemeDefault = result.isDefault === true;
+        this.setSiteThemeStatus(result.message, "info");
+      } else {
+        this.setSiteThemeStatus(result.message, "error");
+      }
+    } finally {
+      this.isLoadingSiteTheme = false;
+    }
+  }
+
+  /** 公開サイトテーマ設定 JSON をリポジトリへ保存する */
+  async saveSiteThemeConfig(): Promise<void> {
+    if (!this.isSaved || !this.hasRepoConfig) {
+      const msg =
+        "公開サイトテーマ設定を保存するにはリポジトリ設定とトークンが必要です";
+      this.setSiteThemeStatus(msg, "error");
+      this.setStatus(msg, "error");
+      return;
+    }
+    this.isSavingSiteTheme = true;
+    this.setSiteThemeStatus(
+      `公開サイトテーマ設定 (${this.siteThemePath}) を GitHub へ保存しています...`,
+      "info",
+    );
+    try {
+      const snapshot = $state.snapshot(this.siteTheme);
+      const result = await this.client.saveSiteThemeConfig(
+        this.repoConfig,
+        this.token,
+        snapshot,
+        {
+          path: this.siteThemePath,
+          sha: this.siteThemeSha,
+          commitMessage: this.siteThemeCommitMessage || undefined,
+        },
+      );
+      const kind = result.ok ? "success" : "error";
+      this.setSiteThemeStatus(result.message, kind);
+      this.setStatus(result.message, kind);
+      if (result.ok) {
+        if (result.sha) {
+          this.siteThemeSha = result.sha;
+        }
+        this.isSiteThemeDefault = false;
+        this.siteThemeCommitMessage = "";
+      }
+    } finally {
+      this.isSavingSiteTheme = false;
+    }
   }
 
   /** 対象リポジトリへの接続・認証テストを実行する */
@@ -279,7 +453,10 @@ export class CmsDashboardState {
       this.setStatus(result.message, result.ok ? "success" : "error");
       if (result.ok) {
         this.client.saveRepoConfig(this.repoConfig);
-        await this.fetchArticleList();
+        await Promise.all([
+          this.fetchArticleList(),
+          this.fetchSiteThemeConfig(),
+        ]);
       }
     } finally {
       this.isCheckingConnection = false;

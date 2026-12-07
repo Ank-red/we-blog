@@ -1,8 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import {
+  buildReaderThemeInitScript,
   DEFAULT_PRIMARY_COLOR,
+  DEFAULT_SITE_THEME_ID,
   deriveThemePalette,
   normalizeHexColor,
+  normalizeSiteThemeConfig,
   resolveThemeMode,
   sanitizeCustomCss,
 } from "../src/core/themeEngine.ts";
@@ -49,5 +52,32 @@ describe("we-blog: themeEngine", () => {
     expect(safe).not.toContain("javascript:");
     expect(safe).not.toContain("expression(");
     expect(safe).toContain("color: red;");
+  });
+
+  test("normalizeSiteThemeConfig が欠損・不正値を安全な公開サイトテーマ設定へ補完する", () => {
+    const normalized = normalizeSiteThemeConfig({
+      activeThemeId: "   ",
+      primaryColor: "#abc",
+      layout: {
+        postsPerPage: 999,
+        showToc: false,
+      },
+    });
+    expect(normalized.activeThemeId).toBe(DEFAULT_SITE_THEME_ID);
+    expect(normalized.primaryColor).toBe("#aabbcc");
+    expect(normalized.layout.postsPerPage).toBe(100);
+    expect(normalized.layout.showToc).toBe(false);
+    expect(normalized.layout.showReadingTime).toBe(true);
+    expect(normalized.allowReaderToggle).toBe(true);
+  });
+
+  test("buildReaderThemeInitScript が FOUC 防止用インラインスクリプトを生成する", () => {
+    const script = buildReaderThemeInitScript({
+      defaultMode: "dark",
+      storageKey: "custom_reader_mode",
+    });
+    expect(script).toContain('"custom_reader_mode"');
+    expect(script).toContain('"dark"');
+    expect(script).toContain("document.documentElement");
   });
 });

@@ -1,10 +1,149 @@
-import type { WeBlogThemeConfig, WeBlogThemeMode } from "./types.ts";
+import type {
+  WeBlogCmsThemeConfig,
+  WeBlogSiteThemeConfig,
+  WeBlogThemeMode,
+} from "./types.ts";
 
-/** カスタム CSS 注入用の既定 `<style>` 要素 ID */
+/** 管理画面カスタム CSS 注入用の既定 `<style>` 要素 ID */
 export const DEFAULT_CUSTOM_CSS_ELEMENT_ID = "we-blog-cms-custom-css";
+
+/** 公開サイトカスタム CSS 注入用の既定 `<style>` 要素 ID */
+export const DEFAULT_SITE_CUSTOM_CSS_ELEMENT_ID = "we-blog-site-custom-css";
+
+/** 閲覧者向けカラーモード保存用の既定ストレージキー */
+export const DEFAULT_READER_THEME_STORAGE_KEY = "we_blog_reader_theme_mode";
+
+/** 内蔵デフォルト閲覧テーマ ID */
+export const DEFAULT_SITE_THEME_ID = "beercss-default";
 
 /** 既定のアクセントカラー */
 export const DEFAULT_PRIMARY_COLOR = "#6750a4";
+
+/** 既定のセカンダリカラー */
+export const DEFAULT_SECONDARY_COLOR = "#625b71";
+
+/**
+ * 公開サイトテーマ設定の既定オブジェクトを生成する
+ */
+export function createDefaultSiteThemeConfig(): WeBlogSiteThemeConfig {
+  return {
+    activeThemeId: DEFAULT_SITE_THEME_ID,
+    mode: "auto",
+    allowReaderToggle: true,
+    primaryColor: DEFAULT_PRIMARY_COLOR,
+    secondaryColor: DEFAULT_SECONDARY_COLOR,
+    customCss: "",
+    layout: {
+      showReadingTime: true,
+      showToc: true,
+      showAuthorCard: true,
+      showRelatedArticles: true,
+      postsPerPage: 10,
+    },
+    urara: {
+      enableMicroformats: true,
+    },
+  };
+}
+
+/**
+ * 任意の入力から公開サイトテーマ設定を安全な構造へ正規化する
+ */
+export function normalizeSiteThemeConfig(
+  raw?: Partial<WeBlogSiteThemeConfig> | null,
+): WeBlogSiteThemeConfig {
+  const defaults = createDefaultSiteThemeConfig();
+  if (!raw || typeof raw !== "object") {
+    return defaults;
+  }
+
+  const activeThemeId =
+    typeof raw.activeThemeId === "string" && raw.activeThemeId.trim()
+      ? raw.activeThemeId.trim()
+      : defaults.activeThemeId;
+
+  const mode: WeBlogThemeMode =
+    raw.mode === "light" || raw.mode === "dark" || raw.mode === "auto"
+      ? raw.mode
+      : defaults.mode;
+
+  const allowReaderToggle =
+    typeof raw.allowReaderToggle === "boolean"
+      ? raw.allowReaderToggle
+      : defaults.allowReaderToggle;
+
+  const primaryColor =
+    typeof raw.primaryColor === "string" && raw.primaryColor.trim()
+      ? normalizeHexColor(raw.primaryColor, DEFAULT_PRIMARY_COLOR)
+      : defaults.primaryColor;
+
+  const secondaryColor =
+    typeof raw.secondaryColor === "string" && raw.secondaryColor.trim()
+      ? normalizeHexColor(raw.secondaryColor, DEFAULT_SECONDARY_COLOR)
+      : defaults.secondaryColor;
+
+  const customCss =
+    typeof raw.customCss === "string" ? raw.customCss : defaults.customCss;
+
+  const rawLayout =
+    raw.layout && typeof raw.layout === "object" ? raw.layout : {};
+  const postsPerPageRaw = rawLayout.postsPerPage;
+  const postsPerPage =
+    typeof postsPerPageRaw === "number" && Number.isFinite(postsPerPageRaw)
+      ? Math.min(100, Math.max(1, Math.floor(postsPerPageRaw)))
+      : defaults.layout.postsPerPage;
+
+  const layout = {
+    showReadingTime:
+      typeof rawLayout.showReadingTime === "boolean"
+        ? rawLayout.showReadingTime
+        : defaults.layout.showReadingTime,
+    showToc:
+      typeof rawLayout.showToc === "boolean"
+        ? rawLayout.showToc
+        : defaults.layout.showToc,
+    showAuthorCard:
+      typeof rawLayout.showAuthorCard === "boolean"
+        ? rawLayout.showAuthorCard
+        : defaults.layout.showAuthorCard,
+    showRelatedArticles:
+      typeof rawLayout.showRelatedArticles === "boolean"
+        ? rawLayout.showRelatedArticles
+        : defaults.layout.showRelatedArticles,
+    postsPerPage,
+  };
+
+  const rawUrara =
+    raw.urara && typeof raw.urara === "object" ? raw.urara : undefined;
+  const urara = rawUrara
+    ? {
+        ...rawUrara,
+        themeName:
+          typeof rawUrara.themeName === "string" && rawUrara.themeName.trim()
+            ? rawUrara.themeName.trim()
+            : undefined,
+        enableMicroformats:
+          typeof rawUrara.enableMicroformats === "boolean"
+            ? rawUrara.enableMicroformats
+            : true,
+        enableWebmention:
+          typeof rawUrara.enableWebmention === "boolean"
+            ? rawUrara.enableWebmention
+            : undefined,
+      }
+    : defaults.urara;
+
+  return {
+    activeThemeId,
+    mode,
+    allowReaderToggle,
+    primaryColor,
+    secondaryColor,
+    customCss,
+    layout,
+    urara,
+  };
+}
 
 /**
  * テーマモード設定と OS のダークモード設定から実際の適用モードを決定する
@@ -130,11 +269,11 @@ export function sanitizeCustomCss(rawCss: string | undefined): string {
 }
 
 /**
- * 指定要素へカラーモードクラス・BeerCSS `--primary` 系変数・安全なカスタム CSS を適用する
+ * 指定要素へ管理画面カラーモードクラス・BeerCSS `--primary` 系変数・安全なカスタム CSS を適用する
  */
 export function applyThemeToElement(
   element: HTMLElement,
-  config: WeBlogThemeConfig,
+  config: WeBlogCmsThemeConfig,
   options?: {
     prefersDark?: boolean;
     doc?: Document;
@@ -157,32 +296,123 @@ export function applyThemeToElement(
     element.style.setProperty(key, value);
   }
 
+  injectSanitizedCustomCss(
+    options?.doc,
+    options?.styleElementId ?? DEFAULT_CUSTOM_CSS_ELEMENT_ID,
+    config.customCss,
+  );
+
+  return resolvedMode;
+}
+
+/**
+ * サニタイズ済みカスタム CSS を `<head>` 内 `<style>` 要素へ注入・更新する
+ */
+function injectSanitizedCustomCss(
+  docOverride: Document | undefined,
+  styleId: string,
+  rawCss: string | undefined,
+): void {
   const doc =
-    options?.doc ??
+    docOverride ??
     (typeof globalThis.document !== "undefined"
       ? globalThis.document
       : undefined);
-  if (doc) {
-    const styleId = options?.styleElementId ?? DEFAULT_CUSTOM_CSS_ELEMENT_ID;
-    const sanitized = sanitizeCustomCss(config.customCss);
-    const existing = doc.getElementById(styleId);
+  if (!doc) return;
 
-    if (sanitized) {
-      const styleEl =
-        existing ??
-        (() => {
-          const el = doc.createElement("style");
-          el.id = styleId;
-          doc.head.appendChild(el);
-          return el;
-        })();
-      styleEl.textContent = sanitized;
-    } else if (existing) {
-      existing.remove();
+  const sanitized = sanitizeCustomCss(rawCss);
+  const existing = doc.getElementById(styleId);
+
+  if (sanitized) {
+    const styleEl =
+      existing ??
+      (() => {
+        const el = doc.createElement("style");
+        el.id = styleId;
+        doc.head.appendChild(el);
+        return el;
+      })();
+    styleEl.textContent = sanitized;
+  } else if (existing) {
+    existing.remove();
+  }
+}
+
+/**
+ * 公開サイト要素へカラーモード・解決済み CSS 変数・安全な公開サイト用カスタム CSS を適用する
+ */
+export function applySiteThemeToElement(
+  element: HTMLElement,
+  config: Partial<WeBlogSiteThemeConfig>,
+  options?: {
+    prefersDark?: boolean;
+    modeOverride?: WeBlogThemeMode;
+    tokens?:
+      | Record<string, string | undefined>
+      | Partial<Record<`--${string}`, string | undefined>>;
+    doc?: Document;
+    styleElementId?: string;
+  },
+): "light" | "dark" {
+  const normalized = normalizeSiteThemeConfig(config);
+  const prefersDark =
+    options?.prefersDark ??
+    (typeof globalThis.matchMedia === "function"
+      ? globalThis.matchMedia("(prefers-color-scheme: dark)").matches
+      : false);
+
+  const effectiveMode = options?.modeOverride ?? normalized.mode;
+  const resolvedMode = resolveThemeMode(effectiveMode, prefersDark);
+  element.classList.toggle("dark", resolvedMode === "dark");
+  element.classList.toggle("light", resolvedMode === "light");
+  element.dataset.weBlogTheme = normalized.activeThemeId;
+  element.dataset.weBlogThemeMode = effectiveMode;
+
+  const palette = deriveThemePalette(normalized.primaryColor, resolvedMode);
+  for (const [key, value] of Object.entries(palette)) {
+    element.style.setProperty(key, value);
+  }
+  if (normalized.secondaryColor) {
+    element.style.setProperty(
+      "--we-blog-secondary",
+      normalizeHexColor(normalized.secondaryColor, DEFAULT_SECONDARY_COLOR),
+    );
+  }
+
+  if (options?.tokens) {
+    for (const [key, value] of Object.entries(options.tokens)) {
+      if (typeof value === "string" && value.trim()) {
+        element.style.setProperty(key, value.trim());
+      }
     }
   }
 
+  injectSanitizedCustomCss(
+    options?.doc,
+    options?.styleElementId ?? DEFAULT_SITE_CUSTOM_CSS_ELEMENT_ID,
+    normalized.customCss,
+  );
+
   return resolvedMode;
+}
+
+/**
+ * Astro 等の `<head>` に直接埋め込める FOUC 防止用テーマ初期化インラインスクリプトを生成する
+ */
+export function buildReaderThemeInitScript(options?: {
+  defaultMode?: WeBlogThemeMode;
+  storageKey?: string;
+}): string {
+  const defaultMode: WeBlogThemeMode =
+    options?.defaultMode === "light" || options?.defaultMode === "dark"
+      ? options.defaultMode
+      : "auto";
+  const storageKey = JSON.stringify(
+    options?.storageKey?.trim() || DEFAULT_READER_THEME_STORAGE_KEY,
+  );
+  const fallbackMode = JSON.stringify(defaultMode);
+
+  return `(function(){try{var k=${storageKey};var m=localStorage.getItem(k)||${fallbackMode};if(m!=="light"&&m!=="dark"&&m!=="auto"){m=${fallbackMode};}var d=m==="dark"||(m==="auto"&&window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches);var r=document.documentElement;r.classList.toggle("dark",d);r.classList.toggle("light",!d);r.dataset.weBlogThemeMode=m;}catch(_){}})();`;
 }
 
 /**
