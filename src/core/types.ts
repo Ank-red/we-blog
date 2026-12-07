@@ -8,7 +8,12 @@ export interface WeBlogRepoConfig {
   branch?: string;
   /** 記事 Markdown の格納ディレクトリ（既定: `"content/article"`） */
   contentDir?: string;
+  /** 画像アセットの格納ディレクトリ（既定: `"public/images"`） */
+  assetsDir?: string;
 }
+
+/** 認証トークン等の保存先ストレージ種別 */
+export type WeBlogStorageMode = "local" | "session";
 
 /** 管理画面の表示カラーモード */
 export type WeBlogThemeMode = "auto" | "light" | "dark";
@@ -26,10 +31,27 @@ export interface WeBlogThemeConfig {
   customCss?: string;
 }
 
-/** Astro Content Collections 側の記事データ契約 */
+/** Astro Content Collections 側の標準記事データ契約 */
 export interface WeBlogArticleData {
+  /** 記事タイトル */
   title?: string;
+  /** 公開日（YYYY-MM-DD または Date） */
   date?: string | Date;
+  /** 記事概要・ディスクリプション */
+  description?: string;
+  /** タグ一覧 */
+  tags?: string[];
+  /** カテゴリ名 */
+  category?: string;
+  /** 下書きフラグ（true の場合は公開一覧から除外） */
+  draft?: boolean;
+  /** 最終更新日（YYYY-MM-DD または Date） */
+  updatedAt?: string | Date;
+  /** カバー画像 URL またはパス */
+  cover?: string;
+  /** 著者名 */
+  author?: string;
+  /** 利用側サイト独自の拡張フィールド */
   [key: string]: unknown;
 }
 
@@ -40,7 +62,13 @@ export interface WeBlogArticleEntry {
   body?: string;
 }
 
-/** 記事投稿入力データ */
+/** frontmatter 解析済みの Markdown 記事データ */
+export interface WeBlogParsedArticle {
+  data: WeBlogArticleData;
+  body: string;
+}
+
+/** 記事投稿・更新入力データ */
 export interface WeBlogPublishInput {
   /** 保存するファイル名（`.md` 省略時は自動付与） */
   slug: string;
@@ -50,13 +78,204 @@ export interface WeBlogPublishInput {
   date: string;
   /** Markdown 本文 */
   body: string;
+  /** 記事概要（任意） */
+  description?: string;
+  /** タグ一覧（任意） */
+  tags?: string[];
+  /** カテゴリ名（任意） */
+  category?: string;
+  /** 下書きフラグ（任意） */
+  draft?: boolean;
+  /** 最終更新日（YYYY-MM-DD、任意） */
+  updatedAt?: string;
+  /** カバー画像パス（任意） */
+  cover?: string;
+  /** 著者名（任意） */
+  author?: string;
+  /** 既存ファイル上書き更新時に必須となる Blob SHA */
+  sha?: string;
   /** コミットメッセージ（省略時は自動生成） */
   commitMessage?: string;
 }
 
-/** 記事投稿結果 */
+/** 記事投稿・更新結果 */
 export interface WeBlogPublishResult {
   ok: boolean;
   path: string;
   message: string;
+  /** 更新後の最新 Blob SHA（成功時） */
+  sha?: string;
+  /** GitHub API の HTTP ステータスコード */
+  status?: number;
+}
+
+/** GitHub リポジトリ接続確認結果 */
+export interface WeBlogConnectionResult {
+  ok: boolean;
+  message: string;
+  defaultBranch?: string;
+  permissions?: {
+    push?: boolean;
+    pull?: boolean;
+    admin?: boolean;
+  };
+  status?: number;
+}
+
+/** CMS 記事一覧に表示する記事サマリー */
+export interface WeBlogCmsArticleSummary {
+  /** ファイル名（拡張子あり） */
+  name: string;
+  /** スラグ（拡張子除去済み） */
+  slug: string;
+  /** リポジトリ内のファイルパス */
+  path: string;
+  /** 最新の Blob SHA */
+  sha: string;
+  /** ファイルサイズ（バイト） */
+  size: number;
+  /** GitHub 上の閲覧 URL（任意） */
+  htmlUrl?: string;
+}
+
+/** CMS で編集用に取得した記事詳細（SHA 含む） */
+export interface WeBlogCmsArticleDetail {
+  slug: string;
+  path: string;
+  sha: string;
+  raw: string;
+  data: WeBlogArticleData;
+  body: string;
+}
+
+/** CMS 記事一覧取得結果 */
+export interface WeBlogListArticlesResult {
+  ok: boolean;
+  items: WeBlogCmsArticleSummary[];
+  message: string;
+  status?: number;
+}
+
+/** CMS 個別記事取得結果 */
+export interface WeBlogGetArticleResult {
+  ok: boolean;
+  article?: WeBlogCmsArticleDetail;
+  message: string;
+  status?: number;
+}
+
+/** 記事削除結果 */
+export interface WeBlogDeleteResult {
+  ok: boolean;
+  path: string;
+  message: string;
+  status?: number;
+}
+
+/** 画像アップロード結果 */
+export interface WeBlogUploadImageResult {
+  ok: boolean;
+  path: string;
+  /** Markdown 記事内から参照しやすいパス */
+  markdownPath: string;
+  sha?: string;
+  downloadUrl?: string;
+  message: string;
+  status?: number;
+}
+
+/** 記事一覧フィルタリングオプション */
+export interface WeBlogArticleListOptions {
+  /** 下書き記事（`draft: true`）を含めるか（既定: `false`） */
+  includeDrafts?: boolean;
+}
+
+/** タグと記事数の集計結果 */
+export interface WeBlogTagCount {
+  tag: string;
+  count: number;
+}
+
+/** カテゴリと記事数の集計結果 */
+export interface WeBlogCategoryCount {
+  category: string;
+  count: number;
+}
+
+/** ページネーション計算結果 */
+export interface WeBlogPaginatedResult<T = WeBlogArticleEntry> {
+  items: T[];
+  page: number;
+  pageSize: number;
+  totalItems: number;
+  totalPages: number;
+  hasPrev: boolean;
+  hasNext: boolean;
+}
+
+/** 前後記事の参照ペア（時系列基準） */
+export interface WeBlogAdjacentArticles {
+  /** 1 つ古い記事 */
+  prev: WeBlogArticleEntry | null;
+  /** 1 つ新しい記事 */
+  next: WeBlogArticleEntry | null;
+}
+
+/** 軽量クライアント検索用の記事インデックス項目 */
+export interface WeBlogSearchIndexItem {
+  id: string;
+  title: string;
+  description: string;
+  date: string;
+  tags: string[];
+  category: string;
+  excerpt: string;
+  readingTimeMinutes: number;
+  /** 正規化済みの全文検索用テキスト */
+  searchText: string;
+}
+
+/** RSS / SEO 生成用のサイト共通メタ情報 */
+export interface WeBlogSiteMeta {
+  /** サイト名 */
+  title: string;
+  /** サイト概要 */
+  description: string;
+  /** サイトの基準 URL（例: `"https://example.com"`） */
+  siteUrl: string;
+  /** サイト言語コード（既定: `"ja"`） */
+  language?: string;
+  /** 記事ページのベースパス（既定: `"/article"`） */
+  articleBasePath?: string;
+  /** 既定の OGP 画像 URL またはサイト相対パス */
+  defaultImage?: string;
+  /** 既定の著者名 */
+  author?: string;
+  /** Twitter Card 種別（既定: `"summary_large_image"`） */
+  twitterCard?: "summary" | "summary_large_image";
+  /** Twitter / X のサイトアカウント（例: `"@_ankred"`） */
+  twitterSite?: string;
+}
+
+/** HTML ヘッドおよび JSON-LD 出力用の SEO メタデータ */
+export interface WeBlogSeoMeta {
+  title: string;
+  description: string;
+  canonicalUrl: string;
+  ogType: "website" | "article";
+  ogTitle: string;
+  ogDescription: string;
+  ogUrl: string;
+  ogSiteName: string;
+  ogImage?: string;
+  twitterCard: "summary" | "summary_large_image";
+  twitterTitle: string;
+  twitterDescription: string;
+  twitterImage?: string;
+  twitterSite?: string;
+  publishedTime?: string;
+  modifiedTime?: string;
+  tags?: string[];
+  /** Schema.org 準拠の JSON-LD オブジェクト（`WebSite` または `BlogPosting`） */
+  jsonLd: Record<string, unknown>;
 }
