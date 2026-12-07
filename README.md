@@ -11,11 +11,20 @@ bun install github:Ank-red/we-blog#v1.0.0-pre.2
 
 ## 主な提供機能
 
-- **Astro 記事・SEO/RSS ヘルパー (`@ankred/we-blog`, `@ankred/we-blog/helpers`, `@ankred/we-blog/feedSeo`)**
-  - `getArticleList()` / `getArticlePaths()` / `getTagPaths()` による静的ルーティング構築。
-  - タグ・カテゴリ集計、ページネーション、前後記事・関連記事、軽量クライアント検索（`buildSearchIndex` / `searchArticles`）、RSS 2.0・OGP・JSON-LD 生成。
-- **管理画面テーマと公開サイトテーマの完全分離 (`@ankred/we-blog/cms`, `@ankred/we-blog/githubClient`)**
-  - **管理画面テーマ (`WeBlogCmsThemeConfig`)**: 編集者個人のブラウザストレージ（`localStorage` / `sessionStorage`）にのみ保存され、公開サイトには影響しません。
+- **Astro Content Collections 隔離エントリ (`@ankred/we-blog/astro`)**
+  - `astro:content` に依存する `getArticleList()` / `getArticlePaths()` / `getTagPaths()` / `getCategoryPaths()` はすべて `@ankred/we-blog/astro` (`src/astro.ts`) へ完全隔離しています。
+  - これにより、`@ankred/we-blog` 本体・`@ankred/we-blog/core`・`@ankred/we-blog/cms` は Astro 非導入環境（Bun 単体／Vite SPA 等）でも `astro:content` エラーなしで安全にインポートできます。
+  - `getTagPaths()` 等すべての公開ビルド向けヘルパーで既定値として `draft: true` 記事および下書き限定タグが自動的に除外されます。
+- **記事・SEO/RSS ヘルパー (`@ankred/we-blog/core`, `@ankred/we-blog/helpers`, `@ankred/we-blog/feedSeo`)**
+  - タグ一覧集計（件数付き `getAllTags`）・タグ別記事抽出（`getArticlesByTag`）・カテゴリ集計/抽出・ページネーション・前後記事ナビゲーション（`getAdjacentArticles` / `getAdjacentPosts`）・関連記事、軽量クライアント検索（`buildSearchIndex` / `searchArticles`）、RSS 2.0・OGP・JSON-LD 生成。
+- **軽量ブラウザ CMS とセキュリティ硬化 (`@ankred/we-blog/cms`, `@ankred/we-blog/githubClient`, `@ankred/we-blog/markdown`)**
+  - **画像ドラッグ＆ドロップ / クリップボードペースト添付**: 本文エリアへの画像 D&D・ペーストにより、認証時は `githubClient` 経由アップロード、未認証時はローカル下書きプレビューとして保持し、Markdown 画像記法をカーソル位置へ自動挿入します。
+  - **外部メディアディレクトリ・公開パス注入**: `WeBlogRepoConfig` の `mediaDir`（後方互換 `assetsDir`）と `mediaPublicPath` により画像保存先と記事内 URL プレフィックスを柔軟に設定できます（パストラバーサル検証付き）。
+  - **`localStorage` 下書き自動保存＆復元**: 編集中タイトル・frontmatter・本文をデバウンス自動保存し、再訪問時に「下書きを復元／破棄」を選択できます（**PAT は `localStorage` 下書きデータへ一切保存しません**）。
+  - **未知 frontmatter 非破壊往復**: 標準スキーマ以外のカスタム frontmatter（スカラー・配列・ネストオブジェクト）をパース時に保持し、CMS 編集・再保存しても欠落させません。
+  - **新規作成衝突防止 & PAT マスク & XSS 防止**: 新規作成（`sha` 未指定時）に既存ファイルを事前確認して意図しない上書きを防止（409 衝突エラー）、エラー/ログ生成前に `sanitizeSecretFromText` で GitHub PAT（`ghp_*`, `github_pat_*`, `gho_*`, `Bearer ...`）を `[REDACTED]` へ完全マスク、`sanitizePreviewUrl` でプロトコル相対 URL（`//evil.com`）・`javascript:`・`vbscript:`・危険な `data:`・生 HTML を遮断します。
+- **管理画面テーマと公開サイトテーマの完全分離 (`@ankred/we-blog/themeEngine`)**
+  - **管理画面テーマ (`WeBlogCmsThemeConfig`)**: BeerCSS 5 の M3 カラー変数・カラーモード（`auto` / `light` / `dark`）・UI プリセット（`beercss` / `custom`）・カスタム CSS を編集者個人のブラウザストレージにのみ保存・反映し、公開サイトには影響しません。
   - **公開サイトテーマ (`WeBlogSiteThemeConfig`)**: リポジトリ内 JSON ファイル（既定 `content/site-theme.json`）へ GitHub Contents API 経由で保存・同期され、閲覧側テーマ選択・カラー・レイアウト表示・Urara 互換オプション・カスタム CSS を制御します。
 - **閲覧側内蔵デフォルトテーマ (`@ankred/we-blog/themes`)**
   - BeerCSS ＋ Microformats2 (`h-entry` / `e-content`) 準拠の Svelte 5 コンポーネント 10 種（`SiteShell`, `SiteHeader`, `SiteFooter`, `ArticleCard`, `ArticleListView`, `ArticleDetailView`, `PaginationNav`, `TagList`, `SearchBox`, `ReaderThemeToggle`）を `beercss-default` テーマとして内蔵。
@@ -116,11 +125,32 @@ draft: false
 ---
 ```
 
-## 管理画面コンポーネントの組み込み例
+## Astro 静的ルート組み込み例 (`@ankred/we-blog/astro`)
+
+```ts
+import {
+  getArticleList,
+  getArticlePaths,
+  getCategoryPaths,
+  getTagPaths,
+} from "@ankred/we-blog/astro";
+import { getAdjacentPosts, getAllTags } from "@ankred/we-blog/core";
+
+// 既定で draft: true 記事および下書き専用タグを除外して静的パスを生成
+export async function getStaticPaths() {
+  return getTagPaths();
+}
+
+const posts = await getArticleList();
+const tags = getAllTags(posts);
+const adjacent = getAdjacentPosts(posts, posts[0]?.id ?? "");
+```
+
+## 管理画面コンポーネントの組み込み例 (`@ankred/we-blog/cms`)
 
 ```svelte
 <script lang="ts">
-  import { Dashboard } from "@ankred/we-blog";
+  import Dashboard from "@ankred/we-blog/cms";
 </script>
 
 <Dashboard
@@ -129,7 +159,8 @@ draft: false
     repo: "my-blog",
     branch: "prime",
     contentDir: "content/article",
-    assetsDir: "public/images",
+    mediaDir: "public/images",
+    mediaPublicPath: "/images",
   }}
   initialTheme={{
     mode: "auto",
