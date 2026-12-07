@@ -70,4 +70,4 @@ bun run changelog  # README/CHANGELOG.md 生成
 
 ## ライセンス
 
-`GPL-3.0-only`
+本プロジェクトは [GNU General Public License v3.0 (`GPL-3.0-only`)](./LICENSE) の下で公開されています。
