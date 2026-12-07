@@ -4,8 +4,11 @@ import {
   escapeYamlString,
   estimateReadingTimeMinutes,
   extractExcerpt,
+  extractExtraFrontmatter,
+  insertMarkdownAtCursor,
   parseArticleMarkdown,
   renderSafeMarkdownPreview,
+  sanitizePreviewUrl,
   unescapeYamlString,
 } from "../src/core/markdown.ts";
 
@@ -149,5 +152,158 @@ describe("we-blog: markdown & frontmatter core", () => {
     expect(html).toContain(
       "<pre><code>const tag = &#39;&lt;script&gt;&#39;;</code></pre>",
     );
+  });
+
+  test("未知 frontmatter フィールド（スカラー・配列・ネストオブジェクト）を非破壊で往復できる", () => {
+    const raw = [
+      "---",
+      'title: "カスタムメタ付き記事"',
+      'date: "2026-12-07"',
+      "tags: [Astro, Custom]",
+      "draft: false",
+      'subtitle: "副題テキスト"',
+      "order: 42",
+      "rating: 4.5",
+      "toc: true",
+      "deprecatedNote: null",
+      "flags:",
+      '  - "featured"',
+      '  - "pinned"',
+      "seo:",
+      '  canonical: "https://example.com/custom#top"',
+      "  noindex: true",
+      "  priority: 0.8",
+      "links:",
+      '  - label: "公式"',
+      '    url: "https://example.com"',
+      "---",
+      "",
+      "本文です。",
+    ].join("\n");
+
+    const parsed = parseArticleMarkdown(raw);
+    const extra = extractExtraFrontmatter(parsed.data);
+
+    expect(extra).toEqual({
+      subtitle: "副題テキスト",
+      order: 42,
+      rating: 4.5,
+      toc: true,
+      deprecatedNote: null,
+      flags: ["featured", "pinned"],
+      seo: {
+        canonical: "https://example.com/custom#top",
+        noindex: true,
+        priority: 0.8,
+      },
+      links: [
+        {
+          label: "公式",
+          url: "https://example.com",
+        },
+      ],
+    });
+
+    const rebuilt = buildArticleMarkdown({
+      slug: "custom-meta",
+      title: "更新後のタイトル",
+      date: String(parsed.data.date),
+      tags: parsed.data.tags,
+      draft: parsed.data.draft,
+      extraFrontmatter: extra,
+      body: parsed.body,
+    });
+
+    const reparsed = parseArticleMarkdown(rebuilt);
+    expect(reparsed.data.title).toBe("更新後のタイトル");
+    expect(reparsed.data.tags).toEqual(["Astro", "Custom"]);
+    expect(extractExtraFrontmatter(reparsed.data)).toEqual(extra);
+    expect(reparsed.body).toBe("本文です。\n");
+  });
+
+  test("sanitizePreviewUrl と renderSafeMarkdownPreview がプロトコル相対 URL・危険スキーム・生 HTML を遮断する", () => {
+    // 危険なプロトコル相対・制御文字・禁止スキームはすべて null
+    expect(sanitizePreviewUrl("//evil.com/payload.js")).toBeNull();
+    expect(sanitizePreviewUrl("/ /evil.com")).toBeNull();
+    expect(sanitizePreviewUrl("/\nevil.com")).toBeNull();
+    expect(sanitizePreviewUrl("/\\evil.com")).toBeNull();
+    expect(sanitizePreviewUrl("\\evil.com")).toBeNull();
+    expect(sanitizePreviewUrl("javascript:alert(1)")).toBeNull();
+    expect(sanitizePreviewUrl("JaVaScRiPt:alert(1)")).toBeNull();
+    expect(sanitizePreviewUrl("java\tscript:alert(1)")).toBeNull();
+    expect(sanitizePreviewUrl("vbscript:msgbox(1)")).toBeNull();
+    expect(
+      sanitizePreviewUrl("data:text/html,<script>alert(1)</script>"),
+    ).toBeNull();
+    expect(
+      sanitizePreviewUrl("data:image/svg+xml,<svg onload=alert(1)>"),
+    ).toBeNull();
+    expect(sanitizePreviewUrl("data:image/png;base64,iVBORw0KGgo=")).toBeNull();
+
+    // 安全な URL・相対パスのみ許可
+    expect(sanitizePreviewUrl("/images/pic.png")).toBe("/images/pic.png");
+    expect(sanitizePreviewUrl("./local.png")).toBe("./local.png");
+    expect(sanitizePreviewUrl("../up.png")).toBe("../up.png");
+    expect(sanitizePreviewUrl("#heading")).toBe("#heading");
+    expect(sanitizePreviewUrl("https://example.com/a?x=1")).toBe(
+      "https://example.com/a?x=1",
+    );
+    expect(sanitizePreviewUrl("mailto:user@example.com")).toBe(
+      "mailto:user@example.com",
+    );
+
+    const xssMarkdown = [
+      "[プロトコル相対](//evil.com/phish)",
+      "![プロトコル相対画像](//evil.com/tracker.png)",
+      "[VBS](vbscript:msgbox(1))",
+      "[DataHTML](data:text/html,<script>alert(1)</script>)",
+      "![SVG](data:image/svg+xml,<svg/onload=alert(1)>)",
+      '<svg onload="alert(1)"><iframe src="https://blocked.example"></iframe>',
+    ].join("\n\n");
+
+    const safeHtml = renderSafeMarkdownPreview(xssMarkdown);
+    expect(safeHtml).not.toContain("//evil.com");
+    expect(safeHtml).not.toContain("vbscript:");
+    expect(safeHtml).not.toContain("data:");
+    expect(safeHtml).not.toContain("<svg");
+    expect(safeHtml).not.toContain("<iframe");
+    expect(safeHtml).toContain("プロトコル相対");
+    expect(safeHtml).toContain("&lt;svg onload=&quot;alert(1)&quot;&gt;");
+
+    // ローカル添付プレビューマップは安全なラスター画像のみ許可し SVG は遮断
+    const withLocal = renderSafeMarkdownPreview(
+      "![ok](/__we-blog-draft-image__/1/a.png)\n\n![ng](/__we-blog-draft-image__/2/b.svg)",
+      {
+        localAssetUrls: {
+          "/__we-blog-draft-image__/1/a.png":
+            "data:image/png;base64,iVBORw0KGgo=",
+          "/__we-blog-draft-image__/2/b.svg":
+            "data:image/svg+xml;base64,PHN2Zz4=",
+        },
+      },
+    );
+    expect(withLocal).toContain(
+      '<img src="data:image/png;base64,iVBORw0KGgo=" alt="ok" loading="lazy">',
+    );
+    expect(withLocal).not.toContain("data:image/svg+xml");
+  });
+
+  test("insertMarkdownAtCursor が指定位置へ挿入・置換と改行整形を行える", () => {
+    const mid = insertMarkdownAtCursor("HelloWorld", " ", 5, 5);
+    expect(mid).toEqual({ body: "Hello World", cursor: 6 });
+
+    const replaced = insertMarkdownAtCursor("Hello Old World", "New", 6, 9);
+    expect(replaced).toEqual({ body: "Hello New World", cursor: 9 });
+
+    const block = insertMarkdownAtCursor(
+      "見出し\n本文",
+      "![alt](/img/a.png)",
+      3,
+      3,
+      {
+        ensureNewlines: true,
+      },
+    );
+    expect(block.body).toBe("見出し\n\n![alt](/img/a.png)\n\n本文");
   });
 });

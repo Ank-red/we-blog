@@ -8,8 +8,12 @@ export interface WeBlogRepoConfig {
   branch?: string;
   /** 記事 Markdown の格納ディレクトリ（既定: `"content/article"`） */
   contentDir?: string;
-  /** 画像アセットの格納ディレクトリ（既定: `"public/images"`） */
+  /** 画像アセットの格納ディレクトリ（後方互換エイリアス・既定: `"public/images"`） */
   assetsDir?: string;
+  /** 画像メディアの格納ディレクトリ（指定時は `assetsDir` より優先） */
+  mediaDir?: string;
+  /** Markdown 埋め込み時に使用する公開 URL パスプレフィックス（例: `"/images"`） */
+  mediaPublicPath?: string;
 }
 
 /** 認証トークン等の保存先ストレージ種別 */
@@ -168,6 +172,8 @@ export interface WeBlogPublishInput {
   date: string;
   /** Markdown 本文 */
   body: string;
+  /** 投稿モード（省略時は `sha` 指定時 `"update"`、未指定時 `"create"`） */
+  mode?: "create" | "update";
   /** 記事概要（任意） */
   description?: string;
   /** タグ一覧（任意） */
@@ -182,6 +188,8 @@ export interface WeBlogPublishInput {
   cover?: string;
   /** 著者名（任意） */
   author?: string;
+  /** 標準スキーマ外の未知 frontmatter フィールド（非破壊往復用・任意） */
+  extraFrontmatter?: Record<string, unknown>;
   /** 既存ファイル上書き更新時に必須となる Blob SHA */
   sha?: string;
   /** コミットメッセージ（省略時は自動生成） */
@@ -195,6 +203,10 @@ export interface WeBlogPublishResult {
   message: string;
   /** 更新後の最新 Blob SHA（成功時） */
   sha?: string;
+  /** 既存ファイルとの衝突により保存を中止した場合 `true` */
+  conflict?: boolean;
+  /** 新規作成衝突時に検出された既存ファイルの Blob SHA（任意） */
+  existingSha?: string;
   /** GitHub API の HTTP ステータスコード */
   status?: number;
 }
@@ -270,8 +282,58 @@ export interface WeBlogUploadImageResult {
   markdownPath: string;
   sha?: string;
   downloadUrl?: string;
+  /** 同名画像ファイル衝突時に `true` */
+  conflict?: boolean;
   message: string;
   status?: number;
+}
+
+/** 画像アップロードオプション */
+export interface WeBlogUploadImageOptions {
+  /** 画像保存先ディレクトリ（指定時は `assetsDir` より優先） */
+  mediaDir?: string;
+  /** 後方互換用アセットディレクトリ */
+  assetsDir?: string;
+  /** Markdown 埋め込み時の公開パスプレフィックス */
+  mediaPublicPath?: string;
+  /** コミットメッセージ */
+  message?: string;
+}
+
+/** CMS ブラウザ下書き自動保存データ（PAT 等の秘密情報は絶対に含めない） */
+export interface WeBlogCmsDraft {
+  version: 1;
+  savedAt: string;
+  editingSha?: string;
+  editingPath?: string;
+  slug: string;
+  title: string;
+  date: string;
+  updatedAt: string;
+  description: string;
+  category: string;
+  tagsInput: string;
+  draft: boolean;
+  cover: string;
+  author: string;
+  body: string;
+  commitMessage: string;
+  extraFrontmatter?: Record<string, unknown>;
+}
+
+/** CMS 未アップロード画像のローカル下書きプレビュー項目 */
+export interface WeBlogLocalDraftImage {
+  id: string;
+  fileName: string;
+  alt: string;
+  mimeType: string;
+  size: number;
+  /** 本文へ仮挿入される安全な相対プレースホルダパス */
+  placeholderPath: string;
+  /** 安全なラスター画像のプレビュー用データ URL（SVG 等は空文字） */
+  previewUrl: string;
+  /** GitHub アップロード用の元バイナリ */
+  bytes: Uint8Array;
 }
 
 /** 記事一覧フィルタリングオプション */

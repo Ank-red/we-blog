@@ -4,6 +4,53 @@ import type {
   WeBlogPublishInput,
 } from "./types.ts";
 
+/** We-Blog 標準 frontmatter スキーマキー一覧 */
+export const WE_BLOG_STANDARD_FRONTMATTER_KEYS: readonly string[] = [
+  "title",
+  "date",
+  "description",
+  "updatedAt",
+  "category",
+  "tags",
+  "draft",
+  "cover",
+  "author",
+] as const;
+
+const STANDARD_KEY_SET = new Set<string>(WE_BLOG_STANDARD_FRONTMATTER_KEYS);
+
+/**
+ * 記事データから標準スキーマ外の未知 frontmatter フィールドを抽出する
+ */
+export function extractExtraFrontmatter(
+  data: WeBlogArticleData,
+): Record<string, unknown> {
+  const extra: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(data)) {
+    if (STANDARD_KEY_SET.has(key) || value === undefined) continue;
+    extra[key] = structuredCloneSafe(value);
+  }
+  return extra;
+}
+
+/**
+ * `structuredClone` が使えない値でも安全にディープコピーする
+ */
+function structuredCloneSafe<T>(value: T): T {
+  if (value === null || typeof value !== "object") return value;
+  if (value instanceof Date) return new Date(value.getTime()) as T;
+  if (Array.isArray(value)) {
+    return value.map((item) => structuredCloneSafe(item)) as T;
+  }
+  const copied: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+    if (v !== undefined) {
+      copied[k] = structuredCloneSafe(v);
+    }
+  }
+  return copied as T;
+}
+
 /**
  * YAML ダブルクォート文字列として安全にエスケープする
  */
@@ -70,10 +117,48 @@ function normalizeTags(tags: readonly string[] | undefined): string[] {
 }
 
 /**
- * YAML の単一スカラー値をパースする
+ * クォート外の YAML 行末コメント（空白 + `#...`）を除去する
  */
-function parseYamlScalar(raw: string): string | boolean {
-  const trimmed = raw.trim();
+function stripInlineYamlComment(raw: string): string {
+  let quote: '"' | "'" | null = null;
+  let escaped = false;
+
+  for (let i = 0; i < raw.length; i += 1) {
+    const ch = raw[i] ?? "";
+    if (escaped) {
+      escaped = false;
+      continue;
+    }
+    if (quote === '"' && ch === "\\") {
+      escaped = true;
+      continue;
+    }
+    if (quote) {
+      if (ch === quote) {
+        if (quote === "'" && raw[i + 1] === "'") {
+          i += 1;
+        } else {
+          quote = null;
+        }
+      }
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      quote = ch;
+      continue;
+    }
+    if (ch === "#" && i > 0 && /\s/.test(raw[i - 1] ?? "")) {
+      return raw.slice(0, i).trimEnd();
+    }
+  }
+  return raw;
+}
+
+/**
+ * YAML の単一スカラー値を型付きでパースする
+ */
+function parseYamlScalar(raw: string): string | number | boolean | null {
+  const trimmed = stripInlineYamlComment(raw).trim();
   if (trimmed.length >= 2 && trimmed.startsWith('"') && trimmed.endsWith('"')) {
     return unescapeYamlString(trimmed.slice(1, -1));
   }
@@ -82,20 +167,24 @@ function parseYamlScalar(raw: string): string | boolean {
   }
   if (trimmed === "true") return true;
   if (trimmed === "false") return false;
+  if (trimmed === "null" || trimmed === "~") return null;
+  if (/^-?(?:0|[1-9]\d*)(?:\.\d+)?$/.test(trimmed)) {
+    const num = Number(trimmed);
+    if (Number.isFinite(num)) return num;
+  }
   return trimmed;
 }
 
 /**
- * YAML のフロースタイル配列（例: `["a", "b, c"]`）を文字列配列へパースする
+ * クォート・ネスト括弧を考慮してトップレベルのカンマ区切り要素を分割する
  */
-function parseFlowArray(raw: string): string[] {
-  const inner = raw.trim().slice(1, -1).trim();
-  if (!inner) return [];
-
+function splitFlowItems(inner: string): string[] {
   const items: string[] = [];
   let current = "";
   let quote: '"' | "'" | null = null;
   let escaped = false;
+  let bracketDepth = 0;
+  let braceDepth = 0;
 
   for (let i = 0; i < inner.length; i += 1) {
     const ch = inner[i] ?? "";
@@ -126,18 +215,330 @@ function parseFlowArray(raw: string): string[] {
       current += ch;
       continue;
     }
-    if (ch === ",") {
-      const value = String(parseYamlScalar(current)).trim();
-      if (value) items.push(value);
+    if (ch === "[") {
+      bracketDepth += 1;
+      current += ch;
+      continue;
+    }
+    if (ch === "]") {
+      bracketDepth = Math.max(0, bracketDepth - 1);
+      current += ch;
+      continue;
+    }
+    if (ch === "{") {
+      braceDepth += 1;
+      current += ch;
+      continue;
+    }
+    if (ch === "}") {
+      braceDepth = Math.max(0, braceDepth - 1);
+      current += ch;
+      continue;
+    }
+    if (ch === "," && bracketDepth === 0 && braceDepth === 0) {
+      if (current.trim()) items.push(current.trim());
       current = "";
       continue;
     }
     current += ch;
   }
 
-  const tail = String(parseYamlScalar(current)).trim();
-  if (tail) items.push(tail);
+  if (current.trim()) items.push(current.trim());
   return items;
+}
+
+/**
+ * YAML のインライン値（スカラー / フロー配列 / フローオブジェクト）をパースする
+ */
+function parseInlineYamlValue(raw: string): unknown {
+  const cleaned = stripInlineYamlComment(raw).trim();
+  if (cleaned.startsWith("[") && cleaned.endsWith("]")) {
+    const inner = cleaned.slice(1, -1).trim();
+    if (!inner) return [];
+    return splitFlowItems(inner).map((item) => parseInlineYamlValue(item));
+  }
+  if (cleaned.startsWith("{") && cleaned.endsWith("}")) {
+    const inner = cleaned.slice(1, -1).trim();
+    if (!inner) return {};
+    const obj: Record<string, unknown> = {};
+    for (const pair of splitFlowItems(inner)) {
+      const colonIdx = findYamlKeyColonIndex(pair);
+      if (colonIdx <= 0) continue;
+      const rawKey = pair.slice(0, colonIdx).trim();
+      const key = String(parseYamlScalar(rawKey));
+      const val = pair.slice(colonIdx + 1).trim();
+      if (key) {
+        obj[key] = parseInlineYamlValue(val);
+      }
+    }
+    return obj;
+  }
+  return parseYamlScalar(cleaned);
+}
+
+/**
+ * YAML 行（クォート付きキー考慮）から `key: value` のコロン位置を探す
+ */
+function findYamlKeyColonIndex(line: string): number {
+  let quote: '"' | "'" | null = null;
+  let escaped = false;
+  for (let i = 0; i < line.length; i += 1) {
+    const ch = line[i] ?? "";
+    if (escaped) {
+      escaped = false;
+      continue;
+    }
+    if (quote === '"' && ch === "\\") {
+      escaped = true;
+      continue;
+    }
+    if (quote) {
+      if (ch === quote) {
+        if (quote === "'" && line[i + 1] === "'") {
+          i += 1;
+        } else {
+          quote = null;
+        }
+      }
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      quote = ch;
+      continue;
+    }
+    if (ch === ":") {
+      const next = line[i + 1];
+      if (next === undefined || /\s/.test(next)) {
+        return i;
+      }
+    }
+  }
+  return -1;
+}
+
+/**
+ * 行の先頭スペース数を取得する
+ */
+function countIndent(line: string): number {
+  const match = /^ */.exec(line);
+  return match ? match[0].length : 0;
+}
+
+/**
+ * 現在行以降の次の非空・非コメント行のインデックスを探す
+ */
+function findNextContentLine(
+  lines: readonly string[],
+  startIndex: number,
+): number {
+  for (let i = startIndex; i < lines.length; i += 1) {
+    const trimmed = (lines[i] ?? "").trim();
+    if (!trimmed || trimmed.startsWith("#")) continue;
+    return i;
+  }
+  return -1;
+}
+
+/**
+ * ブロックスカラー（`|`, `|-`, `>`, `>-`）を読み取る
+ */
+function parseBlockScalar(
+  lines: readonly string[],
+  startIndex: number,
+  indicator: string,
+  parentIndent: number,
+): { value: string; nextIndex: number } {
+  const chompStrip = indicator.endsWith("-");
+  const fold = indicator.startsWith(">");
+  const collected: string[] = [];
+  let blockIndent: number | null = null;
+  let i = startIndex;
+
+  while (i < lines.length) {
+    const line = lines[i] ?? "";
+    if (line.trim() === "") {
+      collected.push("");
+      i += 1;
+      continue;
+    }
+    const indent = countIndent(line);
+    if (indent <= parentIndent) {
+      break;
+    }
+    if (blockIndent === null) {
+      blockIndent = indent;
+    }
+    collected.push(line.slice(Math.min(blockIndent, line.length)));
+    i += 1;
+  }
+
+  while (collected.length > 0 && collected[collected.length - 1] === "") {
+    collected.pop();
+  }
+
+  const joined = fold ? collected.join(" ") : collected.join("\n");
+  return {
+    value: chompStrip || joined === "" ? joined : `${joined}\n`,
+    nextIndex: i,
+  };
+}
+
+/**
+ * インデント基準の YAML ブロック配列をパースする
+ */
+function parseYamlSequenceBlock(
+  lines: readonly string[],
+  startIndex: number,
+  expectedIndent: number,
+): { value: unknown[]; nextIndex: number } {
+  const items: unknown[] = [];
+  let i = startIndex;
+
+  while (i < lines.length) {
+    const nextIdx = findNextContentLine(lines, i);
+    if (nextIdx === -1) {
+      i = lines.length;
+      break;
+    }
+    i = nextIdx;
+    const line = lines[i] ?? "";
+    const indent = countIndent(line);
+    if (indent < expectedIndent) {
+      break;
+    }
+    const trimmed = line.trim();
+    if (!/^-(?:\s+|$)/.test(trimmed)) {
+      break;
+    }
+    if (indent > expectedIndent) {
+      break;
+    }
+
+    const afterDash = trimmed.slice(1).trim();
+    if (!afterDash) {
+      const childIdx = findNextContentLine(lines, i + 1);
+      if (childIdx !== -1 && countIndent(lines[childIdx] ?? "") > indent) {
+        const childLine = lines[childIdx] ?? "";
+        const childIndent = countIndent(childLine);
+        if (/^-(?:\s+|$)/.test(childLine.trim())) {
+          const nested = parseYamlSequenceBlock(lines, childIdx, childIndent);
+          items.push(nested.value);
+          i = nested.nextIndex;
+        } else {
+          const nested = parseYamlMappingBlock(lines, childIdx, childIndent);
+          items.push(nested.value);
+          i = nested.nextIndex;
+        }
+      } else {
+        items.push(null);
+        i += 1;
+      }
+      continue;
+    }
+
+    const colonInItem = findYamlKeyColonIndex(afterDash);
+    if (colonInItem > 0) {
+      const itemIndent = indent + 2;
+      const syntheticLines = [
+        `${" ".repeat(itemIndent)}${afterDash}`,
+        ...lines.slice(i + 1),
+      ];
+      const nested = parseYamlMappingBlock(syntheticLines, 0, itemIndent);
+      items.push(nested.value);
+      i = i + nested.nextIndex;
+      continue;
+    }
+
+    items.push(parseInlineYamlValue(afterDash));
+    i += 1;
+  }
+
+  return { value: items, nextIndex: i };
+}
+
+/**
+ * インデント基準の YAML マッピングブロックをパースする
+ */
+function parseYamlMappingBlock(
+  lines: readonly string[],
+  startIndex: number,
+  expectedIndent: number,
+): { value: Record<string, unknown>; nextIndex: number } {
+  const result: Record<string, unknown> = {};
+  let i = startIndex;
+
+  while (i < lines.length) {
+    const nextIdx = findNextContentLine(lines, i);
+    if (nextIdx === -1) {
+      i = lines.length;
+      break;
+    }
+    i = nextIdx;
+    const line = lines[i] ?? "";
+    const indent = countIndent(line);
+    if (indent < expectedIndent) {
+      break;
+    }
+    const trimmed = line.trim();
+    if (/^-(?:\s+|$)/.test(trimmed)) {
+      break;
+    }
+
+    const colonIdx = findYamlKeyColonIndex(trimmed);
+    if (colonIdx <= 0) {
+      i += 1;
+      continue;
+    }
+
+    const rawKey = trimmed.slice(0, colonIdx).trim();
+    const key = String(parseYamlScalar(rawKey)).trim();
+    const rawValue = trimmed.slice(colonIdx + 1).trim();
+    if (!key) {
+      i += 1;
+      continue;
+    }
+
+    if (
+      rawValue === "|" ||
+      rawValue === "|-" ||
+      rawValue === ">" ||
+      rawValue === ">-"
+    ) {
+      const block = parseBlockScalar(lines, i + 1, rawValue, indent);
+      result[key] = block.value;
+      i = block.nextIndex;
+      continue;
+    }
+
+    if (rawValue === "") {
+      const childIdx = findNextContentLine(lines, i + 1);
+      if (childIdx !== -1) {
+        const childLine = lines[childIdx] ?? "";
+        const childIndent = countIndent(childLine);
+        const childTrimmed = childLine.trim();
+        if (/^-(?:\s+|$)/.test(childTrimmed) && childIndent >= indent) {
+          const seq = parseYamlSequenceBlock(lines, childIdx, childIndent);
+          result[key] = seq.value;
+          i = seq.nextIndex;
+          continue;
+        }
+        if (childIndent > indent) {
+          const nested = parseYamlMappingBlock(lines, childIdx, childIndent);
+          result[key] = nested.value;
+          i = nested.nextIndex;
+          continue;
+        }
+      }
+      result[key] = [];
+      i += 1;
+      continue;
+    }
+
+    result[key] = parseInlineYamlValue(rawValue);
+    i += 1;
+  }
+
+  return { value: result, nextIndex: i };
 }
 
 /**
@@ -165,61 +566,35 @@ export function parseArticleMarkdown(raw: string): WeBlogParsedArticle {
 
   const frontmatterLines = lines.slice(1, closingIndex);
   const bodyLines = lines.slice(closingIndex + 1);
+  const firstIdx = findNextContentLine(frontmatterLines, 0);
+  const parsedMap =
+    firstIdx === -1
+      ? {}
+      : parseYamlMappingBlock(
+          frontmatterLines,
+          firstIdx,
+          countIndent(frontmatterLines[firstIdx] ?? ""),
+        ).value;
+
   const data: WeBlogArticleData = {};
-
-  let currentArrayKey: string | null = null;
-
-  for (const line of frontmatterLines) {
-    const trimmed = line.trim();
-    if (!trimmed || trimmed.startsWith("#")) {
-      continue;
-    }
-
-    if (currentArrayKey && /^\s*-\s+/.test(line)) {
-      const itemRaw = line.replace(/^\s*-\s+/, "");
-      const value = String(parseYamlScalar(itemRaw)).trim();
-      const existing = data[currentArrayKey];
-      const list = Array.isArray(existing) ? existing : [];
-      if (value) {
-        list.push(value);
-      }
-      data[currentArrayKey] = list;
-      continue;
-    }
-
-    currentArrayKey = null;
-    const colonIndex = line.indexOf(":");
-    if (colonIndex <= 0) continue;
-
-    const key = line.slice(0, colonIndex).trim();
-    const rawValue = line.slice(colonIndex + 1).trim();
-    if (!key) continue;
-
-    if (rawValue === "") {
-      currentArrayKey = key;
-      data[key] = [];
-      continue;
-    }
-
-    if (rawValue.startsWith("[") && rawValue.endsWith("]")) {
-      data[key] = parseFlowArray(rawValue);
-      continue;
-    }
-
-    const parsed = parseYamlScalar(rawValue);
+  for (const [key, value] of Object.entries(parsedMap)) {
     if (key === "draft") {
       data.draft =
-        typeof parsed === "boolean" ? parsed : parsed.toLowerCase() === "true";
+        typeof value === "boolean"
+          ? value
+          : String(value).toLowerCase() === "true";
     } else if (key === "tags") {
-      const tagStr = String(parsed).trim();
-      data.tags = tagStr ? [tagStr] : [];
+      if (Array.isArray(value)) {
+        data.tags = normalizeTags(value.map((item) => String(item)));
+      } else if (value !== null && value !== undefined) {
+        const tagStr = String(value).trim();
+        data.tags = tagStr ? [tagStr] : [];
+      } else {
+        data.tags = [];
+      }
     } else {
-      data[key] = parsed;
+      data[key] = value;
     }
-  }
-
-  if (Array.isArray(data.tags)) {
-    data.tags = normalizeTags(data.tags.map((item) => String(item)));
   }
 
   const body = bodyLines.join("\n").replace(/^\n+/, "");
@@ -227,7 +602,145 @@ export function parseArticleMarkdown(raw: string): WeBlogParsedArticle {
 }
 
 /**
+ * YAML キー名として安全な表現へフォーマットする
+ */
+function formatYamlKey(key: string): string {
+  if (/^[A-Za-z_][A-Za-z0-9_.-]*$/.test(key)) {
+    return key;
+  }
+  return `"${escapeYamlString(key)}"`;
+}
+
+/**
+ * 単一のスカラー値を YAML リテラル表現へフォーマットする
+ */
+function formatYamlScalar(value: unknown): string {
+  if (value === null) return "null";
+  if (typeof value === "boolean") return value ? "true" : "false";
+  if (typeof value === "number") {
+    return Number.isFinite(value) ? String(value) : `"${String(value)}"`;
+  }
+  if (value instanceof Date) {
+    return Number.isFinite(value.getTime())
+      ? `"${escapeYamlString(value.toISOString())}"`
+      : '""';
+  }
+  return `"${escapeYamlString(String(value))}"`;
+}
+
+/**
+ * 値がインライン単一スカラーとして出力可能かを判定する
+ */
+function isYamlScalar(value: unknown): boolean {
+  return (
+    value === null ||
+    typeof value === "string" ||
+    typeof value === "number" ||
+    typeof value === "boolean" ||
+    value instanceof Date
+  );
+}
+
+/**
+ * 任意のキーと値をインデント付き YAML 行群へシリアライズする
+ */
+function serializeYamlEntry(
+  key: string,
+  value: unknown,
+  indentLevel = 0,
+): string[] {
+  if (value === undefined) return [];
+  const pad = "  ".repeat(indentLevel);
+  const formattedKey = formatYamlKey(key);
+
+  if (isYamlScalar(value)) {
+    return [`${pad}${formattedKey}: ${formatYamlScalar(value)}`];
+  }
+
+  if (Array.isArray(value)) {
+    const items = value.filter((item) => item !== undefined);
+    if (items.length === 0) {
+      return [`${pad}${formattedKey}: []`];
+    }
+    const lines = [`${pad}${formattedKey}:`];
+    for (const item of items) {
+      lines.push(...serializeYamlSequenceItem(item, indentLevel + 1));
+    }
+    return lines;
+  }
+
+  if (typeof value === "object") {
+    const entries = Object.entries(value as Record<string, unknown>).filter(
+      ([, v]) => v !== undefined,
+    );
+    if (entries.length === 0) {
+      return [`${pad}${formattedKey}: {}`];
+    }
+    const lines = [`${pad}${formattedKey}:`];
+    for (const [childKey, childValue] of entries) {
+      lines.push(...serializeYamlEntry(childKey, childValue, indentLevel + 1));
+    }
+    return lines;
+  }
+
+  return [`${pad}${formattedKey}: ${formatYamlScalar(value)}`];
+}
+
+/**
+ * 配列内の 1 要素を `- ...` 形式の YAML 行群へシリアライズする
+ */
+function serializeYamlSequenceItem(
+  item: unknown,
+  indentLevel: number,
+): string[] {
+  const pad = "  ".repeat(indentLevel);
+  if (isYamlScalar(item)) {
+    return [`${pad}- ${formatYamlScalar(item)}`];
+  }
+
+  if (Array.isArray(item)) {
+    const subItems = item.filter((v) => v !== undefined);
+    if (subItems.length === 0) {
+      return [`${pad}- []`];
+    }
+    const lines = [`${pad}-`];
+    for (const sub of subItems) {
+      lines.push(...serializeYamlSequenceItem(sub, indentLevel + 1));
+    }
+    return lines;
+  }
+
+  if (typeof item === "object" && item !== null) {
+    const entries = Object.entries(item as Record<string, unknown>).filter(
+      ([, v]) => v !== undefined,
+    );
+    if (entries.length === 0) {
+      return [`${pad}- {}`];
+    }
+    const [first, ...rest] = entries;
+    if (!first) return [`${pad}- {}`];
+    const [firstKey, firstValue] = first;
+    const lines: string[] = [];
+    if (isYamlScalar(firstValue)) {
+      lines.push(
+        `${pad}- ${formatYamlKey(firstKey)}: ${formatYamlScalar(firstValue)}`,
+      );
+    } else {
+      lines.push(`${pad}-`);
+      lines.push(...serializeYamlEntry(firstKey, firstValue, indentLevel + 1));
+    }
+    for (const [k, v] of rest) {
+      lines.push(...serializeYamlEntry(k, v, indentLevel + 1));
+    }
+    return lines;
+  }
+
+  return [`${pad}- ${formatYamlScalar(item)}`];
+}
+
+/**
  * frontmatter 付きの Markdown 記事文字列を組み立てる
+ * （`extraFrontmatter` に含まれる未知プロパティも非破壊で出力する）
  */
 export function buildArticleMarkdown(input: WeBlogPublishInput): string {
   const lines: string[] = [
@@ -271,6 +784,20 @@ export function buildArticleMarkdown(input: WeBlogPublishInput): string {
   const author = input.author?.trim();
   if (author) {
     lines.push(`author: "${escapeYamlString(author)}"`);
+  }
+
+  if (input.extraFrontmatter) {
+    for (const [key, value] of Object.entries(input.extraFrontmatter)) {
+      const trimmedKey = key.trim();
+      if (
+        !trimmedKey ||
+        STANDARD_KEY_SET.has(trimmedKey) ||
+        value === undefined
+      ) {
+        continue;
+      }
+      lines.push(...serializeYamlEntry(trimmedKey, value, 0));
+    }
   }
 
   lines.push("---");
@@ -354,15 +881,35 @@ function escapeHtml(text: string): string {
     .replace(/'/g, "&#39;");
 }
 
+/** 安全なローカル下書き画像プレビュー用 URL かを判定する（SVG は XSS 防止のため除外） */
+function isSafeLocalPreviewAssetUrl(url: string): boolean {
+  if (url.startsWith("blob:")) {
+    return true;
+  }
+  return /^data:image\/(?:png|jpeg|jpg|gif|webp|avif);base64,[A-Za-z0-9+/=]+$/i.test(
+    url,
+  );
+}
+
 /**
  * XSS 防止のため安全な URL スキームのみを許可する
+ * （プロトコル相対 URL `//evil.com`、`javascript:`、`vbscript:`、`data:` はすべて遮断）
  */
-function sanitizePreviewUrl(rawUrl: string): string | null {
+export function sanitizePreviewUrl(rawUrl: string): string | null {
   const trimmed = rawUrl.trim();
   if (!trimmed) return null;
+  if (/[\u0000-\u001f\u007f<>"]/.test(trimmed)) return null;
 
-  // 制御文字・空白を除去してスキームを検証
-  const normalized = trimmed.replace(/[\u0000-\u001f\u007f\s]+/g, "");
+  // 空白を除去してプロトコル相対 URL とスキームを検証
+  const normalized = trimmed.replace(/\s+/g, "");
+  if (
+    normalized.startsWith("//") ||
+    normalized.startsWith("/\\") ||
+    normalized.startsWith("\\")
+  ) {
+    return null;
+  }
+
   if (
     normalized.startsWith("/") ||
     normalized.startsWith("./") ||
@@ -383,10 +930,19 @@ function sanitizePreviewUrl(rawUrl: string): string | null {
   return null;
 }
 
+/** プレビューレンダリング時の追加オプション */
+export interface RenderPreviewOptions {
+  /** ローカル下書き画像の仮パスから安全データ URL への置換マップ */
+  localAssetUrls?: Readonly<Record<string, string>>;
+}
+
 /**
  * 1 行分のインライン Markdown を XSS 安全な HTML へ変換する
  */
-function renderInlineMarkdown(raw: string): string {
+function renderInlineMarkdown(
+  raw: string,
+  options?: RenderPreviewOptions,
+): string {
   const codeSlots: string[] = [];
   const withCodePlaceholders = raw.replace(
     /`([^`]+)`/g,
@@ -408,7 +964,12 @@ function renderInlineMarkdown(raw: string): string {
       if (!safeUrl) {
         return alt;
       }
-      return `<img src="${escapeHtml(safeUrl)}" alt="${alt}" loading="lazy">`;
+      const mappedLocal = options?.localAssetUrls?.[safeUrl];
+      const resolvedSrc =
+        mappedLocal && isSafeLocalPreviewAssetUrl(mappedLocal)
+          ? mappedLocal
+          : safeUrl;
+      return `<img src="${escapeHtml(resolvedSrc)}" alt="${alt}" loading="lazy">`;
     },
   );
 
@@ -440,7 +1001,10 @@ function renderInlineMarkdown(raw: string): string {
  * CMS プレビュー用の軽量かつ XSS 安全な Markdown → HTML 変換を行う
  * （生 HTML はエスケープし、許可タグのみを構築する）
  */
-export function renderSafeMarkdownPreview(markdown: string): string {
+export function renderSafeMarkdownPreview(
+  markdown: string,
+  options?: RenderPreviewOptions,
+): string {
   const normalized = markdown.replace(/\r\n?/g, "\n").trim();
   if (!normalized) return "";
 
@@ -477,7 +1041,9 @@ export function renderSafeMarkdownPreview(markdown: string): string {
     if (headingMatch) {
       const level = headingMatch[1]?.length ?? 1;
       const content = headingMatch[2] ?? "";
-      blocks.push(`<h${level}>${renderInlineMarkdown(content)}</h${level}>`);
+      blocks.push(
+        `<h${level}>${renderInlineMarkdown(content, options)}</h${level}>`,
+      );
       i += 1;
       continue;
     }
@@ -497,7 +1063,7 @@ export function renderSafeMarkdownPreview(markdown: string): string {
         i += 1;
       }
       blocks.push(
-        `<blockquote><p>${quoteLines.map(renderInlineMarkdown).join("<br>")}</p></blockquote>`,
+        `<blockquote><p>${quoteLines.map((q) => renderInlineMarkdown(q, options)).join("<br>")}</p></blockquote>`,
       );
       continue;
     }
@@ -510,7 +1076,7 @@ export function renderSafeMarkdownPreview(markdown: string): string {
         i += 1;
       }
       blocks.push(
-        `<ul>${items.map((item) => `<li>${renderInlineMarkdown(item)}</li>`).join("")}</ul>`,
+        `<ul>${items.map((item) => `<li>${renderInlineMarkdown(item, options)}</li>`).join("")}</ul>`,
       );
       continue;
     }
@@ -523,7 +1089,7 @@ export function renderSafeMarkdownPreview(markdown: string): string {
         i += 1;
       }
       blocks.push(
-        `<ol>${items.map((item) => `<li>${renderInlineMarkdown(item)}</li>`).join("")}</ol>`,
+        `<ol>${items.map((item) => `<li>${renderInlineMarkdown(item, options)}</li>`).join("")}</ol>`,
       );
       continue;
     }
@@ -548,9 +1114,57 @@ export function renderSafeMarkdownPreview(markdown: string): string {
       i += 1;
     }
     blocks.push(
-      `<p>${paragraphLines.map(renderInlineMarkdown).join("<br>")}</p>`,
+      `<p>${paragraphLines.map((p) => renderInlineMarkdown(p, options)).join("<br>")}</p>`,
     );
   }
 
   return blocks.join("\n");
+}
+
+/**
+ * Markdown 本文の指定カーソル位置（省略時は末尾）へスニペットを挿入し、更新後テキストと新カーソル位置を返す
+ */
+export function insertMarkdownAtCursor(
+  body: string,
+  snippet: string,
+  selectionStart?: number,
+  selectionEnd?: number,
+  options?: { ensureNewlines?: boolean },
+): { body: string; cursor: number } {
+  const start =
+    typeof selectionStart === "number" && Number.isFinite(selectionStart)
+      ? Math.min(Math.max(0, Math.floor(selectionStart)), body.length)
+      : body.length;
+  const end =
+    typeof selectionEnd === "number" && Number.isFinite(selectionEnd)
+      ? Math.min(Math.max(start, Math.floor(selectionEnd)), body.length)
+      : start;
+
+  const before = body.slice(0, start);
+  const after = body.slice(end);
+  let insertText = snippet;
+
+  if (options?.ensureNewlines) {
+    const needLeading =
+      before.length === 0
+        ? ""
+        : before.endsWith("\n\n")
+          ? ""
+          : before.endsWith("\n")
+            ? "\n"
+            : "\n\n";
+    const needTrailing =
+      after.length === 0
+        ? ""
+        : after.startsWith("\n\n")
+          ? ""
+          : after.startsWith("\n")
+            ? "\n"
+            : "\n\n";
+    insertText = `${needLeading}${snippet}${needTrailing}`;
+  }
+
+  const nextBody = `${before}${insertText}${after}`;
+  const cursor = before.length + insertText.length;
+  return { body: nextBody, cursor };
 }
