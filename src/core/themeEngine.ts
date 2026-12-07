@@ -22,6 +22,122 @@ export const DEFAULT_PRIMARY_COLOR = "#6750a4";
 /** 既定のセカンダリカラー */
 export const DEFAULT_SECONDARY_COLOR = "#625b71";
 
+/** カスタム CSS の最大許容文字数 */
+export const MAX_CUSTOM_CSS_LENGTH = 65_536;
+
+const CSS_COMMENT_PATTERN = /\/\*[\s\S]*?\*\//g;
+
+const DANGEROUS_CSS_RULES: ReadonlyArray<{
+  pattern: RegExp;
+  replacement: string;
+}> = [
+  {
+    pattern: /<\/?\s*(?:style|script|link|meta|iframe|object|embed)\b[^>]*>?/gi,
+    replacement: "",
+  },
+  {
+    pattern: /@(?:import|charset|namespace)\b[^;\n]*(?:;|$)/gi,
+    replacement: "",
+  },
+  {
+    pattern: /-moz-binding\s*:[^;\n}]*(?:;|(?=\})|$)/gi,
+    replacement: "",
+  },
+  {
+    pattern: /behavior\s*:[^;\n}]*(?:;|(?=\})|$)/gi,
+    replacement: "",
+  },
+  {
+    pattern: /(?:javascript|vbscript)\s*:/gi,
+    replacement: "blocked:",
+  },
+];
+
+const DANGEROUS_DECODED_PROBE_PATTERN =
+  /(?:javascript|vbscript)\s*:|@(?:import|charset|namespace)\b|(?<![a-zA-Z0-9_-])expression\s*\(|-moz-binding\s*:|behavior\s*:|<\/?\s*(?:style|script|link|meta|iframe|object|embed)\b|(?<![a-zA-Z0-9_-])url\s*\(/gi;
+
+/** CSS の 16 進エスケープおよびバックスラッシュエスケープを復号した検査用文字列を返す */
+function decodeCssEscapesForProbe(input: string): string {
+  return input
+    .replace(/\\([0-9a-fA-F]{1,6})\s?/g, (_, hex: string) => {
+      const codePoint = Number.parseInt(hex, 16);
+      if (
+        !Number.isFinite(codePoint) ||
+        codePoint <= 0 ||
+        codePoint > 0x10ffff ||
+        (codePoint >= 0xd800 && codePoint <= 0xdfff)
+      ) {
+        return "";
+      }
+      return String.fromCodePoint(codePoint);
+    })
+    .replace(/\\([^\r\n0-9a-fA-F])/g, "$1");
+}
+
+/** ネストした括弧を含め `expression(...)` 呼び出しを `none` へ無害化する */
+function stripExpressionCalls(input: string): string {
+  const pattern = /(?<![a-zA-Z0-9_-])expression\s*\(/gi;
+  let result = "";
+  let cursor = 0;
+  let match = pattern.exec(input);
+
+  while (match !== null) {
+    result += input.slice(cursor, match.index);
+
+    let depth = 1;
+    let idx = pattern.lastIndex;
+    while (idx < input.length && depth > 0) {
+      const ch = input[idx];
+      if (ch === "(") {
+        depth += 1;
+      } else if (ch === ")") {
+        depth -= 1;
+      } else if ((ch === ";" || ch === "}") && depth === 1) {
+        break;
+      }
+      idx += 1;
+    }
+
+    result += "none";
+    cursor = idx;
+    pattern.lastIndex = idx;
+    match = pattern.exec(input);
+  }
+
+  result += input.slice(cursor);
+  return result;
+}
+
+/** `url(...)` 呼び出しを検査し、`#fragment` と安全なラスタ base64 data URI 以外を `none` へ置換除去する */
+function sanitizeCssUrlCalls(input: string): string {
+  return input.replace(
+    /(?<![a-zA-Z0-9_-])url\s*\(([^)]*)(?:\)|$)/gi,
+    (full, rawInner) => {
+      const rawStr = String(rawInner);
+      if (rawStr.includes("\\")) {
+        return "none";
+      }
+      const cleaned = rawStr.replace(/["'\s]/g, "").toLowerCase();
+
+      if (!cleaned) {
+        return full;
+      }
+
+      const isFragmentOnly = cleaned.startsWith("#");
+      const isSafeRasterDataUri =
+        /^data:image\/(?:png|jpeg|jpg|webp|gif);base64,[a-z0-9+/=]+$/i.test(
+          cleaned,
+        );
+
+      if (isFragmentOnly || isSafeRasterDataUri) {
+        return full;
+      }
+
+      return "none";
+    },
+  );
+}
+
 /**
  * 公開サイトテーマ設定の既定オブジェクトを生成する
  */
@@ -329,19 +445,50 @@ export function deriveThemePalette(
 }
 
 /**
- * 管理画面カスタム CSS から危険な構文（外部読み込み・style タグ脱出・スクリプト実行）を除去する
+ * カスタム CSS（管理画面・公開サイト共通）から危険な構文（外部読み込み・style タグ脱出・スクリプト実行）を除去する
  */
 export function sanitizeCustomCss(rawCss: string | undefined): string {
-  if (!rawCss) return "";
-  return rawCss
-    .replace(/<\/?style[^>]*>/gi, "")
-    .replace(/@import\b[^;\n]*(?:;|$)/gi, "")
-    .replace(/expression\s*\(/gi, "")
-    .replace(/javascript\s*:/gi, "")
-    .replace(/vbscript\s*:/gi, "")
-    .replace(/behavior\s*:/gi, "")
-    .replace(/-moz-binding\s*:/gi, "")
-    .trim();
+  if (!rawCss || typeof rawCss !== "string") return "";
+
+  let working = rawCss.replace(/\0/g, "");
+  if (working.length > MAX_CUSTOM_CSS_LENGTH) {
+    working = working.slice(0, MAX_CUSTOM_CSS_LENGTH);
+  }
+
+  // コメント除去による隠蔽（例: `@im/**/port` や `ja/**/vascript:`）対策
+  working = working.replace(CSS_COMMENT_PATTERN, "");
+
+  // バックスラッシュを用いたキーワード難読化（例: `\6a avascript:` / `@im\70 ort`）対策
+  const decodedProbe = decodeCssEscapesForProbe(working);
+  const rawDangerCount =
+    working.match(DANGEROUS_DECODED_PROBE_PATTERN)?.length ?? 0;
+  const decodedDangerCount =
+    decodedProbe.match(DANGEROUS_DECODED_PROBE_PATTERN)?.length ?? 0;
+  if (decodedDangerCount > rawDangerCount) {
+    working = decodedProbe;
+  }
+
+  // HTML コメント除去・危険構文除去（ネスト再構成対策で固定点まで反復）・残存 `<` 除去
+  if (working.includes("<")) {
+    working = working.replace(/<!--|-->/g, "");
+  }
+  for (let pass = 0; pass < 8; pass += 1) {
+    const before = working;
+    for (const rule of DANGEROUS_CSS_RULES) {
+      working = working.replace(rule.pattern, rule.replacement);
+    }
+    working = stripExpressionCalls(working);
+    if (working === before) {
+      break;
+    }
+  }
+  if (working.includes("<")) {
+    working = working.replace(/</g, "");
+  }
+
+  working = sanitizeCssUrlCalls(working);
+
+  return working.trim();
 }
 
 /**

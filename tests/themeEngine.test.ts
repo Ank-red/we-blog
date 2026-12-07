@@ -6,6 +6,7 @@ import {
   DEFAULT_PRIMARY_COLOR,
   DEFAULT_SITE_THEME_ID,
   deriveThemePalette,
+  MAX_CUSTOM_CSS_LENGTH,
   normalizeHexColor,
   normalizeSiteThemeConfig,
   resolveThemeMode,
@@ -54,6 +55,97 @@ describe("we-blog: themeEngine", () => {
     expect(safe).not.toContain("javascript:");
     expect(safe).not.toContain("expression(");
     expect(safe).toContain("color: red;");
+  });
+
+  test("sanitizeCustomCss がコメント分断・16進エスケープ・@charset/@namespace・ネスト expression・残存 < を除去する", () => {
+    const raw = [
+      '@im/**/port "https://evil.example/comment.css";',
+      '@im\\70 ort "https://evil.example/hex.css";',
+      '@im\\port "https://evil.example/backslash.css";',
+      '@charset "UTF-8";',
+      '@namespace svg url("http://www.w3.org/2000/svg");',
+      ".a { background: ja/**/vascript:alert(1); }",
+      ".b { background: \\6a avascript:alert(2); }",
+      ".c { background: \\76 bscript:msgbox(1); }",
+      ".d { width: expre/**/ssion(alert(String.fromCharCode(88))); }",
+      ".e { -moz-binding: url('https://evil.example/xbl') }",
+      ".f { behavior: url('https://evil.example/htc') }",
+      "<!-- </st/**/yle><iframe src='x'><div ",
+      ".safe { color: #123456; }",
+    ].join("\n");
+
+    const safe = sanitizeCustomCss(raw);
+    expect(safe).not.toContain("@import");
+    expect(safe).not.toContain("@charset");
+    expect(safe).not.toContain("@namespace");
+    expect(safe).not.toContain("javascript:");
+    expect(safe).not.toContain("vbscript:");
+    expect(safe).not.toContain("expression(");
+    expect(safe).not.toContain("-moz-binding");
+    expect(safe).not.toContain("behavior");
+    expect(safe).not.toContain("<");
+    expect(safe).not.toContain("<!--");
+    expect(safe).toContain("color: #123456;");
+
+    // 危険構文を含まない通常の CSS エスケープはそのまま維持される
+    const normalCss =
+      '.icon::before { content: "\\e88a"; } .w-1\\/2 { width: 50%; }';
+    expect(sanitizeCustomCss(normalCss)).toBe(normalCss);
+  });
+
+  test("sanitizeCustomCss が生の危険構文と難読化構文の併記バイパスも無害化する", () => {
+    const raw = [
+      '@import url("https://evil.example/1.css");',
+      ".x { background: \\6a avascript:alert(1); }",
+      ".y { background: \\75 rl(https://evil.example/leak.png); }",
+    ].join("\n");
+
+    const safe = sanitizeCustomCss(raw);
+    expect(safe).not.toContain("@import");
+    expect(safe).not.toContain("javascript:");
+    expect(safe).not.toContain("evil.example");
+  });
+
+  test("sanitizeCustomCss が外部・SVG data URI の url(...) を遮断し #id と安全なラスタ base64 data URI のみ許容する", () => {
+    const safePng = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUg==";
+    const safeWebp = "data:image/webp;base64,UklGRh4AAABXRUJQVlA4";
+    const raw = [
+      '.ext-https { background: url("https://evil.example/track.png"); }',
+      ".ext-proto { background: url(//evil.example/track.png); }",
+      ".ext-rel { background: url('/local/image.png'); }",
+      '.svg-b64 { background: url("data:image/svg+xml;base64,PHN2Zz4="); }',
+      '.svg-utf8 { background: url("data:image/svg+xml;utf8,<svg></svg>"); }',
+      '.html-uri { background: url("data:text/html;base64,PHNjcmlwdD4="); }',
+      ".escaped-url { background: url(\\68 ttps://evil.example/esc.png); }",
+      ".safe-frag { clip-path: url(#hero-clip); mask: url('#mask-1'); }",
+      `.safe-png { background-image: url("${safePng}"); }`,
+      `.safe-webp { background-image: url(${safeWebp}); }`,
+      ".unclosed { background: url(https://evil.example/unclosed",
+    ].join("\n");
+
+    const safe = sanitizeCustomCss(raw);
+    expect(safe).not.toContain("evil.example");
+    expect(safe).not.toContain("/local/image.png");
+    expect(safe).not.toContain("image/svg+xml");
+    expect(safe).not.toContain("text/html");
+    expect(safe).toContain("url(#hero-clip)");
+    expect(safe).toContain("url('#mask-1')");
+    expect(safe).toContain(`url("${safePng}")`);
+    expect(safe).toContain(`url(${safeWebp})`);
+    expect(safe).toContain(".ext-https { background: none; }");
+  });
+
+  test("sanitizeCustomCss が NUL 文字を除去し最大長（65,536 文字）へ制限する", () => {
+    const withNul =
+      "@im\0port url('https://evil.example/a.css'); .ok { color: blue; }";
+    const nulSanitized = sanitizeCustomCss(withNul);
+    expect(nulSanitized).not.toContain("\0");
+    expect(nulSanitized).not.toContain("@import");
+    expect(nulSanitized).toContain("color: blue;");
+
+    const overLimit = "a".repeat(MAX_CUSTOM_CSS_LENGTH + 500);
+    const truncated = sanitizeCustomCss(overLimit);
+    expect(truncated.length).toBe(MAX_CUSTOM_CSS_LENGTH);
   });
 
   test("normalizeSiteThemeConfig が欠損・不正値を安全な公開サイトテーマ設定へ補完する", () => {

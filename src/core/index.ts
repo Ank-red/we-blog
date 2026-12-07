@@ -72,6 +72,7 @@ export {
   DEFAULT_SITE_CUSTOM_CSS_ELEMENT_ID,
   DEFAULT_SITE_THEME_ID,
   deriveThemePalette,
+  MAX_CUSTOM_CSS_LENGTH,
   normalizeHexColor,
   normalizeSiteThemeConfig,
   resolveThemeMode,
