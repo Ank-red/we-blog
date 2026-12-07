@@ -15,7 +15,8 @@
     "./markdown": "./src/core/markdown.ts",
     "./helpers": "./src/core/blogHelpers.ts",
     "./feedSeo": "./src/core/feedSeo.ts",
-    "./githubClient": "./src/core/githubClient.ts"
+    "./githubClient": "./src/core/githubClient.ts",
+    "./themeEngine": "./src/core/themeEngine.ts"
   },
   "author": {
     "name": "ANKRED",

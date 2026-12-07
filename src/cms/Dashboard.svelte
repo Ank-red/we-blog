@@ -1,7 +1,13 @@
 <script lang="ts">
   import { onMount } from "svelte";
+  import {
+    applyThemeToElement,
+    DEFAULT_PRIMARY_COLOR,
+    subscribeSystemColorScheme,
+  } from "../core/themeEngine.ts";
   import type {
     WeBlogRepoConfig,
+    WeBlogStorageMode,
     WeBlogThemeConfig,
     WeBlogThemeMode,
     WeBlogThemePreset,
@@ -16,8 +22,19 @@
   const { repoConfig, initialTheme }: Props = $props();
   const cms = new CmsDashboardState();
 
+  let rootEl = $state<HTMLElement | null>(null);
+  let prefersDark = $state(false);
+
   onMount(() => {
     cms.hydrate({ repoConfig, initialTheme });
+    return subscribeSystemColorScheme((isDark) => {
+      prefersDark = isDark;
+    });
+  });
+
+  $effect(() => {
+    if (!rootEl) return;
+    cms.resolvedMode = applyThemeToElement(rootEl, cms.theme, { prefersDark });
   });
 
   function onModeChange(event: Event): void {
@@ -36,134 +53,489 @@
     const value = (event.currentTarget as HTMLInputElement).value;
     cms.updateTheme({ primaryColor: value });
   }
+
+  function onCustomCssChange(event: Event): void {
+    const value = (event.currentTarget as HTMLTextAreaElement).value;
+    cms.updateTheme({ customCss: value });
+  }
+
+  function onStorageModeChange(event: Event): void {
+    const value = (event.currentTarget as HTMLSelectElement)
+      .value as WeBlogStorageMode;
+    cms.setStorageMode(value);
+  }
+
+  function onImageFileChange(event: Event): void {
+    const input = event.currentTarget as HTMLInputElement;
+    const file = input.files?.[0];
+    if (file) {
+      void cms.uploadImageFile(file);
+    }
+    input.value = "";
+  }
 </script>
 
-<main
-  class="we-blog-cms responsive"
-  class:dark={cms.theme.mode === "dark"}
-  class:light={cms.theme.mode === "light"}
-  data-theme-preset={cms.theme.preset}
-  style:--we-blog-primary={cms.theme.primaryColor ?? "#6750a4"}
->
-  <header class="row">
-    <h5 class="max">We-Blog CMS</h5>
+<main class="we-blog-cms responsive" bind:this={rootEl}>
+  <header class="cms-header row">
+    <div class="max cms-title-wrap">
+      <h5 class="no-margin">We-Blog CMS</h5>
+      {#if cms.hasRepoConfig}
+        <small class="cms-repo-label">
+          {cms.repoConfig.owner}/{cms.repoConfig.repo}
+          ({cms.repoConfig.branch ?? "prime"})
+        </small>
+      {/if}
+    </div>
     <span class="chip">
-      {cms.isSaved ? "トークン保存済" : "未認証"}
+      {cms.isSaved ? "認証済" : "未認証"}
     </span>
   </header>
 
-  <article class="border round padding">
-    <h6>GitHub 認証・リポジトリ設定</h6>
-    <div class="grid">
-      <div class="s12 m6 field label border">
-        <input id="wb-owner" type="text" bind:value={cms.repoConfig.owner} />
-        <label for="wb-owner">Owner</label>
+  <nav class="tabs left-align">
+    <button
+      type="button"
+      class="transparent"
+      class:active={cms.activeTab === "articles"}
+      onclick={() => cms.selectTab("articles")}
+    >
+      記事一覧 ({cms.articles.length})
+    </button>
+    <button
+      type="button"
+      class="transparent"
+      class:active={cms.activeTab === "editor"}
+      onclick={() => cms.selectTab("editor")}
+    >
+      {cms.isEditingExisting ? "エディタ（編集中）" : "エディタ（新規）"}
+    </button>
+    <button
+      type="button"
+      class="transparent"
+      class:active={cms.activeTab === "settings"}
+      onclick={() => cms.selectTab("settings")}
+    >
+      設定
+    </button>
+  </nav>
+
+  {#if cms.statusMessage}
+    <article
+      class="border round padding cms-status"
+      data-status-kind={cms.statusKind}
+      role="status"
+    >
+      <p class="no-margin">{cms.statusMessage}</p>
+    </article>
+  {/if}
+
+  {#if cms.activeTab === "articles"}
+    <article class="border round padding">
+      <div class="row cms-toolbar">
+        <div class="field border round max cms-search-field">
+          <input
+            id="wb-list-search"
+            type="search"
+            bind:value={cms.listQuery}
+            placeholder="スラグ・ファイル名で検索"
+          />
+        </div>
+        <button
+          type="button"
+          class="border"
+          disabled={cms.isLoadingList || !cms.isSaved}
+          onclick={() => cms.fetchArticleList()}
+        >
+          {cms.isLoadingList ? "読込中..." : "一覧を更新"}
+        </button>
+        <button type="button" onclick={() => cms.startNewArticle()}>
+          新規作成
+        </button>
       </div>
-      <div class="s12 m6 field label border">
-        <input id="wb-repo" type="text" bind:value={cms.repoConfig.repo} />
-        <label for="wb-repo">Repository</label>
+
+      {#if !cms.isSaved || !cms.hasRepoConfig}
+        <p class="cms-empty-note">
+          まず「設定」タブからリポジトリ情報と GitHub Fine-grained PAT
+          を保存してください。
+        </p>
+      {:else if cms.filteredArticles.length === 0}
+        <p class="cms-empty-note">
+          {cms.isLoadingList
+            ? "記事一覧を読み込んでいます..."
+            : "条件に一致する記事がありません。"}
+        </p>
+      {:else}
+        <ul class="list border cms-article-list">
+          {#each cms.filteredArticles as item (item.path)}
+            <li class="cms-article-row">
+              <div class="max cms-article-meta">
+                <strong class="cms-ellipsis">{item.slug}</strong>
+                <small class="cms-ellipsis">{item.path} · {item.size} B</small>
+              </div>
+              <nav class="cms-row-actions">
+                <button
+                  type="button"
+                  class="small border"
+                  disabled={cms.isLoadingArticle}
+                  onclick={() => cms.openArticle(item)}
+                >
+                  編集
+                </button>
+                <button
+                  type="button"
+                  class="small border error-text"
+                  onclick={() => cms.requestDeleteArticle(item)}
+                >
+                  削除
+                </button>
+              </nav>
+            </li>
+          {/each}
+        </ul>
+      {/if}
+    </article>
+  {:else if cms.activeTab === "editor"}
+    <article class="border round padding">
+      <div class="row cms-editor-head">
+        <div class="max cms-title-wrap">
+          <h6 class="no-margin">
+            {cms.isEditingExisting ? "既存記事の編集" : "新規記事の作成"}
+          </h6>
+          {#if cms.editingSha}
+            <small class="cms-repo-label">
+              SHA: {cms.editingSha.slice(0, 8)} · 読了目安 約 {cms.readingTimeMinutes}
+              分
+            </small>
+          {:else}
+            <small class="cms-repo-label">
+              読了目安 約 {cms.readingTimeMinutes} 分
+            </small>
+          {/if}
+        </div>
+        <button
+          type="button"
+          class="small border"
+          onclick={() => {
+            cms.showPreview = !cms.showPreview;
+          }}
+        >
+          {cms.showPreview ? "プレビューを隠す" : "プレビューを表示"}
+        </button>
+        {#if cms.isEditingExisting}
+          <button
+            type="button"
+            class="small border"
+            onclick={() => cms.startNewArticle()}
+          >
+            新規に切替
+          </button>
+        {/if}
       </div>
-      <div class="s12 m6 field label border">
-        <input id="wb-branch" type="text" bind:value={cms.repoConfig.branch} />
-        <label for="wb-branch">Branch</label>
+
+      <div class="grid">
+        <div class="s12 m6 field label border">
+          <input
+            id="wb-slug"
+            type="text"
+            bind:value={cms.slug}
+            readonly={cms.isEditingExisting}
+          />
+          <label for="wb-slug">
+            {cms.isEditingExisting
+              ? "ファイル名 (slug・編集中は固定)"
+              : "ファイル名 (slug)"}
+          </label>
+        </div>
+        <div class="s12 m3 field label border">
+          <input id="wb-date" type="date" bind:value={cms.date} />
+          <label for="wb-date">公開日</label>
+        </div>
+        <div class="s12 m3 field label border">
+          <input id="wb-updated-at" type="date" bind:value={cms.updatedAt} />
+          <label for="wb-updated-at">更新日（任意）</label>
+        </div>
+
+        <div class="s12 field label border">
+          <input id="wb-title" type="text" bind:value={cms.title} />
+          <label for="wb-title">タイトル</label>
+        </div>
+
+        <div class="s12 field label border">
+          <input id="wb-description" type="text" bind:value={cms.description} />
+          <label for="wb-description">概要（省略時は本文から自動抜粋）</label>
+        </div>
+
+        <div class="s12 m4 field label border">
+          <input id="wb-category" type="text" bind:value={cms.category} />
+          <label for="wb-category">カテゴリ</label>
+        </div>
+        <div class="s12 m8 field label border">
+          <input
+            id="wb-tags"
+            type="text"
+            bind:value={cms.tagsInput}
+            placeholder="Astro, Svelte, 開発メモ"
+          />
+          <label for="wb-tags">タグ（カンマ区切り）</label>
+        </div>
+
+        <div class="s12 m6 field label border">
+          <input id="wb-cover" type="text" bind:value={cms.cover} />
+          <label for="wb-cover">カバー画像パス（任意）</label>
+        </div>
+        <div class="s12 m6 field label border">
+          <input id="wb-author" type="text" bind:value={cms.author} />
+          <label for="wb-author">著者名（任意）</label>
+        </div>
       </div>
-      <div class="s12 m6 field label border">
+
+      {#if cms.parsedTags.length > 0}
+        <div class="cms-tag-chips">
+          {#each cms.parsedTags as tag (tag)}
+            <span class="chip small">{tag}</span>
+          {/each}
+        </div>
+      {/if}
+
+      <div class="row cms-editor-options">
+        <label class="checkbox">
+          <input type="checkbox" bind:checked={cms.draft} />
+          <span>下書き（draft）として保存</span>
+        </label>
+        <div class="max"></div>
+        <label class="button small border cms-upload-btn">
+          <span
+            >{cms.isUploadingImage ? "送信中..." : "画像をアップロード"}</span
+          >
+          <input
+            type="file"
+            accept="image/*"
+            disabled={cms.isUploadingImage || !cms.isSaved}
+            onchange={onImageFileChange}
+          />
+        </label>
+      </div>
+
+      <div class="cms-editor-panes" class:with-preview={cms.showPreview}>
+        <div class="cms-pane">
+          <div class="field textarea label border">
+            <textarea id="wb-body" rows="14" bind:value={cms.body}></textarea>
+            <label for="wb-body">本文 (Markdown)</label>
+          </div>
+        </div>
+
+        {#if cms.showPreview}
+          <section class="cms-pane border round padding cms-preview">
+            <header class="cms-preview-head">
+              <strong>安全プレビュー</strong>
+              {#if cms.autoExcerpt}
+                <small class="cms-ellipsis">抜粋: {cms.autoExcerpt}</small>
+              {/if}
+            </header>
+            <div class="cms-preview-body">
+              {#if cms.previewHtml}
+                {@html cms.previewHtml}
+              {:else}
+                <p class="cms-empty-note">
+                  本文を入力するとプレビューが表示されます。
+                </p>
+              {/if}
+            </div>
+          </section>
+        {/if}
+      </div>
+
+      <div class="field label border">
         <input
-          id="wb-content-dir"
+          id="wb-commit-msg"
           type="text"
-          bind:value={cms.repoConfig.contentDir}
+          bind:value={cms.commitMessage}
+          placeholder="省略時は自動でコミットメッセージを生成します"
         />
-        <label for="wb-content-dir">Content Directory</label>
+        <label for="wb-commit-msg">コミットメッセージ（任意）</label>
       </div>
-      <div class="s12 field label border">
-        <input
-          id="wb-token"
-          type="password"
-          bind:value={cms.token}
-          placeholder="Fine-grained PAT"
-        />
-        <label for="wb-token">GitHub Fine-grained PAT</label>
-      </div>
-    </div>
-    <nav>
-      <button type="button" onclick={() => cms.saveToken()}>保存</button>
-      <button type="button" class="border" onclick={() => cms.clearToken()}>
-        クリア
-      </button>
-    </nav>
-  </article>
 
-  <article class="border round padding">
-    <h6>テーマ設定</h6>
-    <div class="grid">
-      <div class="s12 m4 field label border">
-        <select
-          id="wb-theme-mode"
-          value={cms.theme.mode}
-          onchange={onModeChange}
+      <nav class="cms-editor-actions">
+        <button
+          type="button"
+          disabled={!cms.canSubmit}
+          onclick={() => cms.submitArticle()}
         >
-          <option value="auto">自動 (Device)</option>
-          <option value="light">ライト</option>
-          <option value="dark">ダーク</option>
-        </select>
-        <label for="wb-theme-mode">カラーモード</label>
+          {#if cms.isSubmitting}
+            送信中...
+          {:else if cms.isEditingExisting}
+            記事を上書き更新
+          {:else}
+            記事を新規投稿
+          {/if}
+        </button>
+      </nav>
+    </article>
+  {:else}
+    <article class="border round padding">
+      <h6>GitHub 認証・リポジトリ設定</h6>
+      <div class="grid">
+        <div class="s12 m6 field label border">
+          <input id="wb-owner" type="text" bind:value={cms.repoConfig.owner} />
+          <label for="wb-owner">Owner</label>
+        </div>
+        <div class="s12 m6 field label border">
+          <input id="wb-repo" type="text" bind:value={cms.repoConfig.repo} />
+          <label for="wb-repo">Repository</label>
+        </div>
+        <div class="s12 m4 field label border">
+          <input
+            id="wb-branch"
+            type="text"
+            bind:value={cms.repoConfig.branch}
+          />
+          <label for="wb-branch">Branch</label>
+        </div>
+        <div class="s12 m4 field label border">
+          <input
+            id="wb-content-dir"
+            type="text"
+            bind:value={cms.repoConfig.contentDir}
+          />
+          <label for="wb-content-dir">Content Directory</label>
+        </div>
+        <div class="s12 m4 field label border">
+          <input
+            id="wb-assets-dir"
+            type="text"
+            bind:value={cms.repoConfig.assetsDir}
+          />
+          <label for="wb-assets-dir">Assets Directory</label>
+        </div>
+        <div class="s12 m4 field label border">
+          <select
+            id="wb-storage-mode"
+            value={cms.storageMode}
+            onchange={onStorageModeChange}
+          >
+            <option value="local">localStorage（永続保持）</option>
+            <option value="session">sessionStorage（タブ終了で消去）</option>
+          </select>
+          <label for="wb-storage-mode">PAT 保存先</label>
+        </div>
+        <div class="s12 m8 field label border">
+          <input
+            id="wb-token"
+            type="password"
+            bind:value={cms.token}
+            placeholder="Fine-grained PAT"
+          />
+          <label for="wb-token">GitHub Fine-grained PAT</label>
+        </div>
       </div>
-      <div class="s12 m4 field label border">
-        <select
-          id="wb-theme-preset"
-          value={cms.theme.preset}
-          onchange={onPresetChange}
-        >
-          <option value="beercss">BeerCSS (既定)</option>
-          <option value="custom">カスタム</option>
-        </select>
-        <label for="wb-theme-preset">UI プリセット</label>
-      </div>
-      <div class="s12 m4 field label border">
-        <input
-          id="wb-theme-color"
-          type="color"
-          value={cms.theme.primaryColor ?? "#6750a4"}
-          oninput={onPrimaryColorChange}
-        />
-        <label for="wb-theme-color">アクセントカラー</label>
-      </div>
-    </div>
-  </article>
 
-  <article class="border round padding">
-    <h6>記事の作成・送信</h6>
-    <div class="grid">
-      <div class="s12 m6 field label border">
-        <input id="wb-slug" type="text" bind:value={cms.slug} />
-        <label for="wb-slug">ファイル名 (slug)</label>
+      <nav class="cms-settings-actions">
+        <button type="button" onclick={() => cms.saveToken()}>
+          設定・トークンを保存
+        </button>
+        <button
+          type="button"
+          class="border"
+          disabled={cms.isCheckingConnection || !cms.hasRepoConfig}
+          onclick={() => cms.testConnection()}
+        >
+          {cms.isCheckingConnection ? "接続確認中..." : "接続テスト"}
+        </button>
+        <button
+          type="button"
+          class="border"
+          onclick={() => cms.saveRepoSettings()}
+        >
+          リポジトリ設定のみ保存
+        </button>
+        <button type="button" class="border" onclick={() => cms.clearToken()}>
+          トークンをクリア
+        </button>
+      </nav>
+
+      {#if cms.connectionMessage}
+        <p class="cms-connection-note" data-connection={cms.connectionStatus}>
+          {cms.connectionMessage}
+        </p>
+      {/if}
+    </article>
+
+    <article class="border round padding">
+      <h6>テーマ・カスタム CSS 設定</h6>
+      <div class="grid">
+        <div class="s12 m4 field label border">
+          <select
+            id="wb-theme-mode"
+            value={cms.theme.mode}
+            onchange={onModeChange}
+          >
+            <option value="auto">自動 (OS 連動: {cms.resolvedMode})</option>
+            <option value="light">ライト</option>
+            <option value="dark">ダーク</option>
+          </select>
+          <label for="wb-theme-mode">カラーモード</label>
+        </div>
+        <div class="s12 m4 field label border">
+          <select
+            id="wb-theme-preset"
+            value={cms.theme.preset}
+            onchange={onPresetChange}
+          >
+            <option value="beercss">BeerCSS (既定)</option>
+            <option value="custom">カスタム</option>
+          </select>
+          <label for="wb-theme-preset">UI プリセット</label>
+        </div>
+        <div class="s12 m4 field label border">
+          <input
+            id="wb-theme-color"
+            type="color"
+            value={cms.theme.primaryColor ?? DEFAULT_PRIMARY_COLOR}
+            oninput={onPrimaryColorChange}
+          />
+          <label for="wb-theme-color">アクセントカラー</label>
+        </div>
+        <div class="s12 field textarea label border">
+          <textarea
+            id="wb-custom-css"
+            rows="4"
+            value={cms.theme.customCss ?? ""}
+            oninput={onCustomCssChange}
+            placeholder=".we-blog-cms &#123; max-width: 1120px; &#125;"
+          ></textarea>
+          <label for="wb-custom-css">カスタム CSS（@import 等は自動除去）</label
+          >
+        </div>
       </div>
-      <div class="s12 m6 field label border">
-        <input id="wb-date" type="date" bind:value={cms.date} />
-        <label for="wb-date">日付</label>
-      </div>
-      <div class="s12 field label border">
-        <input id="wb-title" type="text" bind:value={cms.title} />
-        <label for="wb-title">タイトル</label>
-      </div>
-      <div class="s12 field textarea label border">
-        <textarea id="wb-body" rows="8" bind:value={cms.body}></textarea>
-        <label for="wb-body">本文 (Markdown)</label>
-      </div>
-    </div>
-    <nav>
-      <button
-        type="button"
-        disabled={!cms.canSubmit}
-        onclick={() => cms.submitArticle()}
-      >
-        {cms.isSubmitting ? "送信中..." : "記事を送信"}
-      </button>
-    </nav>
-    {#if cms.statusMessage}
-      <p class="status-message">{cms.statusMessage}</p>
-    {/if}
-  </article>
+    </article>
+  {/if}
+
+  {#if cms.deleteTarget}
+    <div class="overlay active" role="presentation"></div>
+    <dialog class="active cms-delete-dialog" open>
+      <h6>記事の削除確認</h6>
+      <p>
+        記事 <strong>{cms.deleteTarget.path}</strong> をリポジトリから削除しますか？この操作は
+        Git コミットとして記録されます。
+      </p>
+      <nav class="right-align">
+        <button
+          type="button"
+          class="border"
+          disabled={cms.isDeleting}
+          onclick={() => cms.cancelDeleteArticle()}
+        >
+          キャンセル
+        </button>
+        <button
+          type="button"
+          disabled={cms.isDeleting}
+          onclick={() => cms.confirmDeleteArticle()}
+        >
+          {cms.isDeleting ? "削除中..." : "削除する"}
+        </button>
+      </nav>
+    </dialog>
+  {/if}
 </main>
 
 <style>
@@ -171,12 +543,136 @@
     display: grid;
     gap: 1rem;
     padding: 1.5rem;
-    max-width: 960px;
+    max-width: 1080px;
     margin: 0 auto;
   }
 
-  .status-message {
+  .cms-title-wrap,
+  .cms-article-meta,
+  .cms-pane {
+    min-width: 0;
+  }
+
+  .cms-repo-label {
+    display: block;
+    opacity: 0.78;
+    font-size: 0.85rem;
+  }
+
+  .cms-ellipsis {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .cms-status[data-status-kind="error"] {
+    border-color: var(--error, #b3261e);
+  }
+
+  .cms-status[data-status-kind="success"] {
+    border-color: var(--primary, #6750a4);
+  }
+
+  .cms-toolbar,
+  .cms-editor-head,
+  .cms-editor-options {
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    margin-bottom: 1rem;
+  }
+
+  .cms-search-field {
+    margin: 0;
+    min-width: 200px;
+  }
+
+  .cms-article-list {
+    margin-top: 0.5rem;
+  }
+
+  .cms-article-row {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.5rem 0.75rem;
+  }
+
+  .cms-row-actions,
+  .cms-settings-actions,
+  .cms-editor-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+
+  .cms-tag-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    margin: 0.5rem 0 0.75rem;
+  }
+
+  .cms-upload-btn {
+    position: relative;
+    overflow: hidden;
+    cursor: pointer;
+  }
+
+  .cms-upload-btn input[type="file"] {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    cursor: pointer;
+  }
+
+  .cms-editor-panes {
+    display: grid;
+    gap: 1rem;
+    grid-template-columns: 1fr;
+    margin-bottom: 1rem;
+  }
+
+  .cms-editor-panes.with-preview {
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  }
+
+  .cms-preview {
+    display: grid;
+    gap: 0.5rem;
+    align-content: start;
+    max-height: 28rem;
+    overflow-y: auto;
+  }
+
+  .cms-preview-head {
+    display: grid;
+    gap: 0.25rem;
+    padding-bottom: 0.5rem;
+    border-bottom: 1px solid var(--outline-variant, rgba(128, 128, 128, 0.3));
+  }
+
+  .cms-preview-body :global(pre) {
+    overflow-x: auto;
+    padding: 0.75rem;
+    border-radius: 0.5rem;
+    background: var(--surface-variant, rgba(128, 128, 128, 0.14));
+  }
+
+  .cms-preview-body :global(img) {
+    max-width: 100%;
+    height: auto;
+    border-radius: 0.5rem;
+  }
+
+  .cms-empty-note,
+  .cms-connection-note {
     margin-top: 0.75rem;
-    font-size: 0.95rem;
+    opacity: 0.85;
+  }
+
+  .cms-delete-dialog {
+    max-width: 440px;
+    width: calc(100% - 2rem);
   }
 </style>

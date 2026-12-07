@@ -55,6 +55,16 @@ export {
   renderSafeMarkdownPreview,
   unescapeYamlString,
 } from "./core/markdown.ts";
+export {
+  applyThemeToElement,
+  DEFAULT_CUSTOM_CSS_ELEMENT_ID,
+  DEFAULT_PRIMARY_COLOR,
+  deriveThemePalette,
+  normalizeHexColor,
+  resolveThemeMode,
+  sanitizeCustomCss,
+  subscribeSystemColorScheme,
+} from "./core/themeEngine.ts";
 export type {
   WeBlogAdjacentArticles,
   WeBlogArticleData,
