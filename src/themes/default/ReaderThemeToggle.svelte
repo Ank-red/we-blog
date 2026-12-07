@@ -1,0 +1,96 @@
+<script lang="ts">
+  import { onMount } from "svelte";
+  import {
+    DEFAULT_READER_THEME_STORAGE_KEY,
+    resolveThemeMode,
+    subscribeSystemColorScheme,
+  } from "../../core/themeEngine.ts";
+  import type { WeBlogReaderThemeToggleProps } from "../../core/themeRegistry.ts";
+  import type { WeBlogThemeMode } from "../../core/types.ts";
+
+  const {
+    defaultMode = "auto",
+    storageKey = DEFAULT_READER_THEME_STORAGE_KEY,
+    targetSelector,
+    onChange,
+  }: WeBlogReaderThemeToggleProps = $props();
+
+  let mode = $state<WeBlogThemeMode>("auto");
+  let prefersDark = $state(false);
+  let initialized = $state(false);
+
+  const resolvedMode = $derived(resolveThemeMode(mode, prefersDark));
+  const modeLabel = $derived(
+    mode === "auto"
+      ? `自動 (${resolvedMode === "dark" ? "ダーク" : "ライト"})`
+      : mode === "dark"
+        ? "ダーク"
+        : "ライト",
+  );
+
+  function applyToTarget(
+    nextMode: WeBlogThemeMode,
+    resolved: "light" | "dark",
+  ): void {
+    if (typeof globalThis.document === "undefined") return;
+    const target = targetSelector
+      ? globalThis.document.querySelector<HTMLElement>(targetSelector)
+      : globalThis.document.documentElement;
+    if (!target) return;
+    target.classList.toggle("dark", resolved === "dark");
+    target.classList.toggle("light", resolved === "light");
+    target.dataset.weBlogThemeMode = nextMode;
+  }
+
+  onMount(() => {
+    mode = defaultMode;
+    try {
+      const saved = globalThis.localStorage?.getItem(storageKey);
+      if (saved === "auto" || saved === "light" || saved === "dark") {
+        mode = saved;
+      }
+    } catch {
+      // ストレージ利用不可環境では既定値を使用
+    }
+    initialized = true;
+
+    return subscribeSystemColorScheme((isDark) => {
+      prefersDark = isDark;
+    });
+  });
+
+  $effect(() => {
+    if (!initialized) return;
+    const resolved = resolveThemeMode(mode, prefersDark);
+    applyToTarget(mode, resolved);
+    onChange?.(mode, resolved);
+  });
+
+  function cycleMode(): void {
+    const next: WeBlogThemeMode =
+      mode === "auto" ? "light" : mode === "light" ? "dark" : "auto";
+    mode = next;
+    try {
+      globalThis.localStorage?.setItem(storageKey, next);
+    } catch {
+      // ストレージ書き込み不可時は画面内状態のみ更新
+    }
+  }
+</script>
+
+<button
+  type="button"
+  class="we-blog-theme-toggle small border round"
+  aria-label={`カラーモード切替（現在: ${modeLabel}）`}
+  title={`カラーモード切替（現在: ${modeLabel}）`}
+  onclick={cycleMode}
+>
+  <span>{modeLabel}</span>
+</button>
+
+<style>
+  .we-blog-theme-toggle {
+    border-radius: var(--we-blog-radius-button, 9999px);
+    white-space: nowrap;
+  }
+</style>

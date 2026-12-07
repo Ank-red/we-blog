@@ -1,0 +1,207 @@
+<script lang="ts">
+  import { formatArticleDate } from "../../core/blogHelpers.ts";
+  import {
+    estimateReadingTimeMinutes,
+    extractExcerpt,
+  } from "../../core/markdown.ts";
+  import type { WeBlogArticleCardProps } from "../../core/themeRegistry.ts";
+
+  const {
+    article,
+    href,
+    tagBasePath = "/tags",
+    categoryBasePath = "/categories",
+    showReadingTime = true,
+    showExcerpt = true,
+    excerptMaxLength = 140,
+    enableMicroformats = true,
+  }: WeBlogArticleCardProps = $props();
+
+  const resolvedHref = $derived(
+    href ?? `/article/${encodeURIComponent(article.id)}`,
+  );
+  const title = $derived(
+    typeof article.data.title === "string" && article.data.title.trim()
+      ? article.data.title.trim()
+      : article.id,
+  );
+  const publishedDate = $derived(formatArticleDate(article.data.date));
+  const category = $derived(
+    typeof article.data.category === "string"
+      ? article.data.category.trim()
+      : "",
+  );
+  const cover = $derived(
+    typeof article.data.cover === "string" ? article.data.cover.trim() : "",
+  );
+  const coverAlt = $derived(
+    typeof article.data.alt === "string" && article.data.alt.trim()
+      ? article.data.alt.trim()
+      : title,
+  );
+  const tags = $derived(
+    Array.isArray(article.data.tags)
+      ? article.data.tags.map((t) => String(t).trim()).filter(Boolean)
+      : [],
+  );
+  const excerpt = $derived.by(() => {
+    if (!showExcerpt) return "";
+    if (
+      typeof article.data.description === "string" &&
+      article.data.description.trim()
+    ) {
+      return article.data.description.trim();
+    }
+    return extractExcerpt(article.body ?? "", excerptMaxLength);
+  });
+  const readingTime = $derived(
+    showReadingTime ? estimateReadingTimeMinutes(article.body ?? "") : 0,
+  );
+
+  function buildLink(base: string, slug: string): string {
+    const clean = base.replace(/\/+$/, "");
+    return `${clean}/${encodeURIComponent(slug)}`;
+  }
+</script>
+
+<article
+  class="we-blog-article-card border round padding"
+  class:h-entry={enableMicroformats}
+>
+  {#if cover}
+    <a class="we-blog-card-cover-link" href={resolvedHref}>
+      <img
+        class="we-blog-card-cover"
+        class:u-photo={enableMicroformats}
+        src={cover}
+        alt={coverAlt}
+        loading="lazy"
+      />
+    </a>
+  {/if}
+
+  <div class="we-blog-card-meta">
+    {#if publishedDate}
+      <time
+        class="we-blog-card-date"
+        class:dt-published={enableMicroformats}
+        datetime={publishedDate}
+      >
+        {publishedDate}
+      </time>
+    {/if}
+
+    {#if category}
+      <a
+        class="chip small we-blog-card-category"
+        class:p-category={enableMicroformats}
+        href={buildLink(categoryBasePath, category)}
+      >
+        {category}
+      </a>
+    {/if}
+
+    {#if showReadingTime && readingTime > 0}
+      <span class="we-blog-card-reading-time">約 {readingTime} 分</span>
+    {/if}
+  </div>
+
+  <h2 class="we-blog-card-title" class:p-name={enableMicroformats}>
+    <a
+      class="we-blog-card-title-link"
+      class:u-url={enableMicroformats}
+      href={resolvedHref}
+    >
+      {title}
+    </a>
+  </h2>
+
+  {#if excerpt}
+    <p class="we-blog-card-excerpt" class:p-summary={enableMicroformats}>
+      {excerpt}
+    </p>
+  {/if}
+
+  {#if tags.length > 0}
+    <div class="we-blog-card-tags">
+      {#each tags as tag (tag)}
+        <a
+          class="chip small"
+          class:p-category={enableMicroformats}
+          href={buildLink(tagBasePath, tag)}
+        >
+          #{tag}
+        </a>
+      {/each}
+    </div>
+  {/if}
+</article>
+
+<style>
+  .we-blog-article-card {
+    display: grid;
+    gap: 0.65rem;
+    align-content: start;
+    border-radius: var(--we-blog-radius-card, 0.75rem);
+    background: var(
+      --we-blog-surface-variant,
+      var(--surface-container, inherit)
+    );
+  }
+
+  .we-blog-card-cover-link {
+    display: block;
+    overflow: hidden;
+    border-radius: calc(var(--we-blog-radius-card, 0.75rem) * 0.75);
+  }
+
+  .we-blog-card-cover {
+    display: block;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    object-fit: cover;
+  }
+
+  .we-blog-card-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.45rem 0.75rem;
+    font-size: 0.85rem;
+    opacity: 0.82;
+  }
+
+  .we-blog-card-title {
+    margin: 0;
+    font-size: 1.2rem;
+    line-height: 1.4;
+  }
+
+  .we-blog-card-title-link {
+    color: inherit;
+    text-decoration: none;
+  }
+
+  .we-blog-card-title-link:hover {
+    color: var(--we-blog-primary, var(--primary, currentColor));
+    text-decoration: underline;
+  }
+
+  .we-blog-card-excerpt {
+    margin: 0;
+    font-size: 0.94rem;
+    line-height: 1.6;
+    opacity: 0.88;
+  }
+
+  .we-blog-card-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+  }
+
+  .we-blog-card-tags a,
+  .we-blog-card-category {
+    text-decoration: none;
+  }
+</style>
