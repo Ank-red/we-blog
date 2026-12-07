@@ -29,6 +29,9 @@ report.[0-9]_.[0-9]_.[0-9]_.[0-9]_.json
 .cache
 *.tsbuildinfo
 
+# AI context files
+context*.md
+
 # IntelliJ based IDEs
 .idea
 
