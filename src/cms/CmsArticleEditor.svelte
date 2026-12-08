@@ -520,6 +520,13 @@
     <label for="wb-commit-msg" class="active">コミットメッセージ（任意）</label>
   </div>
 
+  {#if cms.hasUnresolvedDraftImages}
+    <p class="error-text cms-field-error" role="alert">
+      本文またはカバー画像に未アップロードの仮画像パス（/__we-blog-draft-image__/）が残っています。先に「GitHub
+      へ一括アップロード」を実行するか仮パスを削除してください。
+    </p>
+  {/if}
+
   <nav class="cms-editor-actions">
     <button
       type="button"
@@ -626,7 +633,7 @@
   }
 
   .cms-editor-panes.with-preview {
-    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
   }
 
   .cms-dropzone {
@@ -702,7 +709,7 @@
 
   .cms-local-image-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 160px), 1fr));
     gap: 0.75rem;
   }
 

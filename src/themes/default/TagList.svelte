@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { sanitizeHrefUrl } from "../../core/markdown.ts";
   import type { WeBlogTagListProps } from "../../core/themeRegistry.ts";
 
   const {
@@ -21,7 +22,8 @@
   );
 
   function buildTagHref(tag: string): string {
-    const cleanBase = (basePath ?? "/tags").replace(/\/+$/, "");
+    const safeBase = sanitizeHrefUrl(basePath ?? "/tags") ?? "/tags";
+    const cleanBase = safeBase.replace(/\/+$/, "");
     return `${cleanBase}/${encodeURIComponent(tag)}`;
   }
 </script>

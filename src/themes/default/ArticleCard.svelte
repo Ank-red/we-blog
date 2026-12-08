@@ -3,6 +3,8 @@
   import {
     estimateReadingTimeMinutes,
     extractExcerpt,
+    sanitizeHrefUrl,
+    sanitizeImageUrl,
   } from "../../core/markdown.ts";
   import type { WeBlogArticleCardProps } from "../../core/themeRegistry.ts";
 
@@ -17,9 +19,10 @@
     enableMicroformats = true,
   }: WeBlogArticleCardProps = $props();
 
-  const resolvedHref = $derived(
-    href ?? `/article/${encodeURIComponent(article.id)}`,
+  const fallbackArticleHref = $derived(
+    `/article/${encodeURIComponent(article.id)}`,
   );
+  const resolvedHref = $derived(sanitizeHrefUrl(href) ?? fallbackArticleHref);
   const title = $derived(
     typeof article.data.title === "string" && article.data.title.trim()
       ? article.data.title.trim()
@@ -32,7 +35,9 @@
       : "",
   );
   const cover = $derived(
-    typeof article.data.cover === "string" ? article.data.cover.trim() : "",
+    typeof article.data.cover === "string"
+      ? (sanitizeImageUrl(article.data.cover) ?? "")
+      : "",
   );
   const coverAlt = $derived(
     typeof article.data.alt === "string" && article.data.alt.trim()
@@ -58,8 +63,9 @@
     showReadingTime ? estimateReadingTimeMinutes(article.body ?? "") : 0,
   );
 
-  function buildLink(base: string, slug: string): string {
-    const clean = base.replace(/\/+$/, "");
+  function buildLink(base: string, slug: string, fallbackBase: string): string {
+    const safeBase = sanitizeHrefUrl(base) ?? fallbackBase;
+    const clean = safeBase.replace(/\/+$/, "");
     return `${clean}/${encodeURIComponent(slug)}`;
   }
 </script>
@@ -95,7 +101,7 @@
       <a
         class="chip small we-blog-card-category"
         class:p-category={enableMicroformats}
-        href={buildLink(categoryBasePath, category)}
+        href={buildLink(categoryBasePath, category, "/categories")}
       >
         {category}
       </a>
@@ -128,7 +134,7 @@
         <a
           class="chip small"
           class:p-category={enableMicroformats}
-          href={buildLink(tagBasePath, tag)}
+          href={buildLink(tagBasePath, tag, "/tags")}
         >
           #{tag}
         </a>

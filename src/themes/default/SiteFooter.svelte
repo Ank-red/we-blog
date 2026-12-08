@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { sanitizeHrefUrl } from "../../core/markdown.ts";
   import type { WeBlogSiteFooterProps } from "../../core/themeRegistry.ts";
 
   const {
@@ -11,6 +12,15 @@
   const resolvedCopyright = $derived(
     copyright ?? `© ${new Date().getFullYear()} ${siteTitle}`,
   );
+  const safeRssHref = $derived(sanitizeHrefUrl(rssHref));
+  const safeLinks = $derived(
+    links.map((link, index) => ({
+      key: `${index}:${link.label}:${link.href}`,
+      label: link.label,
+      external: link.external,
+      safeHref: sanitizeHrefUrl(link.href, { allowMailto: true }),
+    })),
+  );
 </script>
 
 <footer class="we-blog-site-footer">
@@ -18,17 +28,21 @@
     <p class="we-blog-copyright no-margin">{resolvedCopyright}</p>
 
     <nav class="we-blog-footer-links" aria-label="フッターリンク">
-      {#each links as link (link.href)}
-        <a
-          href={link.href}
-          target={link.external ? "_blank" : undefined}
-          rel={link.external ? "noopener noreferrer" : undefined}
-        >
-          {link.label}
-        </a>
+      {#each safeLinks as link (link.key)}
+        {#if link.safeHref}
+          <a
+            href={link.safeHref}
+            target={link.external ? "_blank" : undefined}
+            rel={link.external ? "noopener noreferrer" : undefined}
+          >
+            {link.label}
+          </a>
+        {:else}
+          <span class="we-blog-footer-disabled">{link.label}</span>
+        {/if}
       {/each}
-      {#if rssHref}
-        <a href={rssHref} type="application/rss+xml">RSS</a>
+      {#if safeRssHref}
+        <a href={safeRssHref} type="application/rss+xml">RSS</a>
       {/if}
     </nav>
   </div>
@@ -66,5 +80,9 @@
 
   .we-blog-footer-links a:hover {
     text-decoration: underline;
+  }
+
+  .we-blog-footer-disabled {
+    opacity: 0.6;
   }
 </style>

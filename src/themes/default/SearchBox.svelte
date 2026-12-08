@@ -1,5 +1,6 @@
 <script lang="ts">
   import { searchArticles } from "../../core/blogHelpers.ts";
+  import { sanitizeHrefUrl } from "../../core/markdown.ts";
   import type { WeBlogSearchBoxProps } from "../../core/themeRegistry.ts";
 
   const {
@@ -14,13 +15,17 @@
 
   let query = $state("");
   let tag = $state("");
-  let syncedInitial = $state(false);
+  let lastSyncedInitialQuery: string | undefined = undefined;
+  let lastSyncedInitialTag: string | undefined = undefined;
 
   $effect(() => {
-    if (!syncedInitial) {
+    if (initialQuery !== lastSyncedInitialQuery) {
       query = initialQuery;
+      lastSyncedInitialQuery = initialQuery;
+    }
+    if (initialTag !== lastSyncedInitialTag) {
       tag = initialTag;
-      syncedInitial = true;
+      lastSyncedInitialTag = initialTag;
     }
   });
 
@@ -33,7 +38,8 @@
   });
 
   function buildArticleHref(id: string): string {
-    const clean = articleBasePath.replace(/\/+$/, "");
+    const safeBase = sanitizeHrefUrl(articleBasePath) ?? "/article";
+    const clean = safeBase.replace(/\/+$/, "");
     return `${clean}/${encodeURIComponent(id)}`;
   }
 
@@ -109,7 +115,7 @@
 
   .we-blog-search-field {
     margin: 0;
-    min-width: 220px;
+    min-width: min(100%, 220px);
   }
 
   .we-blog-search-clear {
