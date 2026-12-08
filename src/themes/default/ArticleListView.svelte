@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { sanitizeHrefUrl } from "../../core/markdown.ts";
   import type { WeBlogArticleListViewProps } from "../../core/themeRegistry.ts";
   import DefaultArticleCard from "./ArticleCard.svelte";
 
@@ -16,7 +17,8 @@
   const CardComponent = $derived(articleCardSlot ?? DefaultArticleCard);
 
   function buildArticleHref(id: string): string {
-    const clean = articleBasePath.replace(/\/+$/, "");
+    const safeBase = sanitizeHrefUrl(articleBasePath) ?? "/article";
+    const clean = safeBase.replace(/\/+$/, "");
     return `${clean}/${encodeURIComponent(id)}`;
   }
 </script>
@@ -43,7 +45,7 @@
 <style>
   .we-blog-article-list {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
     gap: 1.25rem;
   }
 

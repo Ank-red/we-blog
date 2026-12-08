@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, tick } from "svelte";
   import {
     applyThemeToElement,
     subscribeSystemColorScheme,
@@ -31,7 +31,63 @@
   const cms = new CmsDashboardState();
 
   let rootEl = $state<HTMLElement | null>(null);
+  let deleteDialogEl = $state<HTMLDialogElement | null>(null);
   let prefersDark = $state(false);
+  let previousFocusedEl: HTMLElement | null = null;
+
+  const FOCUSABLE_SELECTOR =
+    'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+  function getDialogFocusables(): HTMLElement[] {
+    if (!deleteDialogEl) return [];
+    return Array.from(
+      deleteDialogEl.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR),
+    );
+  }
+
+  function handleWindowKeydown(event: KeyboardEvent): void {
+    if (!cms.deleteTarget) return;
+
+    if (event.key === "Escape") {
+      event.preventDefault();
+      cms.cancelDeleteArticle();
+      return;
+    }
+
+    if (event.key === "Tab" && deleteDialogEl) {
+      const focusables = getDialogFocusables();
+      if (focusables.length === 0) {
+        event.preventDefault();
+        return;
+      }
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      const active =
+        typeof globalThis.document !== "undefined"
+          ? (globalThis.document.activeElement as HTMLElement | null)
+          : null;
+
+      if (event.shiftKey) {
+        if (!active || active === first || !deleteDialogEl.contains(active)) {
+          event.preventDefault();
+          last?.focus();
+        }
+      } else if (
+        !active ||
+        active === last ||
+        !deleteDialogEl.contains(active)
+      ) {
+        event.preventDefault();
+        first?.focus();
+      }
+    }
+  }
+
+  function handleBeforeUnload(event: BeforeUnloadEvent): void {
+    if (!cms.hasUnsavedChanges) return;
+    event.preventDefault();
+    event.returnValue = "";
+  }
 
   onMount(() => {
     cms.hydrate({
@@ -53,7 +109,31 @@
     if (!rootEl) return;
     cms.resolvedMode = applyThemeToElement(rootEl, cms.theme, { prefersDark });
   });
+
+  $effect(() => {
+    const isOpen = cms.deleteTarget !== null;
+    if (isOpen) {
+      previousFocusedEl =
+        typeof globalThis.document !== "undefined" &&
+        globalThis.document.activeElement instanceof HTMLElement
+          ? globalThis.document.activeElement
+          : null;
+      void tick().then(() => {
+        const focusables = getDialogFocusables();
+        focusables[0]?.focus();
+      });
+    } else if (previousFocusedEl) {
+      const target = previousFocusedEl;
+      previousFocusedEl = null;
+      target.focus();
+    }
+  });
 </script>
+
+<svelte:window
+  onkeydown={handleWindowKeydown}
+  onbeforeunload={handleBeforeUnload}
+/>
 
 <main class="we-blog-cms responsive surface" bind:this={rootEl}>
   <header class="cms-header row">
@@ -149,6 +229,9 @@
   {#if cms.activeTab === "articles"}
     <article class="border round padding">
       <div class="row cms-toolbar">
+        <label for="wb-list-search" class="cms-sr-only">
+          記事をスラグ・ファイル名で検索
+        </label>
         <div class="field border round max cms-search-field">
           <input
             id="wb-list-search"
@@ -218,10 +301,24 @@
   {/if}
 
   {#if cms.deleteTarget}
-    <div class="overlay active" role="presentation"></div>
-    <dialog class="active cms-delete-dialog" open>
-      <h6>記事の削除確認</h6>
-      <p>
+    <button
+      type="button"
+      class="overlay active cms-dialog-backdrop"
+      aria-label="削除確認ダイアログを閉じる"
+      tabindex="-1"
+      disabled={cms.isDeleting}
+      onclick={() => cms.cancelDeleteArticle()}
+    ></button>
+    <dialog
+      bind:this={deleteDialogEl}
+      class="active cms-delete-dialog"
+      open
+      aria-modal="true"
+      aria-labelledby="wb-delete-dialog-title"
+      aria-describedby="wb-delete-dialog-desc"
+    >
+      <h6 id="wb-delete-dialog-title">記事の削除確認</h6>
+      <p id="wb-delete-dialog-desc">
         記事 <strong>{cms.deleteTarget.path}</strong> をリポジトリから削除しますか？この操作は
         Git コミットとして記録されます。
       </p>
@@ -328,7 +425,26 @@
 
   .cms-search-field {
     margin: 0;
-    min-width: 200px;
+    min-width: min(100%, 200px);
+  }
+
+  .cms-sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  .cms-dialog-backdrop {
+    border: 0;
+    padding: 0;
+    margin: 0;
+    border-radius: 0;
   }
 
   .cms-article-list {

@@ -210,4 +210,21 @@ describe("we-blog: uraraCompat", () => {
       "template",
     );
   });
+
+  test("[WB-04] convertUraraThemeTokens が CSS インジェクションを含む不正トークン値を除外する", () => {
+    const tokens = convertUraraThemeTokens({
+      id: "urara-untrusted",
+      name: "Untrusted",
+      tokens: {
+        primary: "#65c3c8",
+        secondary: "red; background: url(https://evil.example/a)",
+        base100: "white } body { display: none",
+        fontSans: '"Noto Sans JP", sans-serif',
+      },
+    });
+    expect(tokens["--we-blog-primary"]).toBe("#65c3c8");
+    expect(tokens["--we-blog-font-sans"]).toBe('"Noto Sans JP", sans-serif');
+    expect(tokens["--we-blog-secondary"]).toBeUndefined();
+    expect(tokens["--we-blog-surface"]).toBeUndefined();
+  });
 });

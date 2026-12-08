@@ -187,14 +187,45 @@ describe("we-blog: themeRegistry & resolveTheme", () => {
     expect(registry.get("editorial")).toBeUndefined();
   });
 
-  test("themeTokensToStyleString が CSS 変数宣言文字列を生成する", () => {
+  test("themeTokensToStyleString が CSS 変数宣言文字列を生成し危険なトークンを遮断する", () => {
     const style = themeTokensToStyleString({
       "--we-blog-primary": "#123456",
       "--we-blog-radius-card": "1rem",
       "--we-blog-secondary": "   ",
-    });
+      "--we-blog-accent": "red; background: url(https://evil.example/leak)",
+      "--we-blog-font-sans": '"Noto Sans JP", sans-serif',
+      "--bad;prop": "#fff",
+    } as Record<`--${string}`, string>);
     expect(style).toBe(
-      "--we-blog-primary: #123456; --we-blog-radius-card: 1rem",
+      '--we-blog-primary: #123456; --we-blog-radius-card: 1rem; --we-blog-font-sans: "Noto Sans JP", sans-serif',
     );
+    expect(style).not.toContain("evil.example");
+    expect(style).not.toContain("--bad");
+  });
+
+  test("[WB-04] resolveTheme が siteThemeConfig の不正カラーや危険トークンによるスタイル注入を遮断する", () => {
+    const defaultTheme = createDefaultTheme();
+    const resolved = resolveTheme({
+      defaultTheme,
+      siteThemeConfig: {
+        primaryColor: "#112233; background: url(https://evil.example/p)",
+        secondaryColor: "javascript:alert(1)",
+      },
+      templateOverrides: {
+        tokens: {
+          "--we-blog-accent": "blue; } body { display: none",
+          "--we-blog-radius-card": "0.5rem",
+        },
+      },
+    });
+
+    expect(resolved.tokens["--we-blog-primary"]).toBe(
+      DEFAULT_BEERCSS_THEME_TOKENS["--we-blog-primary"],
+    );
+    expect(resolved.tokens["--we-blog-secondary"]).toBe(
+      DEFAULT_BEERCSS_THEME_TOKENS["--we-blog-secondary"],
+    );
+    expect(resolved.tokens["--we-blog-accent"]).toBeUndefined();
+    expect(resolved.tokens["--we-blog-radius-card"]).toBe("0.5rem");
   });
 });

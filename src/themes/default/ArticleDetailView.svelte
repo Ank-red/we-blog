@@ -3,6 +3,9 @@
   import {
     estimateReadingTimeMinutes,
     renderSafeMarkdownPreview,
+    sanitizeArticleHtml,
+    sanitizeHrefUrl,
+    sanitizeImageUrl,
   } from "../../core/markdown.ts";
   import type { WeBlogArticleDetailViewProps } from "../../core/themeRegistry.ts";
   import DefaultArticleCard from "./ArticleCard.svelte";
@@ -49,7 +52,9 @@
     typeof article.data.author === "string" ? article.data.author.trim() : "",
   );
   const cover = $derived(
-    typeof article.data.cover === "string" ? article.data.cover.trim() : "",
+    typeof article.data.cover === "string"
+      ? (sanitizeImageUrl(article.data.cover) ?? "")
+      : "",
   );
   const coverAlt = $derived(
     typeof article.data.alt === "string" && article.data.alt.trim()
@@ -65,18 +70,22 @@
     showReadingTime ? estimateReadingTimeMinutes(article.body ?? "") : 0,
   );
   const fallbackHtml = $derived(
-    children || bodyHtml !== undefined
-      ? (bodyHtml ?? "")
-      : renderSafeMarkdownPreview(article.body ?? ""),
+    children
+      ? ""
+      : bodyHtml !== undefined
+        ? sanitizeArticleHtml(bodyHtml)
+        : renderSafeMarkdownPreview(article.body ?? ""),
   );
 
   function buildArticleHref(id: string): string {
-    const clean = articleBasePath.replace(/\/+$/, "");
+    const safeBase = sanitizeHrefUrl(articleBasePath) ?? "/article";
+    const clean = safeBase.replace(/\/+$/, "");
     return `${clean}/${encodeURIComponent(id)}`;
   }
 
   function buildCategoryHref(name: string): string {
-    const clean = categoryBasePath.replace(/\/+$/, "");
+    const safeBase = sanitizeHrefUrl(categoryBasePath) ?? "/categories";
+    const clean = safeBase.replace(/\/+$/, "");
     return `${clean}/${encodeURIComponent(name)}`;
   }
 </script>
@@ -262,7 +271,7 @@
 
   .we-blog-adjacent-nav {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
     gap: 0.9rem;
     padding-top: 1rem;
     border-top: 1px solid var(--we-blog-outline, rgba(128, 128, 128, 0.35));
@@ -298,7 +307,7 @@
 
   .we-blog-related-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr));
     gap: 1rem;
   }
 </style>

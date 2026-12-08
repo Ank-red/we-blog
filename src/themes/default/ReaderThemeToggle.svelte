@@ -33,13 +33,19 @@
     resolved: "light" | "dark",
   ): void {
     if (typeof globalThis.document === "undefined") return;
-    const target = targetSelector
-      ? globalThis.document.querySelector<HTMLElement>(targetSelector)
-      : globalThis.document.documentElement;
-    if (!target) return;
-    target.classList.toggle("dark", resolved === "dark");
-    target.classList.toggle("light", resolved === "light");
-    target.dataset.weBlogThemeMode = nextMode;
+    const apply = (el: HTMLElement | null) => {
+      if (!el) return;
+      el.classList.toggle("dark", resolved === "dark");
+      el.classList.toggle("light", resolved === "light");
+      el.dataset.weBlogThemeMode = nextMode;
+    };
+    if (targetSelector) {
+      apply(globalThis.document.querySelector<HTMLElement>(targetSelector));
+      return;
+    }
+    // BeerCSS 5 の body.dark / body.light と html.dark / html.light の双方へ一貫適用する
+    apply(globalThis.document.documentElement);
+    apply(globalThis.document.body);
   }
 
   onMount(() => {

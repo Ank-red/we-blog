@@ -2,7 +2,7 @@
   "name": "@ankred/we-blog",
   "appTitle": "We-Blog",
   "private": true,
-  "version": "1.0.0-pre.3",
+  "version": "1.0.0-pre.4",
   "type": "module",
   "description": "Astro + Svelte 5 製の汎用静的ブログライブラリ＋軽量ブラウザ CMS",
   "main": "./src/index.ts",
@@ -44,8 +44,8 @@
     "dev": "astro dev",
     "build": "astro build",
     "preview": "astro preview",
-    "check": "svelte-check --tsconfig ./tsconfig.json && bun check --no-script && bun fmt",
-    "check:ci": "svelte-check --tsconfig ./tsconfig.json && bun check --no-script && bun fmt --check",
+    "check": "bun --bun svelte-check --tsconfig ./tsconfig.json && bun check --no-script && bun fmt",
+    "check:ci": "bun --bun svelte-check --tsconfig ./tsconfig.json && bun check --no-script && bun fmt --check",
     "test": "bun test",
     "update": "ank-update",
     "context": "ank-context",
@@ -71,7 +71,7 @@
     "beercss": "^5.0.3"
   },
   "devDependencies": {
-    "@ankred/toolkit-dev": "github:Ank-red/toolkit-dev#v1.0.0-pre.6",
+    "@ankred/toolkit-dev": "github:Ank-red/toolkit-dev#v1.0.0-pre.7",
     "@types/bun": "^1.4.5",
     "svelte-check": "^4.7.9"
   },

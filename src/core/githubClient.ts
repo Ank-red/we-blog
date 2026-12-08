@@ -39,6 +39,9 @@ export const DEFAULT_REPO_STORAGE_KEY = "we_blog_repo";
 /** ストレージモード（local / session）保存用の既定ストレージキー */
 export const DEFAULT_STORAGE_MODE_KEY = "we_blog_storage_mode";
 
+/** 画像アップロードの最大許容サイズ（10 MB） */
+export const MAX_IMAGE_UPLOAD_BYTES = 10 * 1024 * 1024;
+
 /** fetch 互換の関数型（標準 fetch およびテスト用モック対応） */
 export type FetchLike = (
   input: string | URL | Request,
@@ -117,15 +120,22 @@ export function sanitizeSecretFromText(
   }
 
   return sanitized
-    .replace(/\bgithub_pat_[A-Za-z0-9_]{4,}/g, "[REDACTED]")
-    .replace(/\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9_]{4,}/g, "[REDACTED]")
-    .replace(/\bBearer\s+(?:\[REDACTED\]|[^\s"'`]+)/gi, "[REDACTED]")
+    .replace(/(?<![A-Za-z0-9])github_pat_[A-Za-z0-9_]{4,}/g, "[REDACTED]")
     .replace(
-      /\bAuthorization\s*:\s*(?:token\s+)?(?:\[REDACTED\]|[^\s"'`]+)/gi,
-      "Authorization: [REDACTED]",
+      /(?<![A-Za-z0-9])(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9_]{4,}/g,
+      "[REDACTED]",
     )
     .replace(
-      /\btoken\s+(?:\[REDACTED\]|(?:gh[pousr]_|github_pat_)[A-Za-z0-9_]+|[^\s"'`]{8,})/gi,
+      /\bAuthorization\s*:\s*(?:(?:Bearer|Basic|Token)\s+)?(?:\[REDACTED\]|[^\s"'`,;]+)/gi,
+      "Authorization: [REDACTED]",
+    )
+    .replace(/\bBearer\s+(?:\[REDACTED\]|[^\s"'`,;]+)/gi, "[REDACTED]")
+    .replace(
+      /\bBasic\s+(?:\[REDACTED\]|(?:[A-Za-z0-9+/]{6,}={0,2}|[^\s"'`,;]*:[^\s"'`,;]+))(?=$|[\s"'`,;)])/gi,
+      "[REDACTED]",
+    )
+    .replace(
+      /\btoken\s+(?:\[REDACTED\]|(?:gh[pousr]_|github_pat_)[A-Za-z0-9_]+|[^\s"'`,;]{8,})/gi,
       "[REDACTED]",
     )
     .replace(
@@ -133,6 +143,80 @@ export function sanitizeSecretFromText(
       "$1[REDACTED]:[REDACTED]@",
     )
     .replace(/(https?:\/\/)([^:@/\s]+)@/gi, "$1[REDACTED]@");
+}
+
+/** GitHub オーナー名（ユーザー / Org）の厳格検証 */
+export function isValidGitHubOwner(owner: string): boolean {
+  const trimmed = owner.trim();
+  return /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/.test(trimmed);
+}
+
+/** GitHub リポジトリ名の厳格検証（パストラバーサル `.` / `..` や制御文字を遮断） */
+export function isValidGitHubRepo(repo: string): boolean {
+  const trimmed = repo.trim();
+  if (
+    !trimmed ||
+    trimmed === "." ||
+    trimmed === ".." ||
+    trimmed.includes("..")
+  ) {
+    return false;
+  }
+  return /^[A-Za-z0-9._-]{1,100}$/.test(trimmed);
+}
+
+/** Git ブランチ名の安全検証 */
+export function isValidGitBranchName(branch: string): boolean {
+  const trimmed = branch.trim();
+  if (!trimmed || trimmed.length > 255) return false;
+  if (/[\u0000-\u0020\u007f~^:?*[\\\]]/.test(trimmed)) return false;
+  if (
+    trimmed.startsWith("/") ||
+    trimmed.endsWith("/") ||
+    trimmed.startsWith(".") ||
+    trimmed.endsWith(".") ||
+    trimmed.startsWith("-") ||
+    trimmed.endsWith(".lock") ||
+    trimmed.includes("..") ||
+    trimmed.includes("//") ||
+    trimmed.includes("@{")
+  ) {
+    return false;
+  }
+  const segments = trimmed.split("/");
+  return segments.every(
+    (seg) =>
+      seg.length > 0 &&
+      seg !== "." &&
+      seg !== ".." &&
+      !seg.startsWith(".") &&
+      !seg.endsWith(".lock"),
+  );
+}
+
+/** 公開サイトテーマ設定パスの厳格検証（`.json` 拡張子必須・パストラバーサルおよび `.git`/`.github` 配下禁止） */
+export function sanitizeSiteThemePath(rawPath: string): string {
+  const clean = sanitizePathSegment(
+    rawPath,
+    "有効な公開サイトテーマ設定ファイルパスを指定してください",
+  );
+  const lower = clean.toLowerCase();
+  if (
+    lower === ".git" ||
+    lower.startsWith(".git/") ||
+    lower === ".github" ||
+    lower.startsWith(".github/")
+  ) {
+    throw new Error(
+      "公開サイトテーマ設定ファイルパスに .git / .github 配下は指定できません",
+    );
+  }
+  if (!lower.endsWith(".json")) {
+    throw new Error(
+      "公開サイトテーマ設定ファイルパスは .json 拡張子で指定してください",
+    );
+  }
+  return clean;
 }
 
 /**
@@ -333,6 +417,56 @@ interface GitHubRepoResponse {
   };
 }
 
+/** グローバル Web Storage 参照を SecurityError 耐性付きで取得する */
+function safeGetGlobalStorage(
+  kind: "localStorage" | "sessionStorage",
+): KeyValueStorage | null {
+  try {
+    const ref = globalThis[kind];
+    return ref !== undefined ? ref : null;
+  } catch {
+    return null;
+  }
+}
+
+/** ストレージ読取（例外時は null） */
+function safeStorageGet(
+  storage: KeyValueStorage | null,
+  key: string,
+): string | null {
+  if (!storage) return null;
+  try {
+    return storage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+/** ストレージ書込（QuotaExceededError / SecurityError 耐性） */
+function safeStorageSet(
+  storage: KeyValueStorage | null,
+  key: string,
+  value: string,
+): boolean {
+  if (!storage) return false;
+  try {
+    storage.setItem(key, value);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** ストレージ削除（例外時は無視） */
+function safeStorageRemove(storage: KeyValueStorage | null, key: string): void {
+  if (!storage) return;
+  try {
+    storage.removeItem(key);
+  } catch {
+    // ストレージ利用不可時は無視
+  }
+}
+
 /**
  * GitHub API リクエスト用の共通ヘッダーを構築する
  */
@@ -428,23 +562,19 @@ export class WeBlogGithubClient {
     this.localStorageRef =
       options?.storage !== undefined
         ? options.storage
-        : typeof globalThis.localStorage !== "undefined"
-          ? globalThis.localStorage
-          : null;
+        : safeGetGlobalStorage("localStorage");
 
     this.sessionStorageRef =
       options?.sessionStorage !== undefined
         ? options.sessionStorage
         : options?.storage !== undefined
           ? null
-          : typeof globalThis.sessionStorage !== "undefined"
-            ? globalThis.sessionStorage
-            : null;
+          : safeGetGlobalStorage("sessionStorage");
   }
 
   /** トークン保存先モード（`local` / `session`）を読み込む */
   loadStorageMode(): WeBlogStorageMode {
-    const raw = this.localStorageRef?.getItem(this.storageModeKey);
+    const raw = safeStorageGet(this.localStorageRef, this.storageModeKey);
     return raw === "session" ? "session" : "local";
   }
 
@@ -452,7 +582,7 @@ export class WeBlogGithubClient {
   saveStorageMode(mode: WeBlogStorageMode): void {
     const normalized: WeBlogStorageMode =
       mode === "session" ? "session" : "local";
-    this.localStorageRef?.setItem(this.storageModeKey, normalized);
+    safeStorageSet(this.localStorageRef, this.storageModeKey, normalized);
   }
 
   /** 指定モード（省略時は現在設定）に応じたトークン用ストレージを返す */
@@ -469,10 +599,10 @@ export class WeBlogGithubClient {
   /** 保存済みの Fine-grained PAT を読み込む */
   loadToken(mode?: WeBlogStorageMode): string {
     const primary = this.resolveTokenStorage(mode);
-    const saved = primary?.getItem(this.storageKey);
+    const saved = safeStorageGet(primary, this.storageKey);
     if (saved) return saved;
     if (mode === undefined && this.loadStorageMode() === "local") {
-      return this.sessionStorageRef?.getItem(this.storageKey) ?? "";
+      return safeStorageGet(this.sessionStorageRef, this.storageKey) ?? "";
     }
     return "";
   }
@@ -491,21 +621,21 @@ export class WeBlogGithubClient {
     const opposite =
       targetMode === "session" ? this.localStorageRef : this.sessionStorageRef;
 
-    target?.setItem(this.storageKey, trimmed);
+    safeStorageSet(target, this.storageKey, trimmed);
     if (opposite && opposite !== target) {
-      opposite.removeItem(this.storageKey);
+      safeStorageRemove(opposite, this.storageKey);
     }
   }
 
   /** 保存済み PAT を全ストレージから削除する */
   clearToken(): void {
-    this.localStorageRef?.removeItem(this.storageKey);
-    this.sessionStorageRef?.removeItem(this.storageKey);
+    safeStorageRemove(this.localStorageRef, this.storageKey);
+    safeStorageRemove(this.sessionStorageRef, this.storageKey);
   }
 
   /** リポジトリ接続設定を読み込む */
   loadRepoConfig(fallback: WeBlogRepoConfig): WeBlogRepoConfig {
-    const raw = this.localStorageRef?.getItem(this.repoStorageKey);
+    const raw = safeStorageGet(this.localStorageRef, this.repoStorageKey);
     if (!raw) return fallback;
     try {
       const parsed = JSON.parse(raw) as Partial<WeBlogRepoConfig>;
@@ -554,12 +684,35 @@ export class WeBlogGithubClient {
 
   /** リポジトリ接続設定を永続化する */
   saveRepoConfig(config: WeBlogRepoConfig): void {
+    const owner = config.owner.trim();
+    const repo = config.repo.trim();
+    const branch = config.branch?.trim() || "prime";
+    if (owner && !isValidGitHubOwner(owner)) {
+      throw new Error("有効な GitHub オーナー名（owner）を指定してください");
+    }
+    if (repo && !isValidGitHubRepo(repo)) {
+      throw new Error("有効な GitHub リポジトリ名（repo）を指定してください");
+    }
+    if (!isValidGitBranchName(branch)) {
+      throw new Error("有効なブランチ名（branch）を指定してください");
+    }
+    const contentDir = sanitizeDirectoryPath(
+      config.contentDir?.trim() || "content/article",
+      "content/article",
+      "有効な記事ディレクトリ（contentDir）を指定してください",
+    );
+    const assetsDir = sanitizeDirectoryPath(
+      config.assetsDir?.trim() || "public/images",
+      "public/images",
+      "有効なアセットディレクトリ（assetsDir）を指定してください",
+    );
+
     const normalized: WeBlogRepoConfig = {
-      owner: config.owner.trim(),
-      repo: config.repo.trim(),
-      branch: config.branch?.trim() || "prime",
-      contentDir: config.contentDir?.trim() || "content/article",
-      assetsDir: config.assetsDir?.trim() || "public/images",
+      owner,
+      repo,
+      branch,
+      contentDir,
+      assetsDir,
     };
     if (config.mediaDir?.trim()) {
       normalized.mediaDir = sanitizeDirectoryPath(
@@ -573,7 +726,8 @@ export class WeBlogGithubClient {
         config.mediaPublicPath,
       );
     }
-    this.localStorageRef?.setItem(
+    safeStorageSet(
+      this.localStorageRef,
       this.repoStorageKey,
       JSON.stringify(normalized),
     );
@@ -581,12 +735,12 @@ export class WeBlogGithubClient {
 
   /** 永続化されたリポジトリ接続設定を削除する */
   clearRepoConfig(): void {
-    this.localStorageRef?.removeItem(this.repoStorageKey);
+    safeStorageRemove(this.localStorageRef, this.repoStorageKey);
   }
 
   /** 管理画面テーマ設定を読み込む（ブラウザローカル保存） */
   loadTheme(fallback: WeBlogCmsThemeConfig): WeBlogCmsThemeConfig {
-    const raw = this.localStorageRef?.getItem(this.themeStorageKey);
+    const raw = safeStorageGet(this.localStorageRef, this.themeStorageKey);
     if (!raw) return fallback;
     try {
       const parsed = JSON.parse(raw) as Partial<WeBlogCmsThemeConfig>;
@@ -611,10 +765,14 @@ export class WeBlogGithubClient {
 
   /** 管理画面テーマ設定を保存する（ブラウザローカル保存） */
   saveTheme(theme: WeBlogCmsThemeConfig): void {
-    this.localStorageRef?.setItem(this.themeStorageKey, JSON.stringify(theme));
+    safeStorageSet(
+      this.localStorageRef,
+      this.themeStorageKey,
+      JSON.stringify(theme),
+    );
   }
 
-  /** 共通の owner / repo / token バリデーション */
+  /** 共通の owner / repo / branch / token バリデーション */
   private validateCredentials(
     repoConfig: WeBlogRepoConfig,
     token: string,
@@ -627,6 +785,27 @@ export class WeBlogGithubClient {
       return {
         ok: false,
         message: "リポジトリの owner / repo が設定されていません",
+      };
+    }
+    if (!isValidGitHubOwner(owner)) {
+      return {
+        ok: false,
+        message:
+          "リポジトリの owner 形式が不正です（英数字とハイフンのみ指定可能）",
+      };
+    }
+    if (!isValidGitHubRepo(repo)) {
+      return {
+        ok: false,
+        message:
+          "リポジトリの repo 形式が不正です（パストラバーサルや不正文字は使用できません）",
+      };
+    }
+    const branch = repoConfig.branch?.trim();
+    if (branch && !isValidGitBranchName(branch)) {
+      return {
+        ok: false,
+        message: "リポジトリの branch 名に不正な文字が含まれています",
       };
     }
     const cleanToken = token.trim();
@@ -954,10 +1133,24 @@ export class WeBlogGithubClient {
 
     let filePath: string;
     try {
-      filePath = buildArticleFilePath(
-        repoConfig.contentDir ?? "content/article",
-        input.slug,
-      );
+      const explicitPath = input.path?.trim();
+      if (explicitPath) {
+        const cleanExplicit = sanitizePathSegment(
+          explicitPath,
+          "有効な記事ファイルパス（path）を指定してください",
+        );
+        if (!/\.(md|mdx)$/i.test(cleanExplicit)) {
+          throw new Error(
+            "記事ファイルパス（path）は .md または .mdx 拡張子である必要があります",
+          );
+        }
+        filePath = this.resolveArticlePath(repoConfig, cleanExplicit);
+      } else {
+        filePath = buildArticleFilePath(
+          repoConfig.contentDir ?? "content/article",
+          input.slug,
+        );
+      }
     } catch (err) {
       return {
         ok: false,
@@ -1213,6 +1406,14 @@ export class WeBlogGithubClient {
         message: "空の画像ファイルはアップロードできません",
       };
     }
+    if (bytes.byteLength > MAX_IMAGE_UPLOAD_BYTES) {
+      return {
+        ok: false,
+        path: "",
+        markdownPath: "",
+        message: "画像ファイルサイズが上限（10 MB）を超えています",
+      };
+    }
 
     const uploadOptions =
       typeof assetsDirOrOptions === "object" && assetsDirOrOptions !== null
@@ -1336,10 +1537,7 @@ export class WeBlogGithubClient {
 
     let filePath: string;
     try {
-      filePath = sanitizePathSegment(
-        path,
-        "有効な公開サイトテーマ設定ファイルパスを指定してください",
-      );
+      filePath = sanitizeSiteThemePath(path);
     } catch (err) {
       return {
         ok: false,
@@ -1454,10 +1652,7 @@ export class WeBlogGithubClient {
 
     let filePath: string;
     try {
-      filePath = sanitizePathSegment(
-        targetPath,
-        "有効な公開サイトテーマ設定ファイルパスを指定してください",
-      );
+      filePath = sanitizeSiteThemePath(targetPath);
     } catch (err) {
       return {
         ok: false,

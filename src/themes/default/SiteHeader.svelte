@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { sanitizeHrefUrl } from "../../core/markdown.ts";
   import type { WeBlogSiteHeaderProps } from "../../core/themeRegistry.ts";
   import DefaultReaderThemeToggle from "./ReaderThemeToggle.svelte";
 
@@ -17,29 +18,44 @@
   const ToggleComponent = $derived(
     readerThemeToggleSlot ?? DefaultReaderThemeToggle,
   );
+  const safeHomeHref = $derived(sanitizeHrefUrl(homeHref) ?? "/");
+  const safeNavLinks = $derived(
+    navLinks.map((link, index) => ({
+      key: `${index}:${link.label}:${link.href}`,
+      label: link.label,
+      external: link.external,
+      safeHref: sanitizeHrefUrl(link.href, { allowMailto: true }),
+    })),
+  );
 </script>
 
 <header class="we-blog-site-header">
   <nav class="we-blog-header-nav">
     <div class="we-blog-brand max">
-      <a class="we-blog-brand-title" href={homeHref}>{siteTitle}</a>
+      <a class="we-blog-brand-title" href={safeHomeHref}>{siteTitle}</a>
       {#if siteDescription}
         <small class="we-blog-brand-desc">{siteDescription}</small>
       {/if}
     </div>
 
-    {#if navLinks.length > 0}
+    {#if safeNavLinks.length > 0}
       <ul class="we-blog-nav-links">
-        {#each navLinks as link (link.href)}
+        {#each safeNavLinks as link (link.key)}
           <li>
-            <a
-              href={link.href}
-              aria-current={currentPath === link.href ? "page" : undefined}
-              target={link.external ? "_blank" : undefined}
-              rel={link.external ? "noopener noreferrer" : undefined}
-            >
-              {link.label}
-            </a>
+            {#if link.safeHref}
+              <a
+                href={link.safeHref}
+                aria-current={currentPath === link.safeHref
+                  ? "page"
+                  : undefined}
+                target={link.external ? "_blank" : undefined}
+                rel={link.external ? "noopener noreferrer" : undefined}
+              >
+                {link.label}
+              </a>
+            {:else}
+              <span class="we-blog-nav-disabled">{link.label}</span>
+            {/if}
           </li>
         {/each}
       </ul>
@@ -111,5 +127,9 @@
     color: var(--we-blog-primary, var(--primary, currentColor));
     text-decoration: underline;
     text-underline-offset: 0.25rem;
+  }
+
+  .we-blog-nav-disabled {
+    opacity: 0.6;
   }
 </style>

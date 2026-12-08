@@ -166,6 +166,8 @@ export interface WeBlogParsedArticle {
 export interface WeBlogPublishInput {
   /** 保存するファイル名（`.md` 省略時は自動付与） */
   slug: string;
+  /** 既存ファイル更新時のリポジトリ内フルパス（`.mdx` 拡張子等の維持用・任意） */
+  path?: string;
   /** 記事タイトル */
   title: string;
   /** 投稿日（YYYY-MM-DD） */
@@ -430,4 +432,6 @@ export interface WeBlogSeoMeta {
   tags?: string[];
   /** Schema.org 準拠の JSON-LD オブジェクト（`WebSite` または `BlogPosting`） */
   jsonLd: Record<string, unknown>;
+  /** `<script type="application/ld+json">` へそのまま安全に埋め込めるエスケープ済み JSON-LD 文字列 */
+  jsonLdJson: string;
 }

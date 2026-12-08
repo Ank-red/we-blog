@@ -48,6 +48,7 @@
       prefersDark,
       modeOverride: readerModeOverride,
       tokens,
+      syncBody: true,
     });
   });
 
@@ -59,7 +60,7 @@
 <div
   class="we-blog-site"
   data-we-blog-theme={normalizedTheme.activeThemeId}
-  style={inlineTokenStyle}
+  style={inlineTokenStyle || undefined}
   bind:this={rootEl}
 >
   <HeaderComponent

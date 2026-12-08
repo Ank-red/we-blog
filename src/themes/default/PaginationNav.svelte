@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { buildPaginationItems } from "../../core/blogHelpers.ts";
+  import { sanitizeHrefUrl } from "../../core/markdown.ts";
   import type { WeBlogPaginationNavProps } from "../../core/themeRegistry.ts";
 
   const {
@@ -15,18 +17,23 @@
   const safePage = $derived(Math.min(Math.max(1, Math.floor(page)), safeTotal));
   const canGoPrev = $derived(hasPrev ?? safePage > 1);
   const canGoNext = $derived(hasNext ?? safePage < safeTotal);
-  const pages = $derived(
-    Array.from({ length: safeTotal }, (_, idx) => idx + 1),
-  );
+  const paginationItems = $derived(buildPaginationItems(safePage, safeTotal));
+
+  function resolveSafePageHref(targetPage: number): string | null {
+    if (!buildPageHref) return null;
+    return sanitizeHrefUrl(buildPageHref(targetPage));
+  }
 </script>
 
 {#if safeTotal > 1}
   <nav class="we-blog-pagination" aria-label={ariaLabel}>
     {#if buildPageHref}
-      {#if canGoPrev}
+      {@const prevHref = canGoPrev ? resolveSafePageHref(safePage - 1) : null}
+      {@const nextHref = canGoNext ? resolveSafePageHref(safePage + 1) : null}
+      {#if prevHref}
         <a
           class="button small border we-blog-page-btn"
-          href={buildPageHref(safePage - 1)}
+          href={prevHref}
           rel="prev"
         >
           前へ
@@ -37,21 +44,35 @@
         </span>
       {/if}
 
-      {#each pages as p (p)}
-        <a
-          class="button small we-blog-page-btn"
-          class:border={p !== safePage}
-          href={buildPageHref(p)}
-          aria-current={p === safePage ? "page" : undefined}
-        >
-          {p}
-        </a>
+      {#each paginationItems as item (item.type === "page" ? `p-${item.page}` : `e-${item.id}`)}
+        {#if item.type === "ellipsis"}
+          <span class="we-blog-page-ellipsis" aria-hidden="true">…</span>
+        {:else}
+          {@const itemHref = resolveSafePageHref(item.page)}
+          {#if itemHref}
+            <a
+              class="button small we-blog-page-btn"
+              class:border={item.page !== safePage}
+              href={itemHref}
+              aria-current={item.page === safePage ? "page" : undefined}
+            >
+              {item.page}
+            </a>
+          {:else}
+            <span
+              class="button small border we-blog-page-btn is-disabled"
+              aria-current={item.page === safePage ? "page" : undefined}
+            >
+              {item.page}
+            </span>
+          {/if}
+        {/if}
       {/each}
 
-      {#if canGoNext}
+      {#if nextHref}
         <a
           class="button small border we-blog-page-btn"
-          href={buildPageHref(safePage + 1)}
+          href={nextHref}
           rel="next"
         >
           次へ
@@ -71,16 +92,20 @@
         前へ
       </button>
 
-      {#each pages as p (p)}
-        <button
-          type="button"
-          class="small we-blog-page-btn"
-          class:border={p !== safePage}
-          aria-current={p === safePage ? "page" : undefined}
-          onclick={() => onPageChange?.(p)}
-        >
-          {p}
-        </button>
+      {#each paginationItems as item (item.type === "page" ? `p-${item.page}` : `e-${item.id}`)}
+        {#if item.type === "ellipsis"}
+          <span class="we-blog-page-ellipsis" aria-hidden="true">…</span>
+        {:else}
+          <button
+            type="button"
+            class="small we-blog-page-btn"
+            class:border={item.page !== safePage}
+            aria-current={item.page === safePage ? "page" : undefined}
+            onclick={() => onPageChange?.(item.page)}
+          >
+            {item.page}
+          </button>
+        {/if}
       {/each}
 
       <button
@@ -113,5 +138,11 @@
   .we-blog-page-btn.is-disabled {
     opacity: 0.45;
     pointer-events: none;
+  }
+
+  .we-blog-page-ellipsis {
+    padding: 0 0.35rem;
+    opacity: 0.7;
+    user-select: none;
   }
 </style>

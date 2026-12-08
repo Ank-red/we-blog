@@ -8,6 +8,9 @@ import {
   insertMarkdownAtCursor,
   parseArticleMarkdown,
   renderSafeMarkdownPreview,
+  sanitizeArticleHtml,
+  sanitizeHrefUrl,
+  sanitizeImageUrl,
   sanitizePreviewUrl,
   unescapeYamlString,
 } from "../src/core/markdown.ts";
@@ -305,5 +308,120 @@ describe("we-blog: markdown & frontmatter core", () => {
       },
     );
     expect(block.body).toBe("見出し\n\n![alt](/img/a.png)\n\n本文");
+  });
+
+  test("[WB-03] sanitizeHrefUrl / sanitizeImageUrl / sanitizeArticleHtml が危険スキーム・タグ・イベント属性を完全無害化する", () => {
+    expect(sanitizeHrefUrl("https://example.com/a")).toBe(
+      "https://example.com/a",
+    );
+    expect(
+      sanitizeHrefUrl("mailto:test@example.com", { allowMailto: true }),
+    ).toBe("mailto:test@example.com");
+    expect(sanitizeHrefUrl("mailto:test@example.com")).toBeNull();
+    expect(sanitizeImageUrl("mailto:test@example.com")).toBeNull();
+    expect(sanitizeImageUrl("#section")).toBeNull();
+    expect(sanitizeImageUrl("/images/cover.webp")).toBe("/images/cover.webp");
+    expect(sanitizeImageUrl("javascript:alert(1)")).toBeNull();
+    expect(sanitizeImageUrl("//evil.example/a.png")).toBeNull();
+
+    const dirtyHtml = [
+      '<h2 id="sec1" onclick="alert(1)">見出し</h2>',
+      '<p style="background:url(https://evil.example/a)">安全テキスト</p>',
+      '<script>alert("xss")</script>',
+      "<style>body { display: none; }</style>",
+      '<iframe src="https://evil.example/frame"></iframe>',
+      '<svg onload="alert(1)"><circle /></svg>',
+      '<a href="&#106;avascript:alert(1)">エンティティ攻撃</a>',
+      '<a href="vbscript:msgbox(1)">VBS</a>',
+      '<a href="//evil.example/phish">プロトコル相対</a>',
+      '<a href="https://example.com/safe" target="_blank">安全リンク</a>',
+      '<img src="javascript:alert(1)" onerror="alert(2)" alt="bad">',
+      '<img src="/images/ok.png" alt="ok" onerror="alert(3)" loading="lazy">',
+    ].join("\n");
+
+    const clean = sanitizeArticleHtml(dirtyHtml);
+    expect(clean).toContain('<h2 id="sec1">見出し</h2>');
+    expect(clean).toContain("<p>安全テキスト</p>");
+    expect(clean).toContain(
+      '<a href="https://example.com/safe" target="_blank" rel="noopener noreferrer">安全リンク</a>',
+    );
+    expect(clean).toContain(
+      '<img src="/images/ok.png" alt="ok" loading="lazy">',
+    );
+    expect(clean).not.toContain("<script");
+    expect(clean).not.toContain("<style");
+    expect(clean).not.toContain("<iframe");
+    expect(clean).not.toContain("<svg");
+    expect(clean).not.toContain("onclick");
+    expect(clean).not.toContain("onerror");
+    expect(clean).not.toContain("style=");
+    expect(clean).not.toContain("javascript:");
+    expect(clean).not.toContain("vbscript:");
+    expect(clean).not.toContain("evil.example");
+  });
+
+  test("[WB-08] renderSafeMarkdownPreview が URL 内アンダースコアや強調文字を破壊せずラベル強調を維持する", () => {
+    const md = [
+      "[仕様書](https://example.com/a_b_c)",
+      "[二重](https://example.com/a__b__c)",
+      "[**太字リンク**と`code`](https://example.com/foo_bar_baz?x=a*b*c)",
+      "![サムネイル](/images/my_photo__01.png)",
+      "通常の _斜体_ と識別子 foo_bar_baz は共存する",
+    ].join("\n\n");
+
+    const html = renderSafeMarkdownPreview(md);
+    expect(html).toContain(
+      '<a href="https://example.com/a_b_c" target="_blank" rel="noopener noreferrer">仕様書</a>',
+    );
+    expect(html).toContain(
+      '<a href="https://example.com/a__b__c" target="_blank" rel="noopener noreferrer">二重</a>',
+    );
+    expect(html).toContain(
+      '<a href="https://example.com/foo_bar_baz?x=a*b*c" target="_blank" rel="noopener noreferrer"><strong>太字リンク</strong>と<code>code</code></a>',
+    );
+    expect(html).toContain(
+      '<img src="/images/my_photo__01.png" alt="サムネイル" loading="lazy">',
+    );
+    expect(html).toContain(
+      "通常の <em>斜体</em> と識別子 foo_bar_baz は共存する",
+    );
+  });
+
+  test("[WB-09] フロントマター終端は 0 列 --- のみ認識し空スカラーは空文字、本文先頭 --- は二重剥離されない", () => {
+    const raw = [
+      "---",
+      'title: "ブロックスカラー検証"',
+      "note:",
+      "tags:",
+      "summary: |-",
+      "  1行目",
+      "  ---",
+      "  2行目",
+      "---",
+      "",
+      "本文です。",
+    ].join("\n");
+
+    const parsed = parseArticleMarkdown(raw);
+    expect(parsed.data.title).toBe("ブロックスカラー検証");
+    expect(parsed.data.note).toBe("");
+    expect(parsed.data.tags).toEqual([]);
+    expect(parsed.data.summary).toBe("1行目\n---\n2行目");
+    expect(parsed.body).toBe("本文です。");
+
+    // 既に frontmatter 除去済みの本文が水平線 `---` で始まっても最初の段落が消えない
+    const bodyStartingWithHr = [
+      "---",
+      "",
+      "最初の重要な段落です。",
+      "",
+      "---",
+      "",
+      "2番目の段落です。",
+    ].join("\n");
+    expect(extractExcerpt(bodyStartingWithHr, 200)).toBe(
+      "最初の重要な段落です。 2番目の段落です。",
+    );
+    expect(estimateReadingTimeMinutes(bodyStartingWithHr)).toBe(1);
   });
 });

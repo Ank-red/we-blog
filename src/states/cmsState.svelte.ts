@@ -1,10 +1,12 @@
+import { isDraftArticle } from "../core/blogHelpers.ts";
 import {
   DEFAULT_DRAFT_STORAGE_KEY,
   WeBlogDraftStorage,
 } from "../core/draftStorage.ts";
 import {
-  encodeBytesToBase64,
   DEFAULT_SITE_THEME_PATH,
+  encodeBytesToBase64,
+  MAX_IMAGE_UPLOAD_BYTES,
   sanitizeSecretFromText,
   WeBlogGithubClient,
 } from "../core/githubClient.ts";
@@ -61,6 +63,9 @@ const DEFAULT_REPO_CONFIG: WeBlogRepoConfig = {
   contentDir: "content/article",
   assetsDir: "public/images",
 };
+
+/** 未アップロード仮画像のプレースホルダパスプレフィックス */
+export const DRAFT_IMAGE_PLACEHOLDER_PREFIX = "/__we-blog-draft-image__/";
 
 const SAFE_PREVIEW_IMAGE_MIMES = new Set([
   "image/png",
@@ -246,11 +251,23 @@ export class CmsDashboardState {
       this.repoConfig.repo.trim().length > 0,
   );
 
+  readonly hasUnresolvedDraftImages = $derived(
+    this.body.includes(DRAFT_IMAGE_PLACEHOLDER_PREFIX) ||
+      this.cover.includes(DRAFT_IMAGE_PLACEHOLDER_PREFIX),
+  );
+
+  private savedEditorSnapshot = $state("");
+
+  readonly hasUnsavedChanges = $derived(
+    this.computeEditorSnapshot() !== this.savedEditorSnapshot,
+  );
+
   readonly canSubmit = $derived(
     this.isSaved &&
       !this.isSubmitting &&
       this.hasRepoConfig &&
       !this.extraFrontmatterError &&
+      !this.hasUnresolvedDraftImages &&
       this.slug.trim().length > 0 &&
       this.title.trim().length > 0,
   );
@@ -258,6 +275,7 @@ export class CmsDashboardState {
   private readonly client: WeBlogGithubClient;
   private readonly draftStorage: WeBlogDraftStorage;
   private readonly draftAutoSaveDelayMs: number;
+  private readonly confirmDiscardFn: (message: string) => boolean;
   private draftSaveTimer: ReturnType<typeof setTimeout> | null = null;
   private pasteCounter = 0;
   private loadedSiteThemePath: string | undefined = undefined;
@@ -270,6 +288,7 @@ export class CmsDashboardState {
     client?: WeBlogGithubClient;
     draftStorage?: WeBlogDraftStorage;
     draftAutoSaveDelayMs?: number;
+    confirmDiscard?: (message: string) => boolean;
   }) {
     this.client = options?.client ?? new WeBlogGithubClient();
     this.draftStorage =
@@ -279,6 +298,12 @@ export class CmsDashboardState {
       0,
       options?.draftAutoSaveDelayMs ?? 500,
     );
+    this.confirmDiscardFn =
+      options?.confirmDiscard ??
+      ((message: string) =>
+        typeof globalThis.confirm === "function"
+          ? globalThis.confirm(message)
+          : false);
 
     if (options?.repoConfig) {
       this.repoConfig = {
@@ -299,6 +324,46 @@ export class CmsDashboardState {
     ) {
       this.availableSiteThemes = [...options.availableSiteThemes];
     }
+    this.savedEditorSnapshot = this.computeEditorSnapshot();
+  }
+
+  /** エディタ上の編集対象フィールドをスナップショット文字列化する */
+  private computeEditorSnapshot(): string {
+    return JSON.stringify({
+      editingPath: this.editingPath ?? "",
+      slug: this.slug,
+      title: this.title,
+      date: this.date,
+      updatedAt: this.updatedAt,
+      description: this.description,
+      category: this.category,
+      tagsInput: this.tagsInput,
+      draft: this.draft,
+      cover: this.cover,
+      author: this.author,
+      body: this.body,
+      extraFrontmatterText: this.extraFrontmatterText,
+    });
+  }
+
+  /** 現在のエディタ内容を保存済み基準として記録する */
+  private markEditorClean(): void {
+    this.savedEditorSnapshot = this.computeEditorSnapshot();
+  }
+
+  /** 未保存変更がある場合に破棄確認を行い、キャンセル時は false を返す */
+  private guardUnsavedChanges(actionLabel: string, force?: boolean): boolean {
+    if (force || !this.hasUnsavedChanges) {
+      return true;
+    }
+    const confirmed = this.confirmDiscardFn(
+      `未保存の変更があります。編集内容を破棄して${actionLabel}しますか？`,
+    );
+    if (!confirmed) {
+      this.setStatus("未保存の変更があるため操作をキャンセルしました", "info");
+      return false;
+    }
+    return true;
   }
 
   private setStatus(
@@ -686,9 +751,12 @@ export class CmsDashboardState {
   }
 
   /** `localStorage` に残っている未保存下書きをエディタへ復元する */
-  restorePendingDraft(): void {
+  restorePendingDraft(options?: { force?: boolean }): boolean {
     const pending = this.pendingDraft ?? this.draftStorage.load();
-    if (!pending) return;
+    if (!pending) return false;
+    if (!this.guardUnsavedChanges("下書きを復元", options?.force)) {
+      return false;
+    }
 
     this.clearDraftTimer();
     this.editingSha = pending.editingSha;
@@ -700,7 +768,6 @@ export class CmsDashboardState {
     this.description = pending.description;
     this.category = pending.category;
     this.tagsInput = pending.tagsInput;
-    this.draft = pending.draft;
     this.cover = pending.cover;
     this.author = pending.author;
     this.body = pending.body;
@@ -712,10 +779,18 @@ export class CmsDashboardState {
     this.extraFrontmatter = extra;
     this.extraFrontmatterText = JSON.stringify(extra, null, 2);
     this.extraFrontmatterError = "";
+    this.draft =
+      pending.draft ||
+      isDraftArticle({
+        id: this.slug,
+        data: { ...extra },
+        body: this.body,
+      });
     this.draftSavedAt = pending.savedAt;
     this.pendingDraft = null;
     this.activeTab = "editor";
     this.setStatus("保存されていた下書きを復元しました", "success");
+    return true;
   }
 
   /** `localStorage` に残っている未保存下書きを破棄する */
@@ -744,9 +819,17 @@ export class CmsDashboardState {
           "拡張 frontmatter は JSON オブジェクト形式で記述してください";
         return;
       }
-      this.extraFrontmatter = extractExtraFrontmatter(
+      const nextExtra = extractExtraFrontmatter(
         parsed as Record<string, unknown>,
       );
+      this.extraFrontmatter = nextExtra;
+      // Urara の unlisted/draft/hidden フラグが付与された場合は誤公開防止のため下書き状態へ同期
+      if (
+        !this.draft &&
+        isDraftArticle({ id: this.slug, data: { ...nextExtra } })
+      ) {
+        this.draft = true;
+      }
       this.extraFrontmatterError = "";
       this.scheduleDraftAutoSave();
     } catch {
@@ -756,7 +839,10 @@ export class CmsDashboardState {
   }
 
   /** 新規記事作成状態へエディタを初期化する */
-  startNewArticle(): void {
+  startNewArticle(options?: { force?: boolean }): boolean {
+    if (!this.guardUnsavedChanges("新規記事を作成", options?.force)) {
+      return false;
+    }
     this.clearDraftTimer();
     this.editingSha = undefined;
     this.editingPath = undefined;
@@ -776,12 +862,22 @@ export class CmsDashboardState {
     this.extraFrontmatterText = "{}";
     this.extraFrontmatterError = "";
     this.localDraftImages = [];
+    this.markEditorClean();
     this.activeTab = "editor";
     this.setStatus("新規記事の作成モードに切り替えました", "info");
+    return true;
   }
 
   /** 既存記事を読み込んで編集モードで開く（未知 frontmatter も保持） */
-  async openArticle(summary: WeBlogCmsArticleSummary): Promise<void> {
+  async openArticle(
+    summary: WeBlogCmsArticleSummary,
+    options?: { force?: boolean },
+  ): Promise<boolean> {
+    if (
+      !this.guardUnsavedChanges(`記事 (${summary.name}) を開く`, options?.force)
+    ) {
+      return false;
+    }
     this.isLoadingArticle = true;
     this.setStatus(`記事 (${summary.name}) を読み込んでいます...`, "info");
     try {
@@ -792,7 +888,7 @@ export class CmsDashboardState {
       );
       if (!result.ok || !result.article) {
         this.setStatus(result.message, "error");
-        return;
+        return false;
       }
 
       const article = result.article;
@@ -813,7 +909,12 @@ export class CmsDashboardState {
       this.tagsInput = Array.isArray(article.data.tags)
         ? article.data.tags.join(", ")
         : "";
-      this.draft = article.data.draft === true;
+      // Urara 互換 flags: ["unlisted"] 等の非公開記事を誤って公開化しないよう isDraftArticle で判定
+      this.draft = isDraftArticle({
+        id: article.slug,
+        data: article.data,
+        body: article.body,
+      });
       this.cover =
         typeof article.data.cover === "string" ? article.data.cover : "";
       this.author =
@@ -826,8 +927,10 @@ export class CmsDashboardState {
       this.extraFrontmatterText = JSON.stringify(extra, null, 2);
       this.extraFrontmatterError = "";
       this.localDraftImages = [];
+      this.markEditorClean();
       this.activeTab = "editor";
       this.setStatus(result.message, "success");
+      return true;
     } finally {
       this.isLoadingArticle = false;
     }
@@ -900,6 +1003,18 @@ export class CmsDashboardState {
     selectionEnd?: number,
     options?: { fromPaste?: boolean },
   ): Promise<number | null> {
+    if (file.size === 0) {
+      this.setStatus("空の画像ファイルは添付できません", "error");
+      return null;
+    }
+    if (file.size > MAX_IMAGE_UPLOAD_BYTES) {
+      this.setStatus(
+        "画像ファイルサイズが上限（10 MB）を超えているため添付できません",
+        "error",
+      );
+      return null;
+    }
+
     this.pasteCounter += 1;
     const fileName = normalizeImageFileName(
       file.name,
@@ -912,6 +1027,13 @@ export class CmsDashboardState {
 
     if (bytes.byteLength === 0) {
       this.setStatus("空の画像ファイルは添付できません", "error");
+      return null;
+    }
+    if (bytes.byteLength > MAX_IMAGE_UPLOAD_BYTES) {
+      this.setStatus(
+        "画像ファイルサイズが上限（10 MB）を超えているため添付できません",
+        "error",
+      );
       return null;
     }
 
@@ -1044,6 +1166,13 @@ export class CmsDashboardState {
 
   /** GitHub Contents API へ記事を作成（または SHA 指定で上書き更新）する */
   async submitArticle(): Promise<void> {
+    if (this.hasUnresolvedDraftImages) {
+      this.setStatus(
+        "本文またはカバー画像に未アップロードの仮画像パス（/__we-blog-draft-image__/）が残っています。先に「GitHub へ一括アップロード」を実行するか仮パスを削除してください",
+        "error",
+      );
+      return;
+    }
     if (!this.canSubmit) {
       this.setStatus(
         this.extraFrontmatterError
@@ -1061,6 +1190,7 @@ export class CmsDashboardState {
         this.token,
         {
           slug: this.slug,
+          path: this.isEditingExisting ? this.editingPath : undefined,
           title: this.title,
           date: this.date,
           mode: this.isEditingExisting ? "update" : "create",
@@ -1088,6 +1218,7 @@ export class CmsDashboardState {
         this.draftStorage.clear();
         this.pendingDraft = null;
         this.draftSavedAt = "";
+        this.markEditorClean();
         await this.fetchArticleList();
       }
     } finally {
