@@ -1,4 +1,5 @@
 import { formatArticleDate } from "./blogHelpers.ts";
+import { sanitizeCssTokenValue } from "./themeEngine.ts";
 import type {
   WeBlogThemePackage,
   WeBlogThemeSlots,
@@ -330,10 +331,9 @@ export function convertUraraThemeTokens(
     cssVar: `--${string}`,
     rawValue: string | undefined,
   ) => {
-    if (typeof rawValue !== "string") return;
-    const trimmed = rawValue.trim();
-    if (!trimmed) return;
-    tokens[cssVar] = trimmed;
+    const safeVal = sanitizeCssTokenValue(rawValue);
+    if (!safeVal) return;
+    tokens[cssVar] = safeVal;
   };
 
   setIfPresent("--we-blog-primary", src.primary);

@@ -3,6 +3,9 @@ import {
   DEFAULT_PRIMARY_COLOR,
   DEFAULT_SECONDARY_COLOR,
   DEFAULT_SITE_THEME_ID,
+  isValidCssTokenName,
+  normalizeHexColor,
+  sanitizeCssTokenValue,
 } from "./themeEngine.ts";
 import type {
   WeBlogAdjacentArticles,
@@ -266,7 +269,8 @@ export const DEFAULT_BEERCSS_THEME_TOKENS: WeBlogThemeTokens = {
 };
 
 /**
- * テーマトークンオブジェクトを `style` 属性用の CSS 宣言文字列へ変換する
+ * テーマトークンオブジェクトを `style` 属性用の安全な CSS 宣言文字列へ変換する
+ * （不正なカスタムプロパティ名・CSS インジェクション文字列はすべて除外）
  */
 export function themeTokensToStyleString(
   tokens: WeBlogThemeTokens | undefined,
@@ -274,10 +278,10 @@ export function themeTokensToStyleString(
   if (!tokens) return "";
   const entries: string[] = [];
   for (const [key, value] of Object.entries(tokens)) {
-    if (!key.startsWith("--") || typeof value !== "string") continue;
-    const trimmed = value.trim();
-    if (!trimmed) continue;
-    entries.push(`${key}: ${trimmed}`);
+    if (!isValidCssTokenName(key)) continue;
+    const safeVal = sanitizeCssTokenValue(value);
+    if (!safeVal) continue;
+    entries.push(`${key}: ${safeVal}`);
   }
   return entries.join("; ");
 }
@@ -331,10 +335,10 @@ export function resolveTheme(
   ) => {
     if (!source) return;
     for (const [key, value] of Object.entries(source)) {
-      if (!key.startsWith("--") || typeof value !== "string") continue;
-      const trimmed = value.trim();
-      if (!trimmed) continue;
-      resolvedTokens[key as `--${string}`] = trimmed;
+      if (!isValidCssTokenName(key)) continue;
+      const safeVal = sanitizeCssTokenValue(value);
+      if (!safeVal) continue;
+      resolvedTokens[key as `--${string}`] = safeVal;
       resolvedTokenSources[key] = layer;
     }
   };
@@ -347,14 +351,21 @@ export function resolveTheme(
     applyTokens(activeTheme.tokens, "theme");
   }
 
-  // 第 2 層: 公開サイト設定で明示指定されたプライマリ/セカンダリカラー
-  if (siteThemeConfig?.primaryColor?.trim()) {
-    resolvedTokens["--we-blog-primary"] = siteThemeConfig.primaryColor.trim();
+  // 第 2 層: 公開サイト設定で明示指定されたプライマリ/セカンダリカラー（厳格な HEX 検証のみ受理）
+  const rawPrimary = siteThemeConfig?.primaryColor?.trim() ?? "";
+  if (/^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(rawPrimary)) {
+    resolvedTokens["--we-blog-primary"] = normalizeHexColor(
+      rawPrimary,
+      DEFAULT_PRIMARY_COLOR,
+    );
     resolvedTokenSources["--we-blog-primary"] = "theme";
   }
-  if (siteThemeConfig?.secondaryColor?.trim()) {
-    resolvedTokens["--we-blog-secondary"] =
-      siteThemeConfig.secondaryColor.trim();
+  const rawSecondary = siteThemeConfig?.secondaryColor?.trim() ?? "";
+  if (/^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(rawSecondary)) {
+    resolvedTokens["--we-blog-secondary"] = normalizeHexColor(
+      rawSecondary,
+      DEFAULT_SECONDARY_COLOR,
+    );
     resolvedTokenSources["--we-blog-secondary"] = "theme";
   }
 

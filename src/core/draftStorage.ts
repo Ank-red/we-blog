@@ -16,7 +16,23 @@ const FORBIDDEN_DRAFT_KEYS = new Set([
   "password",
   "authorization",
   "auth",
+  "apikey",
+  "api_key",
+  "access_token",
+  "refresh_token",
+  "private_key",
 ]);
+
+/** グローバルストレージへ安全にアクセスする（SecurityError 等を捕捉） */
+function safeGetLocalStorage(): KeyValueStorage | null {
+  try {
+    return typeof globalThis.localStorage !== "undefined"
+      ? globalThis.localStorage
+      : null;
+  } catch {
+    return null;
+  }
+}
 
 /**
  * 下書き入力に保存する価値のある編集内容が含まれているか判定する
@@ -47,7 +63,29 @@ export function hasMeaningfulDraftContent(
 }
 
 /**
- * オブジェクトから秘密フィールドを再帰的に除外する
+ * 任意の値（文字列・配列・ネストオブジェクト）から PAT / Bearer / Basic トークンおよび秘密キーを再帰的に除去・マスクする
+ */
+function sanitizeUnknownValue(
+  value: unknown,
+  activeSecrets?: readonly string[],
+): unknown {
+  if (typeof value === "string") {
+    return sanitizeSecretFromText(value, activeSecrets);
+  }
+  if (Array.isArray(value)) {
+    return value.map((item) => sanitizeUnknownValue(item, activeSecrets));
+  }
+  if (value instanceof Date) {
+    return new Date(value.getTime());
+  }
+  if (typeof value === "object" && value !== null) {
+    return stripSensitiveKeys(value as Record<string, unknown>, activeSecrets);
+  }
+  return value;
+}
+
+/**
+ * オブジェクトから秘密フィールドとトークン文字列を再帰的に除外・マスクする
  */
 function stripSensitiveKeys(
   raw: Record<string, unknown>,
@@ -58,25 +96,7 @@ function stripSensitiveKeys(
     if (FORBIDDEN_DRAFT_KEYS.has(key.toLowerCase()) || value === undefined) {
       continue;
     }
-    if (typeof value === "string") {
-      cleaned[key] =
-        activeSecrets && activeSecrets.length > 0
-          ? sanitizeSecretFromText(value, activeSecrets)
-          : value;
-    } else if (Array.isArray(value)) {
-      cleaned[key] = value.map((item) =>
-        typeof item === "object" && item !== null && !Array.isArray(item)
-          ? stripSensitiveKeys(item as Record<string, unknown>, activeSecrets)
-          : item,
-      );
-    } else if (typeof value === "object" && value !== null) {
-      cleaned[key] = stripSensitiveKeys(
-        value as Record<string, unknown>,
-        activeSecrets,
-      );
-    } else {
-      cleaned[key] = value;
-    }
+    cleaned[key] = sanitizeUnknownValue(value, activeSecrets);
   }
   return cleaned;
 }
@@ -90,9 +110,7 @@ export function buildSafeCmsDraft(
 ): WeBlogCmsDraft {
   const cleanText = (value: string | undefined): string => {
     const str = typeof value === "string" ? value : "";
-    return activeSecrets && activeSecrets.length > 0
-      ? sanitizeSecretFromText(str, activeSecrets)
-      : str;
+    return sanitizeSecretFromText(str, activeSecrets);
   };
 
   const extra = input.extraFrontmatter
@@ -146,16 +164,17 @@ export class WeBlogDraftStorage {
   }) {
     this.storageKey = options?.storageKey ?? DEFAULT_DRAFT_STORAGE_KEY;
     this.storageRef =
-      options?.storage !== undefined
-        ? options.storage
-        : typeof globalThis.localStorage !== "undefined"
-          ? globalThis.localStorage
-          : null;
+      options?.storage !== undefined ? options.storage : safeGetLocalStorage();
   }
 
-  /** 保存済みの下書きを読み込む（不正・空データ時は `null`） */
+  /** 保存済みの下書きを読み込む（不正・空データ・ストレージ例外時は `null`） */
   load(): WeBlogCmsDraft | null {
-    const raw = this.storageRef?.getItem(this.storageKey);
+    let raw: string | null = null;
+    try {
+      raw = this.storageRef?.getItem(this.storageKey) ?? null;
+    } catch {
+      return null;
+    }
     if (!raw) return null;
     try {
       const parsed = JSON.parse(raw) as Partial<WeBlogCmsDraft> | null;
@@ -211,12 +230,20 @@ export class WeBlogDraftStorage {
       this.clear();
       return null;
     }
-    this.storageRef.setItem(this.storageKey, JSON.stringify(safeDraft));
-    return safeDraft;
+    try {
+      this.storageRef.setItem(this.storageKey, JSON.stringify(safeDraft));
+      return safeDraft;
+    } catch {
+      return null;
+    }
   }
 
   /** 保存済みの下書きを削除する */
   clear(): void {
-    this.storageRef?.removeItem(this.storageKey);
+    try {
+      this.storageRef?.removeItem(this.storageKey);
+    } catch {
+      // ストレージ利用不可時は無視
+    }
   }
 }

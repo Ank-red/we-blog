@@ -1,16 +1,22 @@
 import { filterAndSortArticles, toArticleTimestamp } from "./blogHelpers.ts";
 import { extractExcerpt } from "./markdown.ts";
+import { serializeJsonForHtmlScript } from "./themeEngine.ts";
 import type {
   WeBlogArticleEntry,
   WeBlogSeoMeta,
   WeBlogSiteMeta,
 } from "./types.ts";
 
+/** XML 1.0 で禁止されている制御文字・非文字（TAB/LF/CR は維持） */
+const XML_INVALID_CONTROL_PATTERN =
+  /[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g;
+
 /**
- * XML 特殊文字を実体参照へエスケープする
+ * XML 1.0 禁止制御文字を除去し、XML 特殊文字を実体参照へエスケープする
  */
 export function escapeXml(value: string): string {
   return value
+    .replace(XML_INVALID_CONTROL_PATTERN, "")
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
@@ -19,22 +25,67 @@ export function escapeXml(value: string): string {
 }
 
 /**
- * サイト基準 URL の末尾スラッシュを除去して正規化する
+ * JSON-LD オブジェクトを `<script type="application/ld+json">` へ安全に埋め込める文字列へシリアライズする
+ * （`</script>` 脱出防止のため `<` / `>` / `&` / `\u2028` / `\u2029` をエスケープ）
  */
-function normalizeSiteUrl(siteUrl: string): string {
-  return siteUrl.trim().replace(/\/+$/, "");
+export function serializeJsonLd(jsonLd: Record<string, unknown>): string {
+  return serializeJsonForHtmlScript(jsonLd);
 }
 
 /**
- * 相対または絶対パスをサイト基準の絶対 URL へ解決する
+ * サイト基準 URL を厳格検証（`http:` / `https:` のみ許可）し末尾スラッシュを除去して正規化する
+ */
+function normalizeSiteUrl(siteUrl: string): string {
+  const trimmed = siteUrl.trim();
+  if (!trimmed || /[\u0000-\u001f\u007f]/.test(trimmed)) return "";
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+      return "";
+    }
+    return parsed.href.replace(/\/+$/, "");
+  } catch {
+    return "";
+  }
+}
+
+/**
+ * 相対または絶対パスをサイト基準の安全な絶対 URL（`http:` / `https:`）へ解決する
+ * （`javascript:` / `vbscript:` / `data:` / `mailto:` / プロトコル相対 `//` / 制御文字は空文字で拒否）
  */
 export function resolveSiteUrl(siteUrl: string, pathOrUrl: string): string {
-  const trimmed = pathOrUrl.trim();
-  if (!trimmed) return normalizeSiteUrl(siteUrl);
-  if (/^https?:\/\//i.test(trimmed)) {
-    return trimmed;
-  }
   const base = normalizeSiteUrl(siteUrl);
+  const trimmed = pathOrUrl.trim();
+  if (!trimmed) return base;
+  if (/[\u0000-\u001f\u007f<>"]/.test(trimmed)) return "";
+
+  const normalizedNoWs = trimmed.replace(/\s+/g, "");
+  if (
+    normalizedNoWs.startsWith("//") ||
+    normalizedNoWs.startsWith("/\\") ||
+    normalizedNoWs.startsWith("\\")
+  ) {
+    return "";
+  }
+
+  if (/^https?:\/\//i.test(normalizedNoWs)) {
+    try {
+      const parsed = new URL(trimmed);
+      if (parsed.protocol === "https:" || parsed.protocol === "http:") {
+        return trimmed;
+      }
+      return "";
+    } catch {
+      return "";
+    }
+  }
+
+  // `http:` / `https:` 以外の明示的スキーム（`javascript:`, `data:`, `vbscript:`, `mailto:` 等）を拒否
+  if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(normalizedNoWs)) {
+    return "";
+  }
+
+  if (!base) return "";
   const cleanPath = trimmed.startsWith("/") ? trimmed : `/${trimmed}`;
   return `${base}${cleanPath}`;
 }
@@ -90,7 +141,8 @@ export function generateRssXml(
   }).slice(0, limit);
 
   const siteUrl = normalizeSiteUrl(siteMeta.siteUrl);
-  const feedUrl = resolveSiteUrl(siteUrl, feedPath);
+  const feedUrl =
+    resolveSiteUrl(siteUrl, feedPath) || resolveSiteUrl(siteUrl, "/rss.xml");
   const language = siteMeta.language?.trim() || "ja";
 
   const latestMs =
@@ -169,11 +221,11 @@ export function buildSeoMeta(
   const siteUrl = normalizeSiteUrl(siteMeta.siteUrl);
   const twitterCard = siteMeta.twitterCard ?? "summary_large_image";
   const defaultImage = siteMeta.defaultImage
-    ? resolveSiteUrl(siteUrl, siteMeta.defaultImage)
+    ? resolveSiteUrl(siteUrl, siteMeta.defaultImage) || undefined
     : undefined;
 
   if (!article) {
-    const canonicalUrl = `${siteUrl}/`;
+    const canonicalUrl = siteUrl ? `${siteUrl}/` : "";
     const jsonLd: Record<string, unknown> = {
       "@context": "https://schema.org",
       "@type": "WebSite",
@@ -199,6 +251,7 @@ export function buildSeoMeta(
       twitterImage: defaultImage,
       twitterSite: siteMeta.twitterSite,
       jsonLd,
+      jsonLdJson: serializeJsonLd(jsonLd),
     };
   }
 
@@ -213,13 +266,12 @@ export function buildSeoMeta(
     extractExcerpt(article.body ?? "", 160) ||
     siteMeta.description;
   const canonicalUrl = resolveArticleUrl(siteMeta, article.id);
-  const imageSource =
-    typeof article.data.cover === "string" && article.data.cover.trim()
-      ? article.data.cover.trim()
-      : siteMeta.defaultImage;
-  const resolvedImage = imageSource
-    ? resolveSiteUrl(siteUrl, imageSource)
+  const rawCover =
+    typeof article.data.cover === "string" ? article.data.cover.trim() : "";
+  const resolvedCover = rawCover
+    ? resolveSiteUrl(siteUrl, rawCover) || undefined
     : undefined;
+  const resolvedImage = resolvedCover ?? defaultImage;
 
   const publishedTime = toIsoDateString(article.data.date);
   const modifiedTime = toIsoDateString(article.data.updatedAt) ?? publishedTime;
@@ -283,5 +335,6 @@ export function buildSeoMeta(
     modifiedTime,
     tags: tags.length > 0 ? tags : undefined,
     jsonLd,
+    jsonLdJson: serializeJsonLd(jsonLd),
   };
 }

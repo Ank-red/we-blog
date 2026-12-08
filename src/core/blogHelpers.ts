@@ -204,6 +204,77 @@ export function paginateArticles<T = WeBlogArticleEntry>(
   };
 }
 
+/** ページネーション描画用アイテム（ページ番号または省略記号） */
+export type WeBlogPaginationItem =
+  { type: "page"; page: number } | { type: "ellipsis"; id: "left" | "right" };
+
+/**
+ * 大量ページ時に先頭・末尾・現在ページ周辺を残し、2 ページ以上の区間を省略記号（`...`）へ集約する
+ */
+export function buildPaginationItems(
+  currentPage: number,
+  totalPages: number,
+  siblingCount = 1,
+): WeBlogPaginationItem[] {
+  const safeTotal = Number.isFinite(totalPages)
+    ? Math.max(1, Math.floor(totalPages))
+    : 1;
+  const safeCurrent = Number.isFinite(currentPage)
+    ? Math.min(Math.max(1, Math.floor(currentPage)), safeTotal)
+    : 1;
+  const safeSiblings = Number.isFinite(siblingCount)
+    ? Math.max(0, Math.floor(siblingCount))
+    : 1;
+
+  // 全件表示が十分にコンパクトな場合はそのまま展開
+  const maxFullPages = safeSiblings * 2 + 5;
+  if (safeTotal <= maxFullPages) {
+    return Array.from({ length: safeTotal }, (_, idx) => ({
+      type: "page",
+      page: idx + 1,
+    }));
+  }
+
+  const leftSibling = Math.max(safeCurrent - safeSiblings, 1);
+  const rightSibling = Math.min(safeCurrent + safeSiblings, safeTotal);
+
+  const showLeftEllipsis = leftSibling > 3;
+  const showRightEllipsis = rightSibling < safeTotal - 2;
+
+  const items: WeBlogPaginationItem[] = [];
+  const pushRange = (start: number, end: number) => {
+    for (let p = start; p <= end; p += 1) {
+      items.push({ type: "page", page: p });
+    }
+  };
+
+  if (!showLeftEllipsis && showRightEllipsis) {
+    const leftRangeEnd = Math.max(3 + safeSiblings * 2, rightSibling);
+    pushRange(1, leftRangeEnd);
+    items.push({ type: "ellipsis", id: "right" });
+    items.push({ type: "page", page: safeTotal });
+    return items;
+  }
+
+  if (showLeftEllipsis && !showRightEllipsis) {
+    const rightRangeStart = Math.min(
+      safeTotal - (2 + safeSiblings * 2),
+      leftSibling,
+    );
+    items.push({ type: "page", page: 1 });
+    items.push({ type: "ellipsis", id: "left" });
+    pushRange(rightRangeStart, safeTotal);
+    return items;
+  }
+
+  items.push({ type: "page", page: 1 });
+  items.push({ type: "ellipsis", id: "left" });
+  pushRange(leftSibling, rightSibling);
+  items.push({ type: "ellipsis", id: "right" });
+  items.push({ type: "page", page: safeTotal });
+  return items;
+}
+
 /**
  * 指定スラグの前後記事を取得する
  * （`prev` は 1 つ古い記事、`next` は 1 つ新しい記事、既定で `draft: true` 除外済み）
