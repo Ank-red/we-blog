@@ -1,5 +1,20 @@
 # 更新履歴
 
+## [1.0.0-pre.4] - 2026-12-08
+
+### ✨ 追加
+
+- 全 13 Svelte コンポーネントのコンパイル・SSR 検証およびセキュリティ回帰テストを追加 ([`66e0537`](https://github.com/Ank-red/we-blog/commit/66e0537))
+
+### 🛠️ 変更・改善
+
+- toolkit-dev を v1.0.0-pre.7 へ更新し svelte-check を bun --bun 実行へ統一 ([`2e248a5`](https://github.com/Ank-red/we-blog/commit/2e248a5))
+
+### 🐛 修正
+
+- Urara unlisted 保護・.mdx 維持・CMS 安全ガード・テーマ UI の XSS/A11y/レスポンシブ修正 ([`53f49af`](https://github.com/Ank-red/we-blog/commit/53f49af))
+- CSS/HTML/URL サニタイズ強化・PAT 再帰マスク・Markdown/SEO/Astro 互換を修正 ([`134fef8`](https://github.com/Ank-red/we-blog/commit/134fef8))
+
 ## [1.0.0-pre.3] - 2026-12-07
 
 ### 🛠️ 変更・改善
