@@ -10,6 +10,7 @@ import {
 import {
   encodeUtf8ToBase64,
   type KeyValueStorage,
+  MAX_IMAGE_UPLOAD_BYTES,
   WeBlogGithubClient,
 } from "../src/core/githubClient.ts";
 import { buildArticleMarkdown } from "../src/core/markdown.ts";
@@ -448,5 +449,167 @@ describe("we-blog: CMS 状態・UI コンパイル・下書き/画像/未知 fro
     } finally {
       globalThis.fetch = originalFetch;
     }
+  });
+
+  test("[WB-05][WB-06] Urara unlisted 記事の誤公開防止と .mdx 拡張子維持が機能する", async () => {
+    const { CmsDashboardState } =
+      await import("../src/states/cmsState.svelte.ts");
+    const storage = createMemoryStorage();
+    const client = new WeBlogGithubClient({ storage });
+
+    const unlistedMdxRaw = [
+      "---",
+      'title: "Urara 非公開 MDX"',
+      'date: "2026-12-08"',
+      "flags:",
+      '  - "unlisted"',
+      "---",
+      "",
+      "非公開本文です。",
+    ].join("\n");
+
+    let putUrl = "";
+    let putContent = "";
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = Object.assign(
+      async (input: string | URL | Request, init?: RequestInit) => {
+        const url = String(input);
+        if (init?.method === "PUT") {
+          putUrl = url;
+          const body = JSON.parse(String(init.body ?? "{}")) as {
+            content: string;
+          };
+          putContent = Buffer.from(body.content, "base64").toString("utf8");
+          return new Response(
+            JSON.stringify({
+              content: {
+                path: "content/article/secret-note.mdx",
+                sha: "mdx-sha-2",
+              },
+            }),
+            { status: 200 },
+          );
+        }
+        if (url.includes("secret-note.mdx")) {
+          return new Response(
+            JSON.stringify({
+              path: "content/article/secret-note.mdx",
+              sha: "mdx-sha-1",
+              content: encodeUtf8ToBase64(unlistedMdxRaw),
+            }),
+            { status: 200 },
+          );
+        }
+        return new Response(JSON.stringify([]), { status: 200 });
+      },
+      { preconnect: originalFetch.preconnect },
+    );
+
+    try {
+      const cms = new CmsDashboardState({
+        repoConfig: TEST_REPO,
+        client,
+        draftStorage: new WeBlogDraftStorage({ storage }),
+      });
+      cms.token = "ghp_unlisted_test_token";
+      cms.isSaved = true;
+
+      const opened = await cms.openArticle({
+        name: "secret-note.mdx",
+        slug: "secret-note",
+        path: "content/article/secret-note.mdx",
+        sha: "mdx-sha-1",
+        size: 120,
+      });
+      expect(opened).toBe(true);
+      // flags: ["unlisted"] は非公開（draft: true）として読み込まれる
+      expect(cms.draft).toBe(true);
+      expect(cms.editingPath).toBe("content/article/secret-note.mdx");
+
+      cms.body = "誤字を修正した非公開本文です。";
+      await cms.submitArticle();
+
+      // .mdx 拡張子が維持され、draft: false で誤公開されないこと
+      expect(putUrl).toContain("/contents/content/article/secret-note.mdx");
+      expect(putContent).toContain("draft: true");
+      expect(putContent).not.toContain("draft: false");
+      expect(putContent).toContain("unlisted");
+      cms.dispose();
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+
+  test("[WB-11] 未解決仮画像の送信阻止・未保存変更破棄ガード・10MB 超画像拒否が機能する", async () => {
+    const { CmsDashboardState } =
+      await import("../src/states/cmsState.svelte.ts");
+    const storage = createMemoryStorage();
+    const client = new WeBlogGithubClient({ storage });
+
+    let confirmAllowed = false;
+    let confirmCalls = 0;
+    const cms = new CmsDashboardState({
+      repoConfig: TEST_REPO,
+      client,
+      draftStorage: new WeBlogDraftStorage({ storage }),
+      draftAutoSaveDelayMs: 0,
+      confirmDiscard: () => {
+        confirmCalls += 1;
+        return confirmAllowed;
+      },
+    });
+    cms.token = "ghp_guard_token";
+    cms.isSaved = true;
+
+    // 1. 10MB 超の画像は読み込み前に拒否
+    const oversizedFile = new File(
+      [new Uint8Array(MAX_IMAGE_UPLOAD_BYTES + 1)],
+      "oversized.png",
+      { type: "image/png" },
+    );
+    const rejectedCursor = await cms.attachOrUploadImageFile(oversizedFile);
+    expect(rejectedCursor).toBeNull();
+    expect(cms.statusKind).toBe("error");
+    expect(cms.statusMessage).toContain("10 MB");
+
+    // 2. 未解決の /__we-blog-draft-image__/ が残る記事は GitHub 送信を阻止
+    cms.slug = "draft-img-post";
+    cms.title = "仮画像入り記事";
+    cms.body = "![仮](/__we-blog-draft-image__/local-1/a.png)";
+    expect(cms.hasUnresolvedDraftImages).toBe(true);
+    expect(cms.canSubmit).toBe(false);
+
+    let fetchCalled = false;
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = Object.assign(
+      async () => {
+        fetchCalled = true;
+        return new Response("{}", { status: 200 });
+      },
+      { preconnect: originalFetch.preconnect },
+    );
+    try {
+      await cms.submitArticle();
+      expect(fetchCalled).toBe(false);
+      expect(cms.statusKind).toBe("error");
+      expect(cms.statusMessage).toContain("/__we-blog-draft-image__/");
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+
+    // 3. 未保存変更がある状態での破棄操作は確認ガードが働く
+    expect(cms.hasUnsavedChanges).toBe(true);
+    confirmAllowed = false;
+    expect(cms.startNewArticle()).toBe(false);
+    expect(confirmCalls).toBe(1);
+    expect(cms.title).toBe("仮画像入り記事");
+
+    confirmAllowed = true;
+    expect(cms.startNewArticle()).toBe(true);
+    expect(confirmCalls).toBe(2);
+    expect(cms.title).toBe("");
+    expect(cms.hasUnsavedChanges).toBe(false);
+
+    cms.dispose();
   });
 });

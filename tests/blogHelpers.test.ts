@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
+  buildPaginationItems,
   buildSearchIndex,
   filterAndSortArticles,
   getAdjacentArticles,
@@ -230,5 +231,45 @@ describe("we-blog: blogHelpers", () => {
     });
     expect(adjWithDrafts.next?.id).toBe("we-blog-release");
     expect(adjWithDrafts.prev?.id).toBe("svelte-runes");
+  });
+
+  test("[WB-14] buildPaginationItems が少数ページは全表示し大量ページでは省略記号を生成する", () => {
+    expect(buildPaginationItems(2, 5)).toEqual([
+      { type: "page", page: 1 },
+      { type: "page", page: 2 },
+      { type: "page", page: 3 },
+      { type: "page", page: 4 },
+      { type: "page", page: 5 },
+    ]);
+
+    expect(buildPaginationItems(1, 20)).toEqual([
+      { type: "page", page: 1 },
+      { type: "page", page: 2 },
+      { type: "page", page: 3 },
+      { type: "page", page: 4 },
+      { type: "page", page: 5 },
+      { type: "ellipsis", id: "right" },
+      { type: "page", page: 20 },
+    ]);
+
+    expect(buildPaginationItems(10, 20)).toEqual([
+      { type: "page", page: 1 },
+      { type: "ellipsis", id: "left" },
+      { type: "page", page: 9 },
+      { type: "page", page: 10 },
+      { type: "page", page: 11 },
+      { type: "ellipsis", id: "right" },
+      { type: "page", page: 20 },
+    ]);
+
+    expect(buildPaginationItems(20, 20)).toEqual([
+      { type: "page", page: 1 },
+      { type: "ellipsis", id: "left" },
+      { type: "page", page: 16 },
+      { type: "page", page: 17 },
+      { type: "page", page: 18 },
+      { type: "page", page: 19 },
+      { type: "page", page: 20 },
+    ]);
   });
 });

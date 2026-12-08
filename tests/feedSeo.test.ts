@@ -4,6 +4,8 @@ import {
   escapeXml,
   generateRssXml,
   resolveArticleUrl,
+  resolveSiteUrl,
+  serializeJsonLd,
 } from "../src/core/feedSeo.ts";
 import type { WeBlogArticleEntry, WeBlogSiteMeta } from "../src/core/types.ts";
 
@@ -105,5 +107,62 @@ describe("we-blog: feedSeo", () => {
     expect(articleSeo.jsonLd["@type"]).toBe("BlogPosting");
     expect(articleSeo.jsonLd.headline).toBe('RSS & SEO "テスト" <記事>');
     expect(articleSeo.jsonLd.keywords).toBe("RSS, SEO");
+    expect(articleSeo.jsonLdJson).not.toContain("<");
+    expect(articleSeo.jsonLdJson).not.toContain(">");
+    expect(articleSeo.jsonLdJson).not.toContain("&");
+    expect(JSON.parse(articleSeo.jsonLdJson)).toEqual(articleSeo.jsonLd);
+  });
+
+  test("[WB-02][WB-03][WB-14] JSON-LD スクリプト脱出防御・URL 厳格検証・escapeXml 制御文字除去が機能する", () => {
+    // [WB-14] XML 1.0 禁止制御文字の除去（TAB/LF/CR は維持）
+    expect(escapeXml("ok\u0000\u0007\u000B\u001F\uFFFE\t\n\r<&>")).toBe(
+      "ok\t\n\r&lt;&amp;&gt;",
+    );
+
+    // [WB-03] 危険 URL の拒否
+    expect(
+      resolveSiteUrl("https://blog.example.com", "javascript:alert(1)"),
+    ).toBe("");
+    expect(
+      resolveSiteUrl("https://blog.example.com", "vbscript:msgbox(1)"),
+    ).toBe("");
+    expect(
+      resolveSiteUrl(
+        "https://blog.example.com",
+        "data:image/svg+xml,<svg onload=alert(1)>",
+      ),
+    ).toBe("");
+    expect(
+      resolveSiteUrl("https://blog.example.com", "//evil.example/a.png"),
+    ).toBe("");
+    expect(resolveSiteUrl("javascript:alert(1)", "/posts")).toBe("");
+
+    // [WB-02] </script> 脱出や U+2028 / U+2029 のエスケープと危険 cover 除外
+    const xssArticle: WeBlogArticleEntry = {
+      id: "xss-jsonld",
+      data: {
+        title: '</script><script>alert("xss")</script>\u2028\u2029',
+        date: "2026-12-08",
+        cover: "javascript:alert(1)",
+      },
+      body: "安全本文",
+    };
+    const seo = buildSeoMeta(
+      { ...SITE_META, defaultImage: undefined },
+      xssArticle,
+    );
+    expect(seo.ogImage).toBeUndefined();
+    expect(seo.twitterImage).toBeUndefined();
+    expect(seo.jsonLd.image).toBeUndefined();
+    expect(seo.jsonLdJson).not.toContain("</script>");
+    expect(seo.jsonLdJson).not.toContain("<");
+    expect(seo.jsonLdJson).not.toContain(">");
+    expect(seo.jsonLdJson).not.toContain("\u2028");
+    expect(seo.jsonLdJson).not.toContain("\u2029");
+    expect(seo.jsonLdJson).toContain("\\u003c/script\\u003e");
+    expect(JSON.parse(seo.jsonLdJson)).toEqual(seo.jsonLd);
+    expect(serializeJsonLd({ x: "</script>" })).toBe(
+      '{"x":"\\u003c/script\\u003e"}',
+    );
   });
 });

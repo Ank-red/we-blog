@@ -8,9 +8,14 @@ import {
   encodeGitHubPath,
   encodeUtf8ToBase64,
   type FetchLike,
+  isValidGitBranchName,
+  isValidGitHubOwner,
+  isValidGitHubRepo,
   type KeyValueStorage,
+  MAX_IMAGE_UPLOAD_BYTES,
   normalizeMediaPublicPath,
   sanitizeSecretFromText,
+  sanitizeSiteThemePath,
   WeBlogGithubClient,
 } from "../src/core/githubClient.ts";
 import type { WeBlogRepoConfig } from "../src/core/types.ts";
@@ -765,5 +770,150 @@ describe("we-blog: githubClient API operations", () => {
     expect(netFail.ok).toBe(false);
     expect(netFail.message).not.toContain(leakedPat);
     expect(netFail.message).toContain("[REDACTED]");
+  });
+
+  test("[WB-06][WB-07][WB-11] .mdx 拡張子維持・Basic マスク・owner/repo/branch/siteThemePath 検証・10MB 上限・Storage 例外保護", async () => {
+    // [WB-07] Basic トークンと各種 PAT プレフィックスのマスク
+    const basicMasked = sanitizeSecretFromText(
+      "Authorization: Basic dXNlcjpwYXNz | Basic YWRtaW46c2VjcmV0 | ghr_refresh1234 | ghu_user5678",
+    );
+    expect(basicMasked).not.toContain("dXNlcjpwYXNz");
+    expect(basicMasked).not.toContain("YWRtaW46c2VjcmV0");
+    expect(basicMasked).not.toContain("ghr_refresh1234");
+    expect(basicMasked).not.toContain("ghu_user5678");
+    expect(basicMasked).toContain("Authorization: [REDACTED]");
+
+    // [WB-07] owner / repo / branch / siteThemePath 検証
+    expect(isValidGitHubOwner("Ank-red")).toBe(true);
+    expect(isValidGitHubOwner("..")).toBe(false);
+    expect(isValidGitHubOwner("-bad")).toBe(false);
+    expect(isValidGitHubOwner("a/b")).toBe(false);
+
+    expect(isValidGitHubRepo("we-blog.v2")).toBe(true);
+    expect(isValidGitHubRepo("..")).toBe(false);
+    expect(isValidGitHubRepo("a..b")).toBe(false);
+    expect(isValidGitHubRepo("a/b")).toBe(false);
+
+    expect(isValidGitBranchName("feat/wb-core")).toBe(true);
+    expect(isValidGitBranchName("..bad")).toBe(false);
+    expect(isValidGitBranchName("-flag")).toBe(false);
+    expect(isValidGitBranchName("a b")).toBe(false);
+
+    expect(sanitizeSiteThemePath("content/site-theme.json")).toBe(
+      "content/site-theme.json",
+    );
+    expect(() => sanitizeSiteThemePath("README.md")).toThrow();
+    expect(() => sanitizeSiteThemePath(".github/workflows/ci.json")).toThrow();
+    expect(() => sanitizeSiteThemePath("../escape.json")).toThrow();
+
+    const client = new WeBlogGithubClient({ storage: createMemoryStorage() });
+    let fetchCalled = false;
+    const guardFetch: FetchLike = async () => {
+      fetchCalled = true;
+      return new Response("{}", { status: 200 });
+    };
+
+    const badOwner = await client.verifyConnection(
+      { ...TEST_REPO, owner: ".." },
+      "ghp_valid1234",
+      guardFetch,
+    );
+    expect(badOwner.ok).toBe(false);
+    expect(fetchCalled).toBe(false);
+
+    const badThemeSave = await client.saveSiteThemeConfig(
+      TEST_REPO,
+      "ghp_valid1234",
+      {
+        activeThemeId: "beercss-default",
+        mode: "auto",
+        allowReaderToggle: true,
+        layout: {},
+      },
+      { path: ".github/workflows/ci.yml" },
+      guardFetch,
+    );
+    expect(badThemeSave.ok).toBe(false);
+    expect(fetchCalled).toBe(false);
+
+    // [WB-06] .mdx 拡張子を path / slug 経由で維持
+    let capturedMdxUrl = "";
+    const mockMdxPut: FetchLike = async (input) => {
+      capturedMdxUrl = String(input);
+      return new Response(
+        JSON.stringify({
+          content: {
+            path: "content/article/mdx-guide.mdx",
+            sha: "mdx-sha-2",
+          },
+        }),
+        { status: 200 },
+      );
+    };
+    const mdxSaved = await client.publishArticle(
+      TEST_REPO,
+      "ghp_valid1234",
+      {
+        slug: "mdx-guide",
+        path: "content/article/mdx-guide.mdx",
+        title: "MDX 記事",
+        date: "2026-12-08",
+        body: "MDX 本文",
+        sha: "mdx-sha-1",
+      },
+      mockMdxPut,
+    );
+    expect(mdxSaved.ok).toBe(true);
+    expect(mdxSaved.path).toBe("content/article/mdx-guide.mdx");
+    expect(capturedMdxUrl).toContain("/contents/content/article/mdx-guide.mdx");
+
+    // 非 .md/.mdx の path 指定は拒否
+    const invalidPath = await client.publishArticle(
+      TEST_REPO,
+      "ghp_valid1234",
+      {
+        slug: "evil",
+        path: "package.json",
+        title: "NG",
+        date: "2026-12-08",
+        body: "body",
+        sha: "sha-1",
+      },
+      guardFetch,
+    );
+    expect(invalidPath.ok).toBe(false);
+
+    // [WB-11] 10MB 超の画像アップロードを API 呼び出し前に拒否
+    const oversized = new Uint8Array(MAX_IMAGE_UPLOAD_BYTES + 1);
+    const overRes = await client.uploadImage(
+      TEST_REPO,
+      "ghp_valid1234",
+      "huge.png",
+      oversized,
+      undefined,
+      undefined,
+      guardFetch,
+    );
+    expect(overRes.ok).toBe(false);
+    expect(overRes.message).toContain("10 MB");
+    expect(fetchCalled).toBe(false);
+
+    // [WB-11] Storage 例外が発生してもクラッシュしない
+    const brokenStorage: KeyValueStorage = {
+      getItem: () => {
+        throw new Error("SecurityError");
+      },
+      setItem: () => {
+        throw new Error("QuotaExceededError");
+      },
+      removeItem: () => {
+        throw new Error("SecurityError");
+      },
+    };
+    const resilientClient = new WeBlogGithubClient({ storage: brokenStorage });
+    expect(resilientClient.loadStorageMode()).toBe("local");
+    expect(resilientClient.loadToken()).toBe("");
+    expect(() => resilientClient.saveToken("ghp_123456")).not.toThrow();
+    expect(() => resilientClient.clearToken()).not.toThrow();
   });
 });

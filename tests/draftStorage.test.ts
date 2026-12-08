@@ -142,4 +142,78 @@ describe("we-blog: draftStorage", () => {
       ),
     ).toBe(false);
   });
+
+  test("[WB-07][WB-11] 配列・ネスト内の PAT / Bearer / Basic トークンを activeSecrets 無しでも再帰マスクし Storage 例外に耐える", () => {
+    const storage = createMemoryStorage();
+    const draftStore = new WeBlogDraftStorage({ storage });
+
+    draftStore.save({
+      slug: "nested-secrets",
+      title: "Authorization: Basic dXNlcjpwYXNz",
+      date: "2026-12-08",
+      updatedAt: "",
+      description: "",
+      category: "",
+      tagsInput: "",
+      draft: false,
+      cover: "",
+      author: "",
+      body: "gho_bodySecret1234 / Basic YWRtaW46c2VjcmV0",
+      commitMessage: "",
+      extraFrontmatter: {
+        notes: [
+          "ghp_arraySecret9999",
+          "github_pat_nestedArray_1234",
+          ["ghu_deepNested_5678", { secret: "drop", label: "Bearer deep_tok" }],
+        ],
+        headers: {
+          raw: "Authorization: Basic dGVzdDp0ZXN0",
+        },
+      },
+    });
+
+    const rawJson = storage.getItem(DEFAULT_DRAFT_STORAGE_KEY) ?? "";
+    expect(rawJson).not.toContain("dXNlcjpwYXNz");
+    expect(rawJson).not.toContain("YWRtaW46c2VjcmV0");
+    expect(rawJson).not.toContain("gho_bodySecret1234");
+    expect(rawJson).not.toContain("ghp_arraySecret9999");
+    expect(rawJson).not.toContain("github_pat_nestedArray_1234");
+    expect(rawJson).not.toContain("ghu_deepNested_5678");
+    expect(rawJson).not.toContain("deep_tok");
+    expect(rawJson).not.toContain("dGVzdDp0ZXN0");
+    expect(rawJson).not.toContain('"secret"');
+    expect(rawJson).toContain("[REDACTED]");
+
+    // QuotaExceededError / SecurityError を投げる Storage でもクラッシュしない
+    const throwingStorage: KeyValueStorage = {
+      getItem: () => {
+        throw new Error("SecurityError");
+      },
+      setItem: () => {
+        throw new Error("QuotaExceededError");
+      },
+      removeItem: () => {
+        throw new Error("SecurityError");
+      },
+    };
+    const fragileStore = new WeBlogDraftStorage({ storage: throwingStorage });
+    expect(fragileStore.load()).toBeNull();
+    expect(
+      fragileStore.save({
+        slug: "x",
+        title: "t",
+        date: "2026-12-08",
+        updatedAt: "",
+        description: "",
+        category: "",
+        tagsInput: "",
+        draft: false,
+        cover: "",
+        author: "",
+        body: "b",
+        commitMessage: "",
+      }),
+    ).toBeNull();
+    expect(() => fragileStore.clear()).not.toThrow();
+  });
 });

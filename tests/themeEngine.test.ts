@@ -1,16 +1,20 @@
 import { describe, expect, test } from "bun:test";
 import {
+  applySiteThemeToElement,
   applyThemeToElement,
   buildReaderThemeInitScript,
   DEFAULT_CUSTOM_CSS_ELEMENT_ID,
   DEFAULT_PRIMARY_COLOR,
   DEFAULT_SITE_THEME_ID,
   deriveThemePalette,
+  isValidCssTokenName,
   MAX_CUSTOM_CSS_LENGTH,
   normalizeHexColor,
   normalizeSiteThemeConfig,
   resolveThemeMode,
+  sanitizeCssTokenValue,
   sanitizeCustomCss,
+  serializeJsonForHtmlScript,
 } from "../src/core/themeEngine.ts";
 
 describe("we-blog: themeEngine", () => {
@@ -280,5 +284,137 @@ describe("we-blog: themeEngine", () => {
     expect(headChildren[0]?.textContent).toContain("--surface: #141316");
     expect(headChildren[1]?.textContent).not.toContain("@import");
     expect(headChildren[1]?.textContent).toContain("--primary: #ff0055");
+  });
+
+  test("[WB-01] sanitizeCustomCss が 4 種バイパス（複数行 @import・ダミー相殺・CRLF/改行継続/非16進エスケープ・image-set・未閉じコメント）を完全封鎖する", () => {
+    const bypassPayloads = [
+      '@import\n  "https://evil.example/multiline.css"\n  screen;',
+      "@import 'https://evil.example/semi;in-string.css';",
+      ".dummy { width: \\61 expression(); background: \\75 rl(https://evil.example/cancel-count.png); }",
+      '@im\\000070\r\nort "https://evil.example/crlf-hex.css";',
+      '@im\\\nport "https://evil.example/line-cont.css";',
+      '.nonhex { background: \\u\\r\\l("https://evil.example/nonhex.png"); }',
+      '.imgset { background-image: image-set("https://evil.example/beacon.png" 1x); }',
+      '.wkimgset { background-image: -webkit-image-set("https://evil.example/wk.png" 1x); }',
+      '.esc-imgset { background-image: \\69 mage-set("https://evil.example/esc.png" 1x); }',
+      ".multi-bind { -moz-binding:\n url('https://evil.example/xbl'); behavior:\n url('https://evil.example/htc'); }",
+      ".data-non-img { content: data:text/html,<script>alert(1)</script>; }",
+      ".keep { scroll-behavior: smooth; color: #336699; }",
+      "/* unclosed comment @import 'https://evil.example/unclosed.css';",
+    ].join("\n");
+
+    const safe = sanitizeCustomCss(bypassPayloads);
+    expect(safe).not.toContain("evil.example");
+    expect(safe).not.toContain("@import");
+    expect(safe).not.toContain("image-set");
+    expect(safe).not.toContain("-moz-binding");
+    expect(safe).not.toContain("behavior: url");
+    expect(safe).not.toContain("data:text/html");
+    expect(safe).not.toContain("<script");
+    expect(safe).toContain("scroll-behavior: smooth;");
+    expect(safe).toContain("color: #336699;");
+  });
+
+  test("[WB-02] buildReaderThemeInitScript と serializeJsonForHtmlScript が </script> 脱出文字を完全エスケープする", () => {
+    const hostileKey = '</script><script>alert("xss")</script>&\u2028\u2029';
+    const script = buildReaderThemeInitScript({
+      defaultMode: "auto",
+      storageKey: hostileKey,
+    });
+    expect(script).not.toContain("</script>");
+    expect(script).not.toContain("<");
+    expect(script).not.toContain(">");
+    expect(script).not.toContain("\u2028");
+    expect(script).not.toContain("\u2029");
+    expect(script).toContain("\\u003c/script\\u003e");
+    expect(script).toContain("document.body");
+
+    const serialized = serializeJsonForHtmlScript({ a: hostileKey });
+    expect(serialized).not.toContain("<");
+    expect(serialized).not.toContain(">");
+    expect(serialized).not.toContain("&");
+    expect(serialized).not.toContain("\u2028");
+    expect(serialized).not.toContain("\u2029");
+    expect(JSON.parse(serialized)).toEqual({ a: hostileKey });
+  });
+
+  test("[WB-04][WB-13] CSS トークン検証と applySiteThemeToElement の body/html 同期が機能する", () => {
+    expect(isValidCssTokenName("--we-blog-primary")).toBe(true);
+    expect(isValidCssTokenName("--bad;color:red")).toBe(false);
+    expect(isValidCssTokenName("color")).toBe(false);
+
+    expect(sanitizeCssTokenValue("#123456")).toBe("#123456");
+    expect(
+      sanitizeCssTokenValue(
+        "var(--outline-variant, rgba(128, 128, 128, 0.35))",
+      ),
+    ).toBe("var(--outline-variant, rgba(128, 128, 128, 0.35))");
+    expect(sanitizeCssTokenValue('"Noto Sans JP", system-ui, sans-serif')).toBe(
+      '"Noto Sans JP", system-ui, sans-serif',
+    );
+    expect(
+      sanitizeCssTokenValue("red; background: url(https://evil.example/a)"),
+    ).toBeNull();
+    expect(sanitizeCssTokenValue("red } body { display: none")).toBeNull();
+    expect(
+      sanitizeCssTokenValue('image-set("https://evil.example")'),
+    ).toBeNull();
+    expect(sanitizeCssTokenValue("expression(alert(1))")).toBeNull();
+    expect(sanitizeCssTokenValue("#112233 !important")).toBeNull();
+    expect(sanitizeCssTokenValue('"unclosed')).toBeNull();
+
+    const createClassSet = () => {
+      const set = new Set<string>();
+      return {
+        toggle: (cls: string, force?: boolean) => {
+          if (force) set.add(cls);
+          else set.delete(cls);
+          return Boolean(force);
+        },
+        contains: (cls: string) => set.has(cls),
+      };
+    };
+
+    const appliedProps = new Map<string, string>();
+    const fakeEl = {
+      classList: createClassSet(),
+      dataset: {} as Record<string, string>,
+      style: {
+        setProperty: (k: string, v: string) => appliedProps.set(k, v),
+      },
+    } as unknown as HTMLElement;
+
+    const fakeDoc = {
+      body: {
+        classList: createClassSet(),
+        dataset: {} as Record<string, string>,
+      },
+      documentElement: {
+        classList: createClassSet(),
+        dataset: {} as Record<string, string>,
+      },
+      head: { appendChild: () => {} },
+      getElementById: () => null,
+      createElement: () => ({ id: "", textContent: "", remove: () => {} }),
+    } as unknown as Document;
+
+    const resolved = applySiteThemeToElement(
+      fakeEl,
+      { mode: "dark", primaryColor: "#224466" },
+      {
+        doc: fakeDoc,
+        tokens: {
+          "--we-blog-radius-card": "1rem",
+          "--we-blog-accent": "red; background: url(https://evil.example/x)",
+        },
+      },
+    );
+
+    expect(resolved).toBe("dark");
+    expect(fakeEl.classList.contains("dark")).toBe(true);
+    expect(fakeDoc.body.classList.contains("dark")).toBe(true);
+    expect(fakeDoc.documentElement.classList.contains("dark")).toBe(true);
+    expect(appliedProps.get("--we-blog-radius-card")).toBe("1rem");
+    expect(appliedProps.has("--we-blog-accent")).toBe(false);
   });
 });
