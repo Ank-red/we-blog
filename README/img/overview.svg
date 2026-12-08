@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 340" width="920" height="340" role="img" aria-label="We-Blog アーキテクチャと公開フロー">
+  <rect width="920" height="340" rx="18" fill="#141218" />
+
+  <text x="460" y="38" fill="#f5eff7" font-family="sans-serif" font-size="18" font-weight="700" text-anchor="middle">We-Blog (@ankred/we-blog) 導入・編集・公開フロー</text>
+  <text x="460" y="58" fill="#cac4cf" font-family="sans-serif" font-size="12" text-anchor="middle">Astro + Svelte 5 汎用静的ブログライブラリ &amp; 軽量ブラウザ CMS</text>
+
+  <rect x="26" y="78" width="196" height="182" rx="14" fill="#1d1a24" stroke="#8b5cf6" stroke-width="2" />
+  <text x="124" y="106" fill="#c4b5fd" font-family="sans-serif" font-size="14" font-weight="700" text-anchor="middle">1. Astro サイト導入</text>
+  <line x1="42" y1="120" x2="206" y2="120" stroke="#312e43" stroke-width="1" />
+  <text x="124" y="144" fill="#f3f4f6" font-family="monospace" font-size="11" text-anchor="middle">@ankred/we-blog</text>
+  <text x="124" y="168" fill="#d1d5db" font-family="sans-serif" font-size="11.5" text-anchor="middle">BeerCSS v5 スタイル導入</text>
+  <text x="124" y="192" fill="#d1d5db" font-family="sans-serif" font-size="11.5" text-anchor="middle">/astro へ静的 API 隔離</text>
+  <text x="124" y="216" fill="#d1d5db" font-family="sans-serif" font-size="11.5" text-anchor="middle">記事・タグ・RSS / SEO 生成</text>
+  <text x="124" y="244" fill="#a78bfa" font-family="sans-serif" font-size="10.5" text-anchor="middle">Astro 非依存コア分離</text>
+
+  <line x1="224" y1="169" x2="242" y2="169" stroke="#8b5cf6" stroke-width="2" />
+  <polygon points="242,163 250,169 242,175" fill="#8b5cf6" />
+
+  <rect x="250" y="78" width="196" height="182" rx="14" fill="#1d1a24" stroke="#06b6d4" stroke-width="2" />
+  <text x="348" y="106" fill="#67e8f9" font-family="sans-serif" font-size="14" font-weight="700" text-anchor="middle">2. テーマ &amp; Urara 互換</text>
+  <line x1="266" y1="120" x2="430" y2="120" stroke="#243842" stroke-width="1" />
+  <text x="348" y="144" fill="#f3f4f6" font-family="monospace" font-size="11" text-anchor="middle">beercss-default (10種)</text>
+  <text x="348" y="168" fill="#d1d5db" font-family="sans-serif" font-size="11.5" text-anchor="middle">3 層優先オーバーライド</text>
+  <text x="348" y="192" fill="#d1d5db" font-family="sans-serif" font-size="11.5" text-anchor="middle">Template &gt; Theme &gt; Default</text>
+  <text x="348" y="216" fill="#d1d5db" font-family="sans-serif" font-size="11.5" text-anchor="middle">UraraCMS / DaisyUI 変換</text>
+  <text x="348" y="244" fill="#22d3ee" font-family="sans-serif" font-size="10.5" text-anchor="middle">Microformats2 (h-entry)</text>
+
+  <line x1="448" y1="169" x2="466" y2="169" stroke="#06b6d4" stroke-width="2" />
+  <polygon points="466,163 474,169 466,175" fill="#06b6d4" />
+
+  <rect x="474" y="78" width="196" height="182" rx="14" fill="#1d1a24" stroke="#f59e0b" stroke-width="2" />
+  <text x="572" y="106" fill="#fcd34d" font-family="sans-serif" font-size="14" font-weight="700" text-anchor="middle">3. ブラウザ CMS 編集</text>
+  <line x1="490" y1="120" x2="654" y2="120" stroke="#423624" stroke-width="1" />
+  <text x="572" y="144" fill="#f3f4f6" font-family="monospace" font-size="11" text-anchor="middle">@ankred/we-blog/cms</text>
+  <text x="572" y="168" fill="#d1d5db" font-family="sans-serif" font-size="11.5" text-anchor="middle">Markdown 編集 &amp; プレビュー</text>
+  <text x="572" y="192" fill="#d1d5db" font-family="sans-serif" font-size="11.5" text-anchor="middle">画像 D&amp;D / ペースト添付</text>
+  <text x="572" y="216" fill="#d1d5db" font-family="sans-serif" font-size="11.5" text-anchor="middle">下書き自動保存 &amp; 復元</text>
+  <text x="572" y="244" fill="#fbbf24" font-family="sans-serif" font-size="10.5" text-anchor="middle">管理 / 公開テーマ完全分離</text>
+
+  <line x1="672" y1="169" x2="690" y2="169" stroke="#f59e0b" stroke-width="2" />
+  <polygon points="690,163 698,169 690,175" fill="#f59e0b" />
+
+  <rect x="698" y="78" width="196" height="182" rx="14" fill="#1d1a24" stroke="#10b981" stroke-width="2" />
+  <text x="796" y="106" fill="#6ee7b7" font-family="sans-serif" font-size="14" font-weight="700" text-anchor="middle">4. GitHub 公開・同期</text>
+  <line x1="714" y1="120" x2="878" y2="120" stroke="#1e3a32" stroke-width="1" />
+  <text x="796" y="144" fill="#f3f4f6" font-family="monospace" font-size="11" text-anchor="middle">GitHub Contents API</text>
+  <text x="796" y="168" fill="#d1d5db" font-family="sans-serif" font-size="11.5" text-anchor="middle">Fine-grained PAT 認証</text>
+  <text x="796" y="192" fill="#d1d5db" font-family="sans-serif" font-size="11.5" text-anchor="middle">記事 (.md/.mdx) コミット</text>
+  <text x="796" y="216" fill="#d1d5db" font-family="sans-serif" font-size="11.5" text-anchor="middle">site-theme.json 同期</text>
+  <text x="796" y="244" fill="#34d399" font-family="sans-serif" font-size="10.5" text-anchor="middle">PR / コミットで静的再公開</text>
+
+  <rect x="26" y="278" width="868" height="42" rx="10" fill="#1d1a24" stroke="#475569" stroke-width="1.5" />
+  <text x="460" y="304" fill="#e2e8f0" font-family="sans-serif" font-size="11.5" text-anchor="middle">安全境界: CSS サニタイズ ・ URL / HTML XSS 防御 ・ PAT マスク ([REDACTED]) ・ draft / unlisted 非公開保護 ・ 未知 Frontmatter 非破壊往復</text>
+</svg>
