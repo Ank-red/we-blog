@@ -71,14 +71,14 @@
     "beercss": "^5.0.3"
   },
   "devDependencies": {
-    "@ankred/toolkit-dev": "github:Ank-red/toolkit-dev#v1.0.0-pre.7",
+    "@ankred/toolkit-dev": "github:Ank-red/toolkit-dev#v1.0.0-pre.8",
     "@types/bun": "^1.4.5",
     "svelte-check": "^4.7.9"
   },
   "peerDependencies": {
     "typescript": "^6.0.3",
     "@astrojs/svelte": "^9.1.6",
-    "astro": "^7.4.14",
+    "astro": "^7.5.0",
     "svelte": "^5.60.2"
   }
 }
