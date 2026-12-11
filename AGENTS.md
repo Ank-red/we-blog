@@ -21,9 +21,9 @@
 - 固有コーディング規約: [`README/CODING_STANDARDS.md`](./README/CODING_STANDARDS.md)
 - 更新履歴: [`README/CHANGELOG.md`](./README/CHANGELOG.md)
 
-## 3. 進行・ブランチ運用ルール（第 4 次作戦規約）
+## 3. 進行・ブランチ運用ルール
 
-- **1 変更 1 ブランチ 1 PR（`prime` 直コミット／直 push 禁止）**: 機能追加・バグ修正・セキュリティ修正・規約更新を問わず、`prime` へ直接コミット／push しない。必ず目的別作業ブランチ（`feat/*`, `fix/*`, `sec/*`, `docs/*`）を切り、検証通過後に Pull Request を発行する。
+- **1 変更 1 ブランチ 1 PR（`prime` 直コミット／直 push 禁止）**: 機能追加・バグ修正・セキュリティ修正・規約更新を問わず、`prime` へ直接コミット／push しない。必ず目的別作業ブランチ（`add/*`, `change/*`, `fix/*`, `remove/*`, `dev/*`）を切り、検証通過後に Pull Request を発行する。
 - **並列開発時の `git worktree` 分離**: 同一リポジトリ内で複数タスクを並列実装する場合は、`.worktrees/<branch>`（`.gitignore` 除外済み）で物理ディレクトリと編集対象ファイルを分離し、PR 統合後に不要な Worktree を整理する。
 - **Bun ランタイム固定 (`bun --bun`)**: CI 環境での Node.js 混在トラブルを防ぐため、Svelte 検査スクリプトには `bun --bun svelte-check` を標準使用する。
 - **外部 Linter / Formatter 禁止**: ESLint / Prettier / Biome 等を導入せず、Bun 内蔵（`bun check` / `bun fmt` / `bun test`）と `svelte-check` のみを使用する。
@@ -42,10 +42,25 @@
   - 個人利用前提の GitHub Fine-grained PAT + `localStorage` / `sessionStorage` 方式を採用し、下書き自動保存ストレージ（`we_blog_editor_draft`）へ PAT を保存しない。
   - エラーメッセージやログ出力前に必ず `sanitizeSecretFromText` で PAT・`Bearer` / `Basic` 認証ヘッダ等の秘密情報を `[REDACTED]` へマスクする。
   - `owner` / `repo` / `contentDir` / `mediaDir` / `siteThemePath`（`.json` 限定）にパストラバーサルおよび識別子検証を徹底し、`.md` / `.mdx` 記事の拡張子を保持して安全に更新する。
-  - 公開ビルド向けヘルパー（`getArticleList`, `getTagPaths`, `getAdjacentPosts`, `generateRssXml` 等）および CMS 保存処理では、`draft: true` に加え Urara 互換 `flags: ["unlisted"]` を `isDraftArticle` で一貫保護し、非公開記事の誤公開を防止する。
+  - 公開ビルド向けヘルパー（`getArticleList`, `getTagPaths`, `getAdjacentPosts`, `generateRssXml` 等）および CMS 保存処理では、`draft: true` に加え `flags: ["unlisted"]` を `isDraftArticle` で一貫保護し、非公開記事の誤公開を防止する。
 - **テーマ拡張性**: 管理画面テーマ（ブラウザローカル保存）と公開サイトテーマ（`content/site-theme.json` 同期）の分離を維持し、BeerCSS v5 をデフォルト基盤としつつ 3 層優先オーバーライド（`template` > `theme` > `default`）を守る。
 
-## 5. 検証ゲート（完了報告前に必須実行）
+## 5. コミット規約
+
+コミットメッセージの先頭には次の 5 種の接頭辞のみを使用する（`README/CHANGELOG.md`・リリースノートの自動分類に使われる）。
+
+| 接頭辞    | 用途                                                                                       | 履歴・リリースノート |
+| :-------- | :----------------------------------------------------------------------------------------- | :------------------- |
+| `Add:`    | 機能・画面・オプションの追加                                                               | 掲載する             |
+| `Change:` | 既存の仕様・表示・挙動の変更                                                               | 掲載する             |
+| `Fix:`    | 不具合の修正                                                                               | 掲載する             |
+| `Remove:` | 機能・設定の削除                                                                           | 掲載する             |
+| `Dev:`    | 使う人から見た挙動が変わらない変更（テスト・リファクタ・ドキュメント・CI・バージョン更新） | 掲載しない           |
+
+- `Add:` / `Change:` / `Fix:` / `Remove:` の 1 行目には関数名・ファイル名・技術用語を書かず、使う人から見た変化を平易な日本語で書く。技術的な詳細は PR 本文に記載する。
+- `Dev:` も後から `git log` で意図が分かる平易な日本語で書く。
+
+## 6. 検証ゲート（完了報告前に必須実行）
 
 コードを変更したら、完了報告前に以下がエラー・警告ゼロで通過することを確認する（純粋ライブラリのため `bun run build` は不要）：
 

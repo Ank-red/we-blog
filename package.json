@@ -47,7 +47,6 @@
     "check:ci": "bun --bun svelte-check --tsconfig ./tsconfig.json && bun check --no-script && bun fmt --check",
     "test": "bun test",
     "update": "ank-update",
-    "context": "ank-context",
     "changelog": "ank-changelog",
     "release:patch": "ank-release patch",
     "release:minor": "ank-release minor",
@@ -59,9 +58,6 @@
     "release": {
       "changelogFile": "README/CHANGELOG.md"
     },
-    "context": {
-      "outputFile": "context_we-blog.md"
-    },
     "releaseNotes": {
       "intro": "We-Blog の最新リリースです。"
     }
@@ -70,7 +66,7 @@
     "beercss": "^5.0.3"
   },
   "devDependencies": {
-    "@ankred/toolkit-dev": "github:Ank-red/toolkit-dev#v1.0.0-pre.8",
+    "@ankred/toolkit-dev": "github:Ank-red/toolkit-dev#prime",
     "@types/bun": "^1.4.5",
     "svelte-check": "^4.7.9"
   },

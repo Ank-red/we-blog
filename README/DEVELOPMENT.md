@@ -15,7 +15,6 @@ bun run check      # Svelte 検査 + 型チェック + 自動フォーマット�
 bun run check:ci   # CI 同等検証（書き込みなし：svelte-check + bun check + bun fmt --check）
 bun test           # ユニットテスト・全コンポーネントコンパイル検証
 bun run update     # 自社タグ固定依存（@ankred/toolkit-dev 等）追従 + 依存更新
-bun run context    # AI コンテキスト用 Markdown（context_we-blog.md）出力
 bun run changelog  # README/CHANGELOG.md 生成
 ```
 
