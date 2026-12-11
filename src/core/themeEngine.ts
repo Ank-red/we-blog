@@ -440,9 +440,7 @@ export function createDefaultSiteThemeConfig(): WeBlogSiteThemeConfig {
       showRelatedArticles: true,
       postsPerPage: 10,
     },
-    urara: {
-      enableMicroformats: true,
-    },
+    enableMicroformats: true,
   };
 }
 
@@ -513,25 +511,17 @@ export function normalizeSiteThemeConfig(
     postsPerPage,
   };
 
-  const rawUrara =
-    raw.urara && typeof raw.urara === "object" ? raw.urara : undefined;
-  const urara = rawUrara
-    ? {
-        ...rawUrara,
-        themeName:
-          typeof rawUrara.themeName === "string" && rawUrara.themeName.trim()
-            ? rawUrara.themeName.trim()
-            : undefined,
-        enableMicroformats:
-          typeof rawUrara.enableMicroformats === "boolean"
-            ? rawUrara.enableMicroformats
-            : true,
-        enableWebmention:
-          typeof rawUrara.enableWebmention === "boolean"
-            ? rawUrara.enableWebmention
-            : undefined,
-      }
-    : defaults.urara;
+  // 旧形式（`urara.enableMicroformats`）で保存された設定も読み込めるようにする
+  const legacy =
+    "urara" in raw && raw.urara && typeof raw.urara === "object"
+      ? (raw.urara as { enableMicroformats?: unknown })
+      : undefined;
+  const enableMicroformats =
+    typeof raw.enableMicroformats === "boolean"
+      ? raw.enableMicroformats
+      : typeof legacy?.enableMicroformats === "boolean"
+        ? legacy.enableMicroformats
+        : defaults.enableMicroformats;
 
   return {
     activeThemeId,
@@ -541,7 +531,7 @@ export function normalizeSiteThemeConfig(
     secondaryColor,
     customCss,
     layout,
-    urara,
+    enableMicroformats,
   };
 }
 

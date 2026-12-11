@@ -55,18 +55,6 @@ export interface WeBlogSiteThemeLayoutConfig {
   postsPerPage?: number;
 }
 
-/** UraraCMS 互換テーマ向け拡張オプション */
-export interface WeBlogUraraThemeOptions {
-  /** Urara / DaisyUI テーマ名（例: `"cupcake"`, `"dracula"`） */
-  themeName?: string;
-  /** Microformats2 (`h-entry` / `e-content`) クラスを付与するか */
-  enableMicroformats?: boolean;
-  /** IndieWeb / Webmention 連携向けフラグ */
-  enableWebmention?: boolean;
-  /** 将来拡張用オプション */
-  [key: string]: unknown;
-}
-
 /** 公開サイト閲覧側専用テーマ設定（リポジトリ内 JSON ファイルに保存） */
 export interface WeBlogSiteThemeConfig {
   /** 適用するテーマパッケージ ID（既定: `"beercss-default"`） */
@@ -83,8 +71,8 @@ export interface WeBlogSiteThemeConfig {
   customCss?: string;
   /** 記事一覧・詳細ページのレイアウト表示オプション */
   layout: WeBlogSiteThemeLayoutConfig;
-  /** UraraCMS 互換オプション（任意） */
-  urara?: WeBlogUraraThemeOptions;
+  /** Microformats2 (`h-entry` / `e-content`) クラスを出力するか（既定: `true`） */
+  enableMicroformats?: boolean;
 }
 
 /** 閲覧側ナビゲーションリンク項目 */

@@ -33,7 +33,6 @@ import type {
   WeBlogStorageMode,
   WeBlogThemeMode,
   WeBlogThemePreset,
-  WeBlogUraraThemeOptions,
 } from "../core/types.ts";
 
 /** CMS 管理画面のタブ識別子 */
@@ -569,9 +568,7 @@ export class CmsDashboardState {
   }
 
   /** 公開サイトテーマ設定（基本項目）をローカル編集状態へ反映する */
-  updateSiteTheme(
-    patch: Partial<Omit<WeBlogSiteThemeConfig, "layout" | "urara">>,
-  ): void {
+  updateSiteTheme(patch: Partial<Omit<WeBlogSiteThemeConfig, "layout">>): void {
     this.siteTheme = {
       ...this.siteTheme,
       ...patch,
@@ -584,17 +581,6 @@ export class CmsDashboardState {
       ...this.siteTheme,
       layout: {
         ...this.siteTheme.layout,
-        ...patch,
-      },
-    };
-  }
-
-  /** 公開サイトテーマ設定の Urara 互換項目を更新する */
-  updateSiteThemeUrara(patch: Partial<WeBlogUraraThemeOptions>): void {
-    this.siteTheme = {
-      ...this.siteTheme,
-      urara: {
-        ...(this.siteTheme.urara ?? {}),
         ...patch,
       },
     };
@@ -852,7 +838,7 @@ export class CmsDashboardState {
         parsed as Record<string, unknown>,
       );
       this.extraFrontmatter = nextExtra;
-      // Urara の unlisted/draft/hidden フラグが付与された場合は誤公開防止のため下書き状態へ同期
+      // flags に unlisted/draft/hidden が付与された場合は誤公開防止のため下書き状態へ同期
       if (
         !this.draft &&
         isDraftArticle({ id: this.slug, data: { ...nextExtra } })
@@ -941,7 +927,7 @@ export class CmsDashboardState {
       this.tagsInput = Array.isArray(article.data.tags)
         ? article.data.tags.join(", ")
         : "";
-      // Urara 互換 flags: ["unlisted"] 等の非公開記事を誤って公開化しないよう isDraftArticle で判定
+      // flags: ["unlisted"] 等の非公開記事を誤って公開化しないよう isDraftArticle で判定
       this.draft = isDraftArticle({
         id: article.slug,
         data: article.data,

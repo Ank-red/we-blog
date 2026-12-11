@@ -93,11 +93,6 @@
     }
   }
 
-  function onSiteUraraThemeNameChange(event: Event): void {
-    const value = (event.currentTarget as HTMLInputElement).value;
-    cms.updateSiteThemeUrara({ themeName: value.trim() || undefined });
-  }
-
   function onStorageModeChange(event: Event): void {
     const value = (event.currentTarget as HTMLSelectElement)
       .value as WeBlogStorageMode;
@@ -425,18 +420,6 @@
         1 ページあたりの記事件数
       </label>
     </div>
-    <div class="s12 m8 field label border">
-      <input
-        id="wb-site-urara-theme"
-        type="text"
-        value={cms.siteTheme.urara?.themeName ?? ""}
-        oninput={onSiteUraraThemeNameChange}
-        placeholder="例: cupcake / dracula（Urara 互換テーマ使用時）"
-      />
-      <label for="wb-site-urara-theme" class="active">
-        Urara テーマ名（任意・将来互換）
-      </label>
-    </div>
   </div>
 
   <div class="cms-checkbox-group">
@@ -498,9 +481,9 @@
     <label class="checkbox">
       <input
         type="checkbox"
-        checked={cms.siteTheme.urara?.enableMicroformats !== false}
+        checked={cms.siteTheme.enableMicroformats !== false}
         onchange={(e) =>
-          cms.updateSiteThemeUrara({
+          cms.updateSiteTheme({
             enableMicroformats: (e.currentTarget as HTMLInputElement).checked,
           })}
       />
