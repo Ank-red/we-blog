@@ -32,29 +32,43 @@
 
   let rootEl = $state<HTMLElement | null>(null);
   let deleteDialogEl = $state<HTMLDialogElement | null>(null);
+  let discardDialogEl = $state<HTMLDialogElement | null>(null);
   let prefersDark = $state(false);
   let previousFocusedEl: HTMLElement | null = null;
 
   const FOCUSABLE_SELECTOR =
     'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
+  /** 開いている確認ダイアログ（破棄確認を優先） */
+  function getOpenDialogEl(): HTMLDialogElement | null {
+    if (cms.discardConfirm) return discardDialogEl;
+    if (cms.deleteTarget) return deleteDialogEl;
+    return null;
+  }
+
   function getDialogFocusables(): HTMLElement[] {
-    if (!deleteDialogEl) return [];
+    const dialogEl = getOpenDialogEl();
+    if (!dialogEl) return [];
     return Array.from(
-      deleteDialogEl.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR),
+      dialogEl.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR),
     );
   }
 
   function handleWindowKeydown(event: KeyboardEvent): void {
-    if (!cms.deleteTarget) return;
+    const dialogEl = getOpenDialogEl();
+    if (!dialogEl) return;
 
     if (event.key === "Escape") {
       event.preventDefault();
-      cms.cancelDeleteArticle();
+      if (cms.discardConfirm) {
+        cms.resolveDiscardConfirm(false);
+      } else {
+        cms.cancelDeleteArticle();
+      }
       return;
     }
 
-    if (event.key === "Tab" && deleteDialogEl) {
+    if (event.key === "Tab") {
       const focusables = getDialogFocusables();
       if (focusables.length === 0) {
         event.preventDefault();
@@ -68,15 +82,11 @@
           : null;
 
       if (event.shiftKey) {
-        if (!active || active === first || !deleteDialogEl.contains(active)) {
+        if (!active || active === first || !dialogEl.contains(active)) {
           event.preventDefault();
           last?.focus();
         }
-      } else if (
-        !active ||
-        active === last ||
-        !deleteDialogEl.contains(active)
-      ) {
+      } else if (!active || active === last || !dialogEl.contains(active)) {
         event.preventDefault();
         first?.focus();
       }
@@ -111,7 +121,7 @@
   });
 
   $effect(() => {
-    const isOpen = cms.deleteTarget !== null;
+    const isOpen = cms.deleteTarget !== null || cms.discardConfirm !== null;
     if (isOpen) {
       previousFocusedEl =
         typeof globalThis.document !== "undefined" &&
@@ -337,6 +347,39 @@
           onclick={() => cms.confirmDeleteArticle()}
         >
           {cms.isDeleting ? "削除中..." : "削除する"}
+        </button>
+      </nav>
+    </dialog>
+  {/if}
+
+  {#if cms.discardConfirm}
+    <button
+      type="button"
+      class="overlay active cms-dialog-backdrop"
+      aria-label="破棄確認ダイアログを閉じる"
+      tabindex="-1"
+      onclick={() => cms.resolveDiscardConfirm(false)}
+    ></button>
+    <dialog
+      bind:this={discardDialogEl}
+      class="active cms-delete-dialog"
+      open
+      aria-modal="true"
+      aria-labelledby="wb-discard-dialog-title"
+      aria-describedby="wb-discard-dialog-desc"
+    >
+      <h6 id="wb-discard-dialog-title">未保存の変更があります</h6>
+      <p id="wb-discard-dialog-desc">{cms.discardConfirm.message}</p>
+      <nav class="right-align">
+        <button
+          type="button"
+          class="border"
+          onclick={() => cms.resolveDiscardConfirm(false)}
+        >
+          キャンセル
+        </button>
+        <button type="button" onclick={() => cms.resolveDiscardConfirm(true)}>
+          破棄して続ける
         </button>
       </nav>
     </dialog>

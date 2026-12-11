@@ -121,7 +121,7 @@ describe("we-blog: CMS 状態・UI コンパイル・下書き/画像/未知 fro
     expect(reloaded.pendingDraft?.title).toBe("下書き中のタイトル");
     expect(reloaded.body).toBe("");
 
-    reloaded.restorePendingDraft();
+    await reloaded.restorePendingDraft();
     expect(reloaded.hasPendingDraft).toBe(false);
     expect(reloaded.activeTab).toBe("editor");
     expect(reloaded.title).toBe("下書き中のタイトル");
@@ -600,16 +600,64 @@ describe("we-blog: CMS 状態・UI コンパイル・下書き/画像/未知 fro
     // 3. 未保存変更がある状態での破棄操作は確認ガードが働く
     expect(cms.hasUnsavedChanges).toBe(true);
     confirmAllowed = false;
-    expect(cms.startNewArticle()).toBe(false);
+    expect(await cms.startNewArticle()).toBe(false);
     expect(confirmCalls).toBe(1);
     expect(cms.title).toBe("仮画像入り記事");
 
     confirmAllowed = true;
-    expect(cms.startNewArticle()).toBe(true);
+    expect(await cms.startNewArticle()).toBe(true);
     expect(confirmCalls).toBe(2);
     expect(cms.title).toBe("");
     expect(cms.hasUnsavedChanges).toBe(false);
 
     cms.dispose();
+  });
+
+  test("破棄確認はブラウザ標準の confirm を使わず、画面内の確認ダイアログで尋ねる", async () => {
+    const { CmsDashboardState } =
+      await import("../src/states/cmsState.svelte.ts");
+    const storage = createMemoryStorage();
+    const globalWithConfirm = globalThis as { confirm?: unknown };
+    const originalConfirm = globalWithConfirm.confirm;
+    let nativeConfirmCalled = false;
+    globalWithConfirm.confirm = () => {
+      nativeConfirmCalled = true;
+      return true;
+    };
+    try {
+      const cms = new CmsDashboardState({
+        repoConfig: TEST_REPO,
+        client: new WeBlogGithubClient({ storage }),
+        draftStorage: new WeBlogDraftStorage({ storage }),
+        draftAutoSaveDelayMs: 0,
+      });
+      cms.title = "書きかけ";
+      expect(cms.hasUnsavedChanges).toBe(true);
+
+      // キャンセルすると編集内容を保ったまま中断する
+      const cancelled = cms.startNewArticle();
+      expect(cms.discardConfirm?.message).toContain("新規記事を作成");
+      cms.resolveDiscardConfirm(false);
+      expect(await cancelled).toBe(false);
+      expect(cms.discardConfirm).toBeNull();
+      expect(cms.title).toBe("書きかけ");
+
+      // 破棄を選ぶと続行する
+      const accepted = cms.startNewArticle();
+      expect(cms.discardConfirm).not.toBeNull();
+      cms.resolveDiscardConfirm(true);
+      expect(await accepted).toBe(true);
+      expect(cms.title).toBe("");
+
+      // 閉じる（破棄）時に開いたままの確認はキャンセル扱いで解決する
+      cms.title = "もう一度";
+      const pending = cms.startNewArticle();
+      cms.dispose();
+      expect(await pending).toBe(false);
+
+      expect(nativeConfirmCalled).toBe(false);
+    } finally {
+      globalWithConfirm.confirm = originalConfirm;
+    }
   });
 });
