@@ -2,7 +2,7 @@
   "name": "@ankred/we-blog",
   "appTitle": "We-Blog",
   "private": true,
-  "version": "1.0.0-pre.4",
+  "version": "1.0.0-pre.5",
   "type": "module",
   "description": "Astro + Svelte 5 製の汎用静的ブログライブラリ＋軽量ブラウザ CMS",
   "main": "./src/index.ts",
@@ -20,8 +20,7 @@
     "./githubClient": "./src/core/githubClient.ts",
     "./themeEngine": "./src/core/themeEngine.ts",
     "./themes": "./src/themes/index.ts",
-    "./themeRegistry": "./src/core/themeRegistry.ts",
-    "./urara": "./src/core/uraraCompat.ts"
+    "./themeRegistry": "./src/core/themeRegistry.ts"
   },
   "author": {
     "name": "ANKRED",
@@ -48,7 +47,6 @@
     "check:ci": "bun --bun svelte-check --tsconfig ./tsconfig.json && bun check --no-script && bun fmt --check",
     "test": "bun test",
     "update": "ank-update",
-    "context": "ank-context",
     "changelog": "ank-changelog",
     "release:patch": "ank-release patch",
     "release:minor": "ank-release minor",
@@ -60,9 +58,6 @@
     "release": {
       "changelogFile": "README/CHANGELOG.md"
     },
-    "context": {
-      "outputFile": "context_we-blog.md"
-    },
     "releaseNotes": {
       "intro": "We-Blog の最新リリースです。"
     }
@@ -71,7 +66,7 @@
     "beercss": "^5.0.3"
   },
   "devDependencies": {
-    "@ankred/toolkit-dev": "github:Ank-red/toolkit-dev#v1.0.0-pre.8",
+    "@ankred/toolkit-dev": "github:Ank-red/toolkit-dev#prime",
     "@types/bun": "^1.4.5",
     "svelte-check": "^4.7.9"
   },

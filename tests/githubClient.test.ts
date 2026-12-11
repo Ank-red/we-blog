@@ -402,7 +402,7 @@ describe("we-blog: githubClient API operations", () => {
   test("getSiteThemeConfig が site-theme.json を取得・正規化し 404 時は既定値へフォールバックする", async () => {
     const client = new WeBlogGithubClient({ storage: createMemoryStorage() });
     const themeJson = JSON.stringify({
-      activeThemeId: "urara-cupcake",
+      activeThemeId: "custom-dark",
       mode: "dark",
       allowReaderToggle: false,
       primaryColor: "#123456",
@@ -411,9 +411,10 @@ describe("we-blog: githubClient API operations", () => {
         showReadingTime: false,
         postsPerPage: 15,
       },
+      // 旧形式の設定も読み込めること
       urara: {
         themeName: "cupcake",
-        enableMicroformats: true,
+        enableMicroformats: false,
       },
     });
 
@@ -443,12 +444,13 @@ describe("we-blog: githubClient API operations", () => {
     expect(capturedUrl).toBe(
       "https://api.github.com/repos/Ank-red/sample-blog/contents/content/site-theme.json?ref=prime",
     );
-    expect(loaded.config?.activeThemeId).toBe("urara-cupcake");
+    expect(loaded.config?.activeThemeId).toBe("custom-dark");
     expect(loaded.config?.mode).toBe("dark");
     expect(loaded.config?.allowReaderToggle).toBe(false);
     expect(loaded.config?.layout.showReadingTime).toBe(false);
     expect(loaded.config?.layout.postsPerPage).toBe(15);
-    expect(loaded.config?.urara?.themeName).toBe("cupcake");
+    expect(loaded.config?.enableMicroformats).toBe(false);
+    expect(loaded.config).not.toHaveProperty("urara");
 
     const mock404: FetchLike = async () =>
       new Response(JSON.stringify({ message: "Not Found" }), { status: 404 });

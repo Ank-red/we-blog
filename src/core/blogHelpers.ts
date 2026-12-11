@@ -48,7 +48,7 @@ function extractNormalizedTags(entry: WeBlogArticleEntry): string[] {
   return result;
 }
 
-/** UraraCMS 互換の非公開・下書きフラグ一覧 */
+/** frontmatter の `flags` で非公開・下書きとして扱う値の一覧 */
 const UNPUBLISHED_FLAGS = new Set(["unlisted", "draft", "hidden"]);
 
 /**

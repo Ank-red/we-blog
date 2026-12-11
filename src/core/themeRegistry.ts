@@ -46,7 +46,7 @@ export const WE_BLOG_THEME_SLOT_NAMES: readonly WeBlogThemeSlotName[] = [
 ] as const;
 
 /** テーマパッケージの出典形式 */
-export type WeBlogThemeSourceFormat = "we-blog" | "urara";
+export type WeBlogThemeSourceFormat = "we-blog";
 
 /** WordPress 式階層解決の解決元レイヤー */
 export type WeBlogThemeLayer = "template" | "theme" | "default";

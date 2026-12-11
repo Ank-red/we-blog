@@ -3,7 +3,7 @@
 ![We-Blog 概要](./README/img/overview.svg)
 
 Astro + Svelte 5 製の **汎用静的ブログライブラリ＋軽量ブラウザ CMS** です。
-任意の Astro 静的ブログサイトへ組み込むだけで、記事・タグ・カテゴリ集計、RSS / SEO 生成、BeerCSS v5 ベースの内蔵デフォルトテーマ（10 種）、WordPress 式のテンプレート優先オーバーライド、UraraCMS 互換レイヤー、および GitHub Contents API 経由で記事・公開テーマを更新できるブラウザ CMS をすぐ利用できます。
+任意の Astro 静的ブログサイトへ組み込むだけで、記事・タグ・カテゴリ集計、RSS / SEO 生成、BeerCSS v5 ベースの内蔵デフォルトテーマ（10 種）、WordPress 式のテンプレート優先オーバーライド、Svelte 5 による独自テーマ作成、および GitHub Contents API 経由で記事・公開テーマを更新できるブラウザ CMS をすぐ利用できます。
 
 ---
 
@@ -80,7 +80,6 @@ import "beercss/dist/cdn/beer.min.css";
 | `@ankred/we-blog/themes`        | 内蔵デフォルトテーマ `beercss-default` の 10 コンポーネントと既定レジストリ                    |    なし    |
 | `@ankred/we-blog/themeEngine`   | BeerCSS v5 M3 パレット生成、カラーモード解決、カスタム CSS サニタイズ                          |    なし    |
 | `@ankred/we-blog/themeRegistry` | 3 層優先オーバーライド機構（`WeBlogThemeRegistry` / `resolveTheme`）                           |    なし    |
-| `@ankred/we-blog/urara`         | UraraCMS Frontmatter 双方向変換および DaisyUI テーマトークン変換                               |    なし    |
 | `@ankred/we-blog/helpers`       | 記事フィルタ・タグ/カテゴリ集計・ページネーション・前後記事・関連記事・クライアント検索        |    なし    |
 | `@ankred/we-blog/feedSeo`       | RSS 2.0 XML・OGP・JSON-LD（`<script>` 脱出防御付き）生成                                       |    なし    |
 | `@ankred/we-blog/markdown`      | Frontmatter 非破壊往復パース／シリアライズ・XSS 安全 Markdown プレビュー                       |    なし    |
@@ -109,7 +108,7 @@ draft: false
 ---
 ```
 
-- `draft: true` および Urara 互換の `flags: ["unlisted"]` が付いた記事は、公開ビルド用ヘルパー（`getArticleList`, `getTagPaths`, `getCategoryPaths`, `generateRssXml` 等）で既定値として完全に除外されます。
+- `draft: true` および `flags: ["unlisted"]`（`draft` / `hidden` も同様）が付いた記事は、公開ビルド用ヘルパー（`getArticleList`, `getTagPaths`, `getCategoryPaths`, `generateRssXml` 等）で既定値として完全に除外されます。
 
 ---
 
@@ -152,7 +151,7 @@ const rssXml = generateRssXml(
 `WeBlogThemeRegistry`（`resolveTheme()`）を使うと、WordPress の子テーマのように以下の優先順位で任意のコンポーネントや CSS トークンだけを差し替えられます：
 
 1. **最優先 (`"template"`)**: 利用側サイトが渡した `templateOverrides`
-2. **第 2 優先 (`"theme"`)**: `siteThemeConfig.activeThemeId` で選択された登録テーマ（カスタムテーマ／Urara 変換テーマ）
+2. **第 2 優先 (`"theme"`)**: `siteThemeConfig.activeThemeId` で選択された登録テーマ（Svelte 5 で作ったカスタムテーマ）
 3. **フォールバック (`"default"`)**: 内蔵デフォルトテーマ（`beercss-default`）
 
 ```ts
@@ -188,43 +187,9 @@ const resolved = registry.resolve({
 
 ---
 
-## UraraCMS 互換レイヤー
+## 独自テーマの作成
 
-既存の UraraCMS 記事（`created` / `published` / `summary` / `image` / `flags: ["unlisted"]`）の移行や DaisyUI テーマトークンの取り込みにも対応しています。
-
-```ts
-import {
-  createDefaultThemeRegistry,
-  createUraraCompatTheme,
-  fromUraraFrontmatter,
-} from "@ankred/we-blog";
-
-const article = fromUraraFrontmatter({
-  title: "Urara からの移行記事",
-  created: "2026-12-01",
-  summary: "Urara 形式の要約",
-  image: "/images/cover.png",
-  tags: ["Astro", "Urara"],
-  flags: ["unlisted"],
-});
-
-const cupcakeTheme = createUraraCompatTheme({
-  id: "urara-cupcake",
-  name: "Urara Cupcake",
-  tokens: {
-    primary: "#65c3c8",
-    secondary: "#ef9fbc",
-    base100: "#faf7f5",
-    base200: "#efeae6",
-    baseContent: "#291334",
-    roundedBox: "1rem",
-    roundedBtn: "1.9rem",
-  },
-});
-
-const registry = createDefaultThemeRegistry().register(cupcakeTheme);
-const resolved = registry.resolve({ activeThemeId: "urara-cupcake" });
-```
+部品（Svelte 5 コンポーネント）と色・角丸などのトークンをまとめた子テーマを作り、必要な部品だけを差し替えられます。作り方は [テーマ作成ガイド](./README/THEME_GUIDE.md) を参照してください。
 
 ---
 
@@ -258,7 +223,7 @@ const resolved = registry.resolve({ activeThemeId: "urara-cupcake" });
 
 ### CMS でできることと安全設計
 
-- **記事の作成・編集・削除**: `.md` / `.mdx` 記事の読み込み、新規作成時の既存ファイル衝突防止（409 検出）、未知 Frontmatter の非破壊保持、Urara `unlisted` 非公開状態の維持に対応しています。
+- **記事の作成・編集・削除**: `.md` / `.mdx` 記事の読み込み、新規作成時の既存ファイル衝突防止（409 検出）、未知 Frontmatter の非破壊保持、`flags: ["unlisted"]` による非公開状態の維持に対応しています。
 - **画像ドラッグ＆ドロップ / クリップボード貼り付け**: 認証時は `mediaDir` へ直接アップロードし `mediaPublicPath` ベースの Markdown 画像記法をカーソル位置へ自動挿入します。
 - **下書き自動保存＆復元**: 編集中の内容を `localStorage` へ自動保存し、再訪問時に復元・破棄を選べます（GitHub PAT は下書きデータへ一切保存しません）。
 - **管理画面テーマと公開サイトテーマの分離**:
@@ -275,6 +240,7 @@ const resolved = registry.resolve({ activeThemeId: "urara-cupcake" });
 
 - ライブラリ開発者向けガイド（ローカル検証・全 13 コンポーネント検査・Worktree / リリース手順）: [`README/DEVELOPMENT.md`](./README/DEVELOPMENT.md)
 - 固有コーディング規約・ディレクトリ責務: [`README/CODING_STANDARDS.md`](./README/CODING_STANDARDS.md)
+- テーマ作成ガイド: [`README/THEME_GUIDE.md`](./README/THEME_GUIDE.md)
 - 更新履歴: [`README/CHANGELOG.md`](./README/CHANGELOG.md)
 
 ---

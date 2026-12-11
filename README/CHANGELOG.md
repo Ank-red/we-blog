@@ -1,5 +1,15 @@
 # 更新履歴
 
+## [1.0.0-pre.5] - 2026-12-11
+
+### 🛠️ 変更・改善
+
+- 編集中の内容を捨てる前の確認を、ブラウザ標準の確認窓から画面内の確認ダイアログに変更 ([`435ecfa`](https://github.com/Ank-red/we-blog/commit/435ecfa))
+
+### 🗑️ 削除
+
+- 他のブログ用の変換機能をなくし、代わりに独自テーマの作り方ガイドを追加 ([`819721d`](https://github.com/Ank-red/we-blog/commit/819721d))
+
 ## [1.0.0-pre.4] - 2026-12-08
 
 ### ✨ 追加
@@ -14,6 +24,7 @@
 
 - Urara unlisted 保護・.mdx 維持・CMS 安全ガード・テーマ UI の XSS/A11y/レスポンシブ修正 ([`53f49af`](https://github.com/Ank-red/we-blog/commit/53f49af))
 - CSS/HTML/URL サニタイズ強化・PAT 再帰マスク・Markdown/SEO/Astro 互換を修正 ([`134fef8`](https://github.com/Ank-red/we-blog/commit/134fef8))
+- .gitignore のログ除外ワイルドカード破損を修復し worktree やローカル秘匿除外を拡充 ([`34caa72`](https://github.com/Ank-red/we-blog/commit/34caa72))
 
 ## [1.0.0-pre.3] - 2026-12-07
 

@@ -15,7 +15,6 @@ bun run check      # Svelte 検査 + 型チェック + 自動フォーマット�
 bun run check:ci   # CI 同等検証（書き込みなし：svelte-check + bun check + bun fmt --check）
 bun test           # ユニットテスト・全コンポーネントコンパイル検証
 bun run update     # 自社タグ固定依存（@ankred/toolkit-dev 等）追従 + 依存更新
-bun run context    # AI コンテキスト用 Markdown（context_we-blog.md）出力
 bun run changelog  # README/CHANGELOG.md 生成
 ```
 
@@ -38,7 +37,7 @@ bun run changelog  # README/CHANGELOG.md 生成
 ### 必須検証ポイント
 
 1. **全 13 コンポーネントの型・テンプレート・A11y 検査**: `bun --bun svelte-check --tsconfig ./tsconfig.json` がエラー・警告ゼロで通過すること。
-2. **Svelte 5 コンパイル・単体テスト**: `bun test` にて純粋コアロジック（`themeEngine`, `themeRegistry`, `markdown`, `githubClient`, `draftStorage`, `blogHelpers`, `feedSeo`, `uraraCompat`, `cmsState`）および全コンポーネントのコンパイル検証が通過すること。
+2. **Svelte 5 コンパイル・単体テスト**: `bun test` にて純粋コアロジック（`themeEngine`, `themeRegistry`, `markdown`, `githubClient`, `draftStorage`, `blogHelpers`, `feedSeo`, `cmsState`）および全コンポーネントのコンパイル検証が通過すること。
 3. **Astro 境界隔離の維持**: `tests/astroBoundary.test.ts` により、`src/astro.ts` 以外のモジュールから `astro:content` を参照していないことを常時検証します。
 
 ---
