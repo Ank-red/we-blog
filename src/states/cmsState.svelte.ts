@@ -171,6 +171,9 @@ export class CmsDashboardState {
   deleteTarget = $state<WeBlogCmsArticleSummary | null>(null);
   isDeleting = $state(false);
 
+  /** 未保存の変更を破棄してよいかを尋ねる確認ダイアログの内容（閉じているときは null） */
+  discardConfirm = $state<{ message: string } | null>(null);
+
   // エディタ状態
   editingSha = $state<string | undefined>(undefined);
   editingPath = $state<string | undefined>(undefined);
@@ -275,7 +278,10 @@ export class CmsDashboardState {
   private readonly client: WeBlogGithubClient;
   private readonly draftStorage: WeBlogDraftStorage;
   private readonly draftAutoSaveDelayMs: number;
-  private readonly confirmDiscardFn: (message: string) => boolean;
+  private readonly confirmDiscardFn: (
+    message: string,
+  ) => boolean | Promise<boolean>;
+  private discardConfirmResolver: ((confirmed: boolean) => void) | null = null;
   private draftSaveTimer: ReturnType<typeof setTimeout> | null = null;
   private pasteCounter = 0;
   private loadedSiteThemePath: string | undefined = undefined;
@@ -288,7 +294,8 @@ export class CmsDashboardState {
     client?: WeBlogGithubClient;
     draftStorage?: WeBlogDraftStorage;
     draftAutoSaveDelayMs?: number;
-    confirmDiscard?: (message: string) => boolean;
+    /** 破棄確認の差し替え（未指定時は画面内の確認ダイアログで尋ねる） */
+    confirmDiscard?: (message: string) => boolean | Promise<boolean>;
   }) {
     this.client = options?.client ?? new WeBlogGithubClient();
     this.draftStorage =
@@ -300,10 +307,7 @@ export class CmsDashboardState {
     );
     this.confirmDiscardFn =
       options?.confirmDiscard ??
-      ((message: string) =>
-        typeof globalThis.confirm === "function"
-          ? globalThis.confirm(message)
-          : false);
+      ((message: string) => this.askDiscardConfirm(message));
 
     if (options?.repoConfig) {
       this.repoConfig = {
@@ -351,12 +355,36 @@ export class CmsDashboardState {
     this.savedEditorSnapshot = this.computeEditorSnapshot();
   }
 
+  /** 画面内の確認ダイアログを開き、利用者の選択（破棄する / キャンセル）を待つ */
+  private askDiscardConfirm(message: string): Promise<boolean> {
+    // 直前の確認がまだ開いている場合はキャンセル扱いで閉じてから開き直す
+    this.discardConfirmResolver?.(false);
+    this.discardConfirm = { message };
+    return new Promise<boolean>((resolve) => {
+      this.discardConfirmResolver = resolve;
+    });
+  }
+
+  /**
+   * 破棄確認ダイアログの選択結果を確定して閉じる。
+   * @param confirmed 破棄して続行する場合は `true`
+   */
+  resolveDiscardConfirm(confirmed: boolean): void {
+    const resolve = this.discardConfirmResolver;
+    this.discardConfirmResolver = null;
+    this.discardConfirm = null;
+    resolve?.(confirmed);
+  }
+
   /** 未保存変更がある場合に破棄確認を行い、キャンセル時は false を返す */
-  private guardUnsavedChanges(actionLabel: string, force?: boolean): boolean {
+  private async guardUnsavedChanges(
+    actionLabel: string,
+    force?: boolean,
+  ): Promise<boolean> {
     if (force || !this.hasUnsavedChanges) {
       return true;
     }
-    const confirmed = this.confirmDiscardFn(
+    const confirmed = await this.confirmDiscardFn(
       `未保存の変更があります。編集内容を破棄して${actionLabel}しますか？`,
     );
     if (!confirmed) {
@@ -392,6 +420,7 @@ export class CmsDashboardState {
   /** コンポーネント破棄時などに未発火の自動保存タイマーを解放する */
   dispose(): void {
     this.clearDraftTimer();
+    this.resolveDiscardConfirm(false);
   }
 
   /** 親コンポーネントから注入された初期設定を反映し、ブラウザ側ストレージから復元する */
@@ -751,10 +780,10 @@ export class CmsDashboardState {
   }
 
   /** `localStorage` に残っている未保存下書きをエディタへ復元する */
-  restorePendingDraft(options?: { force?: boolean }): boolean {
+  async restorePendingDraft(options?: { force?: boolean }): Promise<boolean> {
     const pending = this.pendingDraft ?? this.draftStorage.load();
     if (!pending) return false;
-    if (!this.guardUnsavedChanges("下書きを復元", options?.force)) {
+    if (!(await this.guardUnsavedChanges("下書きを復元", options?.force))) {
       return false;
     }
 
@@ -839,8 +868,8 @@ export class CmsDashboardState {
   }
 
   /** 新規記事作成状態へエディタを初期化する */
-  startNewArticle(options?: { force?: boolean }): boolean {
-    if (!this.guardUnsavedChanges("新規記事を作成", options?.force)) {
+  async startNewArticle(options?: { force?: boolean }): Promise<boolean> {
+    if (!(await this.guardUnsavedChanges("新規記事を作成", options?.force))) {
       return false;
     }
     this.clearDraftTimer();
@@ -874,7 +903,10 @@ export class CmsDashboardState {
     options?: { force?: boolean },
   ): Promise<boolean> {
     if (
-      !this.guardUnsavedChanges(`記事 (${summary.name}) を開く`, options?.force)
+      !(await this.guardUnsavedChanges(
+        `記事 (${summary.name}) を開く`,
+        options?.force,
+      ))
     ) {
       return false;
     }

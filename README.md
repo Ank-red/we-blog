@@ -16,7 +16,7 @@ Astro + Svelte 5 製の **汎用静的ブログライブラリ＋軽量ブラウ
 ```json
 {
   "dependencies": {
-    "@ankred/we-blog": "github:Ank-red/we-blog#v1.0.0-pre.4",
+    "@ankred/we-blog": "github:Ank-red/we-blog#prime",
     "@astrojs/svelte": "^9.1.6",
     "astro": "^7.4.14",
     "beercss": "^5.0.3",
@@ -133,11 +133,14 @@ export async function getStaticPaths() {
 const posts = await getArticleList();
 const tags = getAllTags(posts);
 const adjacent = getAdjacentPosts(posts, posts[0]?.id ?? "");
-const rssXml = generateRssXml(posts, {
-  title: "My Blog",
-  description: "技術メモと日々の記録",
-  siteUrl: "https://example.com",
-});
+const rssXml = generateRssXml(
+  {
+    title: "My Blog",
+    description: "技術メモと日々の記録",
+    siteUrl: "https://example.com",
+  },
+  posts,
+);
 ```
 
 ---
