@@ -2,7 +2,7 @@
   "name": "@ankred/we-blog",
   "appTitle": "We-Blog",
   "private": true,
-  "version": "1.0.0-pre.4",
+  "version": "1.0.0-pre.5",
   "type": "module",
   "description": "Astro + Svelte 5 製の汎用静的ブログライブラリ＋軽量ブラウザ CMS",
   "main": "./src/index.ts",
