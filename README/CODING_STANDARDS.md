@@ -16,18 +16,19 @@
 
 - `src/index.ts`: Astro 非依存のライブラリ公開窓口（CMS コンポーネント・内蔵テーマ・純粋コアヘルパーの再エクスポート）。`astro:content` へ依存させない。
 - `src/astro.ts`: `@ankred/we-blog/astro` サブパス窓口。`astro:content` へ依存する `getArticleList` / `getArticlePaths` / `getTagPaths` / `getCategoryPaths` をここに完全隔離する。
+- `src/themeDefaults.ts`: 閲覧側内蔵デフォルトテーマ `beercss-default` のスロット構成とレジストリ生成ヘルパー（公開サブパス `./themes`）。`src/core/` を純粋 TypeScript のまま保つため `src/` 直下に配置する。
 - `src/core/`: Svelte / Astro 非依存の純粋ロジックと型定義（バレル: `src/core/index.ts`）。
   - `types.ts`: リポジトリ設定（`mediaDir` / `mediaPublicPath` 含む）・テーマ設定・記事入出力 DTO・下書き DTO。
   - `markdown.ts`: YAML 安全エスケープ、未知 frontmatter 非破壊往復、カーソル位置挿入、XSS 安全プレビュー（プロトコル相対 URL・危険スキーム・生 HTML 遮断含む）。
   - `githubClient.ts`: UTF-8 安全な Base64 変換、`sanitizeSecretFromText` による PAT / `Authorization` マスク、新規作成時の衝突防止、`.md` / `.mdx` 拡張子維持、`owner` / `repo` / `mediaDir` / `mediaPublicPath` / `siteThemePath`（`.json` 限定）のパストラバーサル検証、GitHub Contents API 送信クライアント。
   - `draftStorage.ts`: `localStorage` 下書き自動保存・復元・破棄（配列内を含む PAT 非保存・マスク保証、`Storage` 例外保護）。
-  - `blogHelpers.ts`: `isDraftArticle` による `draft: true` および `flags: ["unlisted"]` 非公開記事の一貫判定・除外、タグ・カテゴリ集計、`getAdjacentArticles` / `getAdjacentPosts`、関連記事、検索インデックス。
+  - `blogArticle.ts`: `isDraftArticle` による `draft: true` および `flags: ["unlisted"]` 非公開記事の一貫判定・除外、タグ・カテゴリ集計、`getAdjacentArticles` / `getAdjacentPosts`、関連記事、検索インデックス。
   - `themeEngine.ts`: BeerCSS v5 M3 変数パレット生成、カラーモード解決、`sanitizeCustomCss`（改行 `@import`・エスケープ難読化・`expression()`・`image-set()`・外部 `url()` 遮断）、`buildReaderThemeInitScript`（`</script>` 脱出防止）。
   - `themeRegistry.ts`: 3 層優先オーバーライド解決（`template` > `theme` > `default`）および CSS トークン値の安全検証。
   - `feedSeo.ts`: XML 制御文字除去済み RSS 2.0・`</script>` 脱出防御済み JSON-LD / SEO メタ生成。
 - `src/states/`: Svelte 5 Runes による管理画面状態管理（`cmsState.svelte.ts`）。
-- `src/cms/`: 管理画面 UI コンポーネント 3 種（`Dashboard.svelte`, `CmsArticleEditor.svelte`, `CmsSettingsPanel.svelte`）。BeerCSS v5 をデフォルト UI 基盤とし、テーマ切替・画像 D&D/ペースト・下書き復元・未知 frontmatter 保持編集を提供する。
-- `src/themes/`: 閲覧側内蔵デフォルトテーマ `beercss-default` の 10 種コンポーネント（`src/themes/default/*.svelte`）とレジストリ生成ヘルパー（`src/themes/index.ts`）。
+- `src/views/`: 画面単位 UI コンポーネント 5 種（CMS 管理画面 `Dashboard.svelte`, `DashboardArticleEditor.svelte`, `DashboardSettingsPanel.svelte` および閲覧画面 `ArticleList.svelte`, `ArticleDetail.svelte`）。
+- `src/components/`: 閲覧側内蔵デフォルトテーマの再利用 UI 部品 8 種（`BarSiteShell.svelte`, `BarSiteHeader.svelte`, `BarSiteFooter.svelte`, `NavPagination.svelte`, `FieldSearchBox.svelte`, `FieldThemeToggle.svelte`, `CardArticle.svelte`, `ChipTagList.svelte`）。
 - `tests/`: Bun 内蔵テスト（`bun test`）。純粋ロジック・セキュリティ回帰・Astro 境界隔離・全 13 `.svelte` コンポーネントコンパイル検証を収録する。
 
 ---

@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { sanitizeHrefUrl } from "../../core/markdown.ts";
-  import type { WeBlogSiteFooterProps } from "../../core/themeRegistry.ts";
+  import { sanitizeHrefUrl } from "../core/markdown.ts";
+  import type { WeBlogSiteFooterProps } from "../core/themeRegistry.ts";
 
   const {
     siteTitle = "We-Blog",

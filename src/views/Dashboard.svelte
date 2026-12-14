@@ -12,8 +12,8 @@
     CmsDashboardState,
     type CmsSiteThemeChoice,
   } from "../states/cmsState.svelte.ts";
-  import CmsArticleEditor from "./CmsArticleEditor.svelte";
-  import CmsSettingsPanel from "./CmsSettingsPanel.svelte";
+  import DashboardArticleEditor from "./DashboardArticleEditor.svelte";
+  import DashboardSettingsPanel from "./DashboardSettingsPanel.svelte";
 
   interface Props {
     repoConfig?: WeBlogRepoConfig;
@@ -305,9 +305,9 @@
       {/if}
     </article>
   {:else if cms.activeTab === "editor"}
-    <CmsArticleEditor {cms} />
+    <DashboardArticleEditor {cms} />
   {:else}
-    <CmsSettingsPanel {cms} />
+    <DashboardSettingsPanel {cms} />
   {/if}
 
   {#if cms.deleteTarget}

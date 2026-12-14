@@ -4,9 +4,9 @@
     DEFAULT_READER_THEME_STORAGE_KEY,
     resolveThemeMode,
     subscribeSystemColorScheme,
-  } from "../../core/themeEngine.ts";
-  import type { WeBlogReaderThemeToggleProps } from "../../core/themeRegistry.ts";
-  import type { WeBlogThemeMode } from "../../core/types.ts";
+  } from "../core/themeEngine.ts";
+  import type { WeBlogReaderThemeToggleProps } from "../core/themeRegistry.ts";
+  import type { WeBlogThemeMode } from "../core/types.ts";
 
   const {
     defaultMode = "auto",

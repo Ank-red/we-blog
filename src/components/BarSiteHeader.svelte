@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { sanitizeHrefUrl } from "../../core/markdown.ts";
-  import type { WeBlogSiteHeaderProps } from "../../core/themeRegistry.ts";
-  import DefaultReaderThemeToggle from "./ReaderThemeToggle.svelte";
+  import { sanitizeHrefUrl } from "../core/markdown.ts";
+  import type { WeBlogSiteHeaderProps } from "../core/themeRegistry.ts";
+  import DefaultReaderThemeToggle from "./FieldThemeToggle.svelte";
 
   const {
     siteTitle,

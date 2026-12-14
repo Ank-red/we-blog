@@ -4,14 +4,14 @@
     applySiteThemeToElement,
     normalizeSiteThemeConfig,
     subscribeSystemColorScheme,
-  } from "../../core/themeEngine.ts";
+  } from "../core/themeEngine.ts";
   import {
     themeTokensToStyleString,
     type WeBlogSiteShellProps,
-  } from "../../core/themeRegistry.ts";
-  import type { WeBlogThemeMode } from "../../core/types.ts";
-  import DefaultSiteFooter from "./SiteFooter.svelte";
-  import DefaultSiteHeader from "./SiteHeader.svelte";
+  } from "../core/themeRegistry.ts";
+  import type { WeBlogThemeMode } from "../core/types.ts";
+  import DefaultSiteFooter from "./BarSiteFooter.svelte";
+  import DefaultSiteHeader from "./BarSiteHeader.svelte";
 
   const {
     siteMeta,

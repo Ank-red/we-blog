@@ -15,19 +15,19 @@ const REPO_ROOT = resolve(import.meta.dir, "..");
 const SRC_ROOT = join(REPO_ROOT, "src");
 
 const EXPECTED_SVELTE_FILES = [
-  "src/cms/CmsArticleEditor.svelte",
-  "src/cms/CmsSettingsPanel.svelte",
-  "src/cms/Dashboard.svelte",
-  "src/themes/default/ArticleCard.svelte",
-  "src/themes/default/ArticleDetailView.svelte",
-  "src/themes/default/ArticleListView.svelte",
-  "src/themes/default/PaginationNav.svelte",
-  "src/themes/default/ReaderThemeToggle.svelte",
-  "src/themes/default/SearchBox.svelte",
-  "src/themes/default/SiteFooter.svelte",
-  "src/themes/default/SiteHeader.svelte",
-  "src/themes/default/SiteShell.svelte",
-  "src/themes/default/TagList.svelte",
+  "src/components/BarSiteFooter.svelte",
+  "src/components/BarSiteHeader.svelte",
+  "src/components/BarSiteShell.svelte",
+  "src/components/CardArticle.svelte",
+  "src/components/ChipTagList.svelte",
+  "src/components/FieldSearchBox.svelte",
+  "src/components/FieldThemeToggle.svelte",
+  "src/components/NavPagination.svelte",
+  "src/views/ArticleDetail.svelte",
+  "src/views/ArticleList.svelte",
+  "src/views/Dashboard.svelte",
+  "src/views/DashboardArticleEditor.svelte",
+  "src/views/DashboardSettingsPanel.svelte",
 ] as const;
 
 const tsTranspiler = new Bun.Transpiler({ loader: "ts" });
@@ -179,19 +179,19 @@ describe("we-blog: 全 13 Svelte コンポーネントコンパイル・SSR セ�
 
   test("SiteHeader / SiteFooter / ArticleCard / ArticleDetailView / SiteShell が危険 URL・bodyHtml XSS・CSS トークン注入を完全遮断する", async () => {
     const SiteHeader = await loadSsrSlotComponent<"SiteHeader">(
-      "../src/themes/default/SiteHeader.svelte",
+      "../src/components/BarSiteHeader.svelte",
     );
     const SiteFooter = await loadSsrSlotComponent<"SiteFooter">(
-      "../src/themes/default/SiteFooter.svelte",
+      "../src/components/BarSiteFooter.svelte",
     );
     const ArticleCard = await loadSsrSlotComponent<"ArticleCard">(
-      "../src/themes/default/ArticleCard.svelte",
+      "../src/components/CardArticle.svelte",
     );
     const ArticleDetailView = await loadSsrSlotComponent<"ArticleDetailView">(
-      "../src/themes/default/ArticleDetailView.svelte",
+      "../src/views/ArticleDetail.svelte",
     );
     const SiteShell = await loadSsrSlotComponent<"SiteShell">(
-      "../src/themes/default/SiteShell.svelte",
+      "../src/components/BarSiteShell.svelte",
     );
 
     const headerRendered = render(SiteHeader, {
@@ -293,10 +293,10 @@ describe("we-blog: 全 13 Svelte コンポーネントコンパイル・SSR セ�
 
   test("PaginationNav が大量ページで省略記号を表示し、Dashboard が検索ラベルとモーダル ARIA 属性を出力する", async () => {
     const PaginationNav = await loadSsrSlotComponent<"PaginationNav">(
-      "../src/themes/default/PaginationNav.svelte",
+      "../src/components/NavPagination.svelte",
     );
     const Dashboard = await loadSsrEmptyPropsComponent(
-      "../src/cms/Dashboard.svelte",
+      "../src/views/Dashboard.svelte",
     );
 
     const pagRendered = render(PaginationNav, {
@@ -324,7 +324,7 @@ describe("we-blog: 全 13 Svelte コンポーネントコンパイル・SSR セ�
 
     // Dashboard.svelte のソース構造検証（#wb-list-search ラベル & 削除 dialog ARIA）
     const dashboardSource = readFileSync(
-      join(REPO_ROOT, "src/cms/Dashboard.svelte"),
+      join(REPO_ROOT, "src/views/Dashboard.svelte"),
       "utf8",
     );
     expect(dashboardSource).toContain('for="wb-list-search"');
@@ -339,9 +339,9 @@ describe("we-blog: 全 13 Svelte コンポーネントコンパイル・SSR セ�
 
   test("全グリッド定義が minmax(min(100%, ...), 1fr) を採用し 390px モバイル横溢れを防止している", () => {
     for (const rel of [
-      "src/themes/default/ArticleListView.svelte",
-      "src/themes/default/ArticleDetailView.svelte",
-      "src/cms/CmsArticleEditor.svelte",
+      "src/views/ArticleList.svelte",
+      "src/views/ArticleDetail.svelte",
+      "src/views/DashboardArticleEditor.svelte",
     ]) {
       const source = readFileSync(join(REPO_ROOT, rel), "utf8");
       expect(source).not.toMatch(/minmax\(\s*\d+px\s*,/);

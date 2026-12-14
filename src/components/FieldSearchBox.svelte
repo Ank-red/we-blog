@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { searchArticles } from "../../core/blogHelpers.ts";
-  import { sanitizeHrefUrl } from "../../core/markdown.ts";
-  import type { WeBlogSearchBoxProps } from "../../core/themeRegistry.ts";
+  import { searchArticles } from "../core/blogArticle.ts";
+  import { sanitizeHrefUrl } from "../core/markdown.ts";
+  import type { WeBlogSearchBoxProps } from "../core/themeRegistry.ts";
 
   const {
     index,

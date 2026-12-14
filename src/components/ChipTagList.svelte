@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { sanitizeHrefUrl } from "../../core/markdown.ts";
-  import type { WeBlogTagListProps } from "../../core/themeRegistry.ts";
+  import { sanitizeHrefUrl } from "../core/markdown.ts";
+  import type { WeBlogTagListProps } from "../core/themeRegistry.ts";
 
   const {
     tags,

@@ -42,7 +42,7 @@ describe("we-blog: Astro 境界完全分離", () => {
     expect(pkg.exports["."]).toBe("./src/index.ts");
     expect(pkg.exports["./astro"]).toBe("./src/astro.ts");
     expect(pkg.exports["./core"]).toBe("./src/core/index.ts");
-    expect(pkg.exports["./cms"]).toBe("./src/cms/Dashboard.svelte");
+    expect(pkg.exports["./cms"]).toBe("./src/views/Dashboard.svelte");
   });
 
   test("Astro 非導入環境（Bun 単体）でも ./core・./cms・src/index.ts が安全にインポートできる", async () => {
@@ -61,7 +61,7 @@ describe("we-blog: Astro 境界完全分離", () => {
     expect("getArticleList" in indexModule).toBe(false);
     expect("getTagPaths" in indexModule).toBe(false);
 
-    const cmsModule = await import("../src/cms/Dashboard.svelte");
+    const cmsModule = await import("../src/views/Dashboard.svelte");
     expect(cmsModule.default).toBeDefined();
   });
 

@@ -5,7 +5,7 @@ import {
   getAllTags,
   getArticlesByCategory,
   getArticlesByTag,
-} from "./core/blogHelpers.ts";
+} from "./core/blogArticle.ts";
 import type {
   WeBlogArticleEntry,
   WeBlogArticleListOptions,

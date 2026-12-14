@@ -13,7 +13,7 @@ import {
   isDraftArticle,
   paginateArticles,
   searchArticles,
-} from "../src/core/blogHelpers.ts";
+} from "../src/core/blogArticle.ts";
 import type { WeBlogArticleEntry } from "../src/core/types.ts";
 
 const SAMPLE_ARTICLES: WeBlogArticleEntry[] = [

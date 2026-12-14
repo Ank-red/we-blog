@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { sanitizeHrefUrl } from "../../core/markdown.ts";
-  import type { WeBlogArticleListViewProps } from "../../core/themeRegistry.ts";
-  import DefaultArticleCard from "./ArticleCard.svelte";
+  import CardArticle from "../components/CardArticle.svelte";
+  import { sanitizeHrefUrl } from "../core/markdown.ts";
+  import type { WeBlogArticleListViewProps } from "../core/themeRegistry.ts";
 
   const {
     articles,
@@ -14,7 +14,7 @@
     articleCardSlot,
   }: WeBlogArticleListViewProps = $props();
 
-  const CardComponent = $derived(articleCardSlot ?? DefaultArticleCard);
+  const CardComponent = $derived(articleCardSlot ?? CardArticle);
 
   function buildArticleHref(id: string): string {
     const safeBase = sanitizeHrefUrl(articleBasePath) ?? "/article";

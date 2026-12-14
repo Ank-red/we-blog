@@ -1,4 +1,4 @@
-export { default as Dashboard } from "./cms/Dashboard.svelte";
+export { default as Dashboard } from "./views/Dashboard.svelte";
 export * from "./core/index.ts";
 export {
   ArticleCard,
@@ -16,4 +16,4 @@ export {
   SiteHeader,
   SiteShell,
   TagList,
-} from "./themes/index.ts";
+} from "./themeDefaults.ts";

@@ -1,20 +1,28 @@
-import { DEFAULT_SITE_THEME_ID } from "../core/themeEngine.ts";
+import ArticleCard from "./components/CardArticle.svelte";
+import BarSiteFooter from "./components/BarSiteFooter.svelte";
+import BarSiteHeader from "./components/BarSiteHeader.svelte";
+import BarSiteShell from "./components/BarSiteShell.svelte";
+import ChipTagList from "./components/ChipTagList.svelte";
+import FieldSearchBox from "./components/FieldSearchBox.svelte";
+import FieldThemeToggle from "./components/FieldThemeToggle.svelte";
+import NavPagination from "./components/NavPagination.svelte";
+import { DEFAULT_SITE_THEME_ID } from "./core/themeEngine.ts";
 import {
   DEFAULT_BEERCSS_THEME_TOKENS,
   type WeBlogCompleteThemePackage,
   WeBlogThemeRegistry,
   type WeBlogThemeSlots,
-} from "../core/themeRegistry.ts";
-import ArticleCard from "./default/ArticleCard.svelte";
-import ArticleDetailView from "./default/ArticleDetailView.svelte";
-import ArticleListView from "./default/ArticleListView.svelte";
-import PaginationNav from "./default/PaginationNav.svelte";
-import ReaderThemeToggle from "./default/ReaderThemeToggle.svelte";
-import SearchBox from "./default/SearchBox.svelte";
-import SiteFooter from "./default/SiteFooter.svelte";
-import SiteHeader from "./default/SiteHeader.svelte";
-import SiteShell from "./default/SiteShell.svelte";
-import TagList from "./default/TagList.svelte";
+} from "./core/themeRegistry.ts";
+import ArticleDetailView from "./views/ArticleDetail.svelte";
+import ArticleListView from "./views/ArticleList.svelte";
+
+const PaginationNav = NavPagination;
+const ReaderThemeToggle = FieldThemeToggle;
+const SearchBox = FieldSearchBox;
+const SiteFooter = BarSiteFooter;
+const SiteHeader = BarSiteHeader;
+const SiteShell = BarSiteShell;
+const TagList = ChipTagList;
 
 /** 内蔵デフォルトテーマの識別子 */
 export const DEFAULT_THEME_ID = DEFAULT_SITE_THEME_ID;

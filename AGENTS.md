@@ -30,9 +30,9 @@
 
 ## 4. リポジトリ固有の境界制約とセキュリティ基準
 
-- **Astro 境界の完全隔離**: `astro:content` に依存する処理は `src/astro.ts`（`@ankred/we-blog/astro`）のみに閉じ込める。`src/index.ts`・`src/core/`・`src/states/`・`src/cms/`・`src/themes/` へ `astro:content` 依存を持ち込まず、Astro 非導入環境（Bun 単体／Vite SPA）でも安全にインポートできる状態を維持する。
+- **Astro 境界の完全隔離**: `astro:content` に依存する処理は `src/astro.ts`（`@ankred/we-blog/astro`）のみに閉じ込める。`src/index.ts`・`src/core/`・`src/states/`・`src/views/`・`src/components/` へ `astro:content` 依存を持ち込まず、Astro 非導入環境（Bun 単体／Vite SPA）でも安全にインポートできる状態を維持する。
 - **ライブラリとしての汎用性維持**: 特定のブログサイトのオーナー名・リポジトリ名・パスをコンポーネント内へハードコードせず、すべて `WeBlogRepoConfig`（`mediaDir` / `mediaPublicPath` を含む props / 設定オブジェクト）経由で外部注入する。
-- **表側と裏方の完全分離**: `.svelte`（`src/cms/`, `src/themes/default/`）は表示と構造に専念させ、GitHub API 通信・Base64 変換・`localStorage` 永続化・Markdown 生成・サニタイズは `src/core/`、Svelte 5 Runes 状態管理は `src/states/*.svelte.ts` へ分離する。
+- **表側と裏方の完全分離**: `.svelte`（`src/views/`, `src/components/`）は表示と構造に専念させ、GitHub API 通信・Base64 変換・`localStorage` 永続化・Markdown 生成・サニタイズは `src/core/`、Svelte 5 Runes 状態管理は `src/states/*.svelte.ts` へ分離する。
 - **Svelte 5 `$state.snapshot()` 必須化**: `$state` でラップされた配列・オブジェクトを `structuredClone()`・永続化・外部境界へ渡す直前には必ず `$state.snapshot()` でプレーン値へ変換し、実ブラウザでの `DataCloneError` を防ぐ。
 - **CSS / URL / HTML サニタイズ徹底**:
   - `sanitizeCustomCss` ではコメント・バックスラッシュ／16 進エスケープ難読化・改行分断 `@import`・`expression()`・`image-set()`・外部 `url()`・HTML タグ脱出をすべて遮断する。

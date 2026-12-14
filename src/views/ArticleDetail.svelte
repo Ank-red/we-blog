@@ -1,15 +1,15 @@
 <script lang="ts">
-  import { formatArticleDate } from "../../core/blogHelpers.ts";
+  import CardArticle from "../components/CardArticle.svelte";
+  import ChipTagList from "../components/ChipTagList.svelte";
+  import { formatArticleDate } from "../core/blogArticle.ts";
   import {
     estimateReadingTimeMinutes,
     renderSafeMarkdownPreview,
     sanitizeArticleHtml,
     sanitizeHrefUrl,
     sanitizeImageUrl,
-  } from "../../core/markdown.ts";
-  import type { WeBlogArticleDetailViewProps } from "../../core/themeRegistry.ts";
-  import DefaultArticleCard from "./ArticleCard.svelte";
-  import DefaultTagList from "./TagList.svelte";
+  } from "../core/markdown.ts";
+  import type { WeBlogArticleDetailViewProps } from "../core/themeRegistry.ts";
 
   const {
     article,
@@ -28,8 +28,8 @@
     articleCardSlot,
   }: WeBlogArticleDetailViewProps = $props();
 
-  const TagListComponent = $derived(tagListSlot ?? DefaultTagList);
-  const CardComponent = $derived(articleCardSlot ?? DefaultArticleCard);
+  const TagListComponent = $derived(tagListSlot ?? ChipTagList);
+  const CardComponent = $derived(articleCardSlot ?? CardArticle);
 
   const title = $derived(
     typeof article.data.title === "string" && article.data.title.trim()

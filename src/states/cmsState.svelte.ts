@@ -1,4 +1,4 @@
-import { isDraftArticle } from "../core/blogHelpers.ts";
+import { isDraftArticle } from "../core/blogArticle.ts";
 import {
   DEFAULT_DRAFT_STORAGE_KEY,
   WeBlogDraftStorage,

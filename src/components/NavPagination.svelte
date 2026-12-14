@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { buildPaginationItems } from "../../core/blogHelpers.ts";
-  import { sanitizeHrefUrl } from "../../core/markdown.ts";
-  import type { WeBlogPaginationNavProps } from "../../core/themeRegistry.ts";
+  import { buildPaginationItems } from "../core/blogArticle.ts";
+  import { sanitizeHrefUrl } from "../core/markdown.ts";
+  import type { WeBlogPaginationNavProps } from "../core/themeRegistry.ts";
 
   const {
     page,

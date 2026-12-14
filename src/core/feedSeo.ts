@@ -1,4 +1,4 @@
-import { filterAndSortArticles, toArticleTimestamp } from "./blogHelpers.ts";
+import { filterAndSortArticles, toArticleTimestamp } from "./blogArticle.ts";
 import { extractExcerpt } from "./markdown.ts";
 import { serializeJsonForHtmlScript } from "./themeEngine.ts";
 import type {

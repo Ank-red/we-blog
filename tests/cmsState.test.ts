@@ -62,9 +62,9 @@ const TEST_REPO: WeBlogRepoConfig = {
 describe("we-blog: CMS 状態・UI コンパイル・下書き/画像/未知 frontmatter", () => {
   test("CMS の全 Svelte コンポーネントが svelte/compiler でエラーゼロかつ astro:content 非依存でコンパイルできる", () => {
     const files = [
-      "src/cms/Dashboard.svelte",
-      "src/cms/CmsArticleEditor.svelte",
-      "src/cms/CmsSettingsPanel.svelte",
+      "src/views/Dashboard.svelte",
+      "src/views/DashboardArticleEditor.svelte",
+      "src/views/DashboardSettingsPanel.svelte",
     ];
 
     for (const rel of files) {

@@ -15,7 +15,7 @@ export {
   searchArticles,
   toArticleTimestamp,
   type WeBlogPaginationItem,
-} from "./blogHelpers.ts";
+} from "./blogArticle.ts";
 export {
   buildSafeCmsDraft,
   DEFAULT_DRAFT_STORAGE_KEY,

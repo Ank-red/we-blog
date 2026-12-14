@@ -14,7 +14,7 @@ bun install        # 依存関係のインストール
 bun run check      # Svelte 検査 + 型チェック + 自動フォーマット（開発中の常時実行）
 bun run check:ci   # CI 同等検証（書き込みなし：svelte-check + bun check + bun fmt --check）
 bun test           # ユニットテスト・全コンポーネントコンパイル検証
-bun run update     # 自社タグ固定依存（@ankred/toolkit-dev 等）追従 + 依存更新
+bun run update     # 自社リポジトリ参照先（@ankred/toolkit-dev 等）追従 + 依存更新
 bun run changelog  # README/CHANGELOG.md 生成
 ```
 
@@ -29,15 +29,15 @@ bun run changelog  # README/CHANGELOG.md 生成
 
 本ライブラリが提供する Svelte 5 コンポーネントは全 13 種です。
 
-| 区分                                | ディレクトリ          | コンポーネント一覧                                                                                                                                                                                                                 |
-| :---------------------------------- | :-------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **ブラウザ CMS（3 種）**            | `src/cms/`            | `Dashboard.svelte`, `CmsArticleEditor.svelte`, `CmsSettingsPanel.svelte`                                                                                                                                                           |
-| **閲覧側デフォルトテーマ（10 種）** | `src/themes/default/` | `SiteShell.svelte`, `SiteHeader.svelte`, `SiteFooter.svelte`, `ArticleCard.svelte`, `ArticleListView.svelte`, `ArticleDetailView.svelte`, `PaginationNav.svelte`, `TagList.svelte`, `SearchBox.svelte`, `ReaderThemeToggle.svelte` |
+| 区分                   | ディレクトリ      | コンポーネント一覧                                                                                                                                                                            |
+| :--------------------- | :---------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **画面ビュー（5 種）** | `src/views/`      | `Dashboard.svelte`, `DashboardArticleEditor.svelte`, `DashboardSettingsPanel.svelte`, `ArticleList.svelte`, `ArticleDetail.svelte`                                                            |
+| **再利用部品（8 種）** | `src/components/` | `BarSiteShell.svelte`, `BarSiteHeader.svelte`, `BarSiteFooter.svelte`, `NavPagination.svelte`, `FieldSearchBox.svelte`, `FieldThemeToggle.svelte`, `CardArticle.svelte`, `ChipTagList.svelte` |
 
 ### 必須検証ポイント
 
 1. **全 13 コンポーネントの型・テンプレート・A11y 検査**: `bun --bun svelte-check --tsconfig ./tsconfig.json` がエラー・警告ゼロで通過すること。
-2. **Svelte 5 コンパイル・単体テスト**: `bun test` にて純粋コアロジック（`themeEngine`, `themeRegistry`, `markdown`, `githubClient`, `draftStorage`, `blogHelpers`, `feedSeo`, `cmsState`）および全コンポーネントのコンパイル検証が通過すること。
+2. **Svelte 5 コンパイル・単体テスト**: `bun test` にて純粋コアロジック（`themeEngine`, `themeRegistry`, `markdown`, `githubClient`, `draftStorage`, `blogArticle`, `feedSeo`, `cmsState`）および全コンポーネントのコンパイル検証が通過すること。
 3. **Astro 境界隔離の維持**: `tests/astroBoundary.test.ts` により、`src/astro.ts` 以外のモジュールから `astro:content` を参照していないことを常時検証します。
 
 ---

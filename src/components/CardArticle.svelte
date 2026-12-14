@@ -1,12 +1,12 @@
 <script lang="ts">
-  import { formatArticleDate } from "../../core/blogHelpers.ts";
+  import { formatArticleDate } from "../core/blogArticle.ts";
   import {
     estimateReadingTimeMinutes,
     extractExcerpt,
     sanitizeHrefUrl,
     sanitizeImageUrl,
-  } from "../../core/markdown.ts";
-  import type { WeBlogArticleCardProps } from "../../core/themeRegistry.ts";
+  } from "../core/markdown.ts";
+  import type { WeBlogArticleCardProps } from "../core/themeRegistry.ts";
 
   const {
     article,
