@@ -23,9 +23,11 @@
     "noUnusedParameters": true
   },
   "include": [
+    "scripts/**/*.ts",
     "src/**/*.ts",
     "src/**/*.d.ts",
     "src/**/*.svelte",
     "tests/**/*.ts"
-  ]
+  ],
+  "exclude": ["dist", "dist-astro", "node_modules"]
 }

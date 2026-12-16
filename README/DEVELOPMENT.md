@@ -10,18 +10,20 @@
 パッケージ管理・テスト・フォーマットはすべて Bun を使用します（外部 Linter / Formatter は導入しません）。
 
 ```bash
-bun install        # 依存関係のインストール
-bun run check      # Svelte 検査 + 型チェック + 自動フォーマット（開発中の常時実行）
-bun run check:ci   # CI 同等検証（書き込みなし：svelte-check + bun check + bun fmt --check）
-bun test           # ユニットテスト・全コンポーネントコンパイル検証
-bun run update     # 自社リポジトリ参照先（@ankred/toolkit-dev 等）追従 + 依存更新
-bun run changelog  # README/CHANGELOG.md 生成
+bun install           # 依存関係のインストール
+bun update            # 依存パッケージの更新
+bun run build:exports # 公開用 dist/ を再生成（ESM / Runes / TS 除去済み .svelte / .d.ts）
+bun run check         # dist 再生成 + Svelte 検査 + 型チェック + 自動フォーマット
+bun run check:ci      # CI 同等検証（書き込みなし：svelte-check + bun check + bun fmt --check）
+bun test              # ユニットテスト・dist/ 同期検証・全コンポーネントコンパイル検証
+bun run changelog     # README/CHANGELOG.md 生成
+bun run release pre --no-push # プレリリースバージョン更新（現在プレリリース限定運用）
 ```
 
 ### Bun ランタイム固定と `build` 非実行の理由
 
 - **Bun ランタイム固定 (`bun --bun`)**: Node.js が同居する CI 環境での `svelte-check` 起動差異を防ぐため、Svelte 検査は `bun --bun svelte-check --tsconfig ./tsconfig.json` で実行します。
-- **`bun run build` を CI 検証に含めない理由**: 本リポジトリは他サイトからインポートされる純粋なライブラリであり、スタンドアロンの Astro `src/pages/` を持ちません。そのため CI（`.github/workflows/ci.yml` / `release.yml`）の検証ゲートは `bun run check:ci` と `bun test` で完結させます。
+- **`bun run build` を CI 検証に含めない理由**: 本リポジトリは他サイトからインポートされる純粋なライブラリであり、スタンドアロンの Astro `src/pages/` を持ちません。公開成果物は `scripts/buildExports.ts` で `dist/` へ出力・Git 追跡し、CI（`.github/workflows/ci.yml`）の検証ゲートは `bun run check:ci` と `bun test`（`tests/exportsSync.test.ts` 含む）で完結させます。
 
 ---
 
@@ -42,45 +44,26 @@ bun run changelog  # README/CHANGELOG.md 生成
 
 ---
 
-## 3. ブランチ・Worktree 開発フロー
+## 3. ブランチ・開発フロー
 
-第 4 次作戦規約（`1 変更 1 ブランチ 1 PR`・`prime` 直コミット／直 push 禁止）に従って作業します。
-
-1. **作業ブランチの作成**: `prime` から目的別の作業ブランチ（`feat/*`, `fix/*`, `sec/*`, `docs/*`）を切ります。
-2. **並列作業時の `git worktree` 分離**:
-   - 同一リポジトリ内で独立タスクを並列実装する場合は、`.worktrees/<branch-name>`（`.gitignore` 登録済み）へ物理ディレクトリを分離します。
-   - 並列着手前に共通型・変更ファイル境界を確定させ、Worktree 間で編集対象ファイルが重複しないようにします。
-   - PR マージ後は不要になった Worktree を `git worktree remove` で整理します。
-3. **コミット規約**:
+1. **統合開発ブランチ**: 日常の開発・修正は `develop` ブランチへ集約し、全検証ゲート（`bun run check`・`bun run check:ci`・`bun test`）通過後に `origin/develop` へ push し、`develop` → `prime` の Pull Request を作成します。
+2. **コミット規約**:
    - 先頭に `Add: ` / `Change: ` / `Fix: ` / `Remove: ` / `Dev: ` のいずれかを付け、日本語 1 行で簡潔に記述します。
-   - 論理単位ごとにコミットを分割し、すべての検証ゲート（`bun run check:ci`・`bun test`）通過後に作業ブランチを push して `prime` 向け Pull Request を作成します。
+   - 論理単位ごとにコミットを分割し、すべての検証ゲート通過後に PR を作成します。
 
 ---
 
-## 4. リリース運用フロー
+## 4. リリース運用フロー（統合 CI / プレリリース限定運用）
 
-### プレリリース（推奨：PR 同梱バンプ＆自動公開）
+本リポジトリは現在プレリリース限定運用中であり、`package.json` の `"private": true` を維持したままプレリリースのみを実施します（正式な npm 公開への昇格は承認後）。
 
-1. 機能・修正ブランチで実装および `bun run check:ci`・`bun test` を通過させ、変更をコミットします。
+1. `develop` ブランチで実装・`bun run check`・`bun run check:ci`・`bun test` を通過させ、変更をコミットします。
 2. クリーンな作業ツリーでプレリリースバージョンを更新します：
    ```bash
-   bun run release:pre -- --no-push
+   bun run release pre --no-push
    ```
-   これにより `package.json` のバージョン更新（`X.Y.Z-pre.N`）と `README/CHANGELOG.md` の更新コミットが作業ブランチへ追加されます。
-3. 作業ブランチを `origin` へ push し、`prime` 向け Pull Request を作成・マージします。
-4. `prime` へのマージ時に `.github/workflows/release.yml` が自動起動し、以下を完走します：
-   - `package.json` の未タグ `-pre.*` バージョンを検知
-   - `bun run check:ci` と `bun test` を実行
-   - ワンショット認証（`GIT_CONFIG_COUNT=1`、`persist-credentials: false`）で注釈付きタグ `vX.Y.Z-pre.N` を作成・push
-   - `ank-release-notes` でリリースノートを生成し、GitHub Release（`--prerelease`）を公開
-
-### 安定版リリース（承認後の明示実行）
-
-安定版（`vX.Y.Z`）は `prime` マージ時に自動公開されません。承認を得た上で以下を実行します：
-
-1. `bun run release:patch`（または `minor` / `major`）で安定版バージョンへ更新
-2. `bun run release:r` で注釈付きタグ `vX.Y.Z` を作成・push（`release.yml` の `tags: ["v*"]` トリガーで安定版 GitHub Release を公開）
-
-### 手動再生成（`workflow_dispatch`）
-
-GitHub Actions の `Release` ワークフローを手動実行する場合、`prerelease` 入力に `auto`（既定）／`true`／`false` を指定できます。既定の `auto` では直近タグ名からチャネルを自動判定するため、プレリリースタグを誤って安定版へ昇格させる事故を防げます。
+   これにより `package.json` のバージョン更新（`X.Y.Z-pre.N`）と `README/CHANGELOG.md` の更新コミットが追加されます。
+3. `develop` → `prime` 向け Pull Request を作成・マージします。
+4. `prime` へのマージ時に統合ワークフロー（`.github/workflows/ci.yml`）が自動起動し、`verify` 通過後に `ci-release --npm` を実行します：
+   - プレリリース版（`-pre.*`）は注釈付きタグ `vX.Y.Z-pre.N` の作成・push・GitHub Pre-release 公開のみを行い、**npm 公開は強制遮断**されます（加えて `"private": true` および `prepublishOnly` の `assert-stable` でも多層保護）。
+   - 将来的に正式版へ昇格（`"private": false` + 安定版 `1.0.0` + npmjs.com Trusted Publisher 登録）した際は、同じ `.github/workflows/ci.yml` のまま自動で npm 公開へ移行できます。

@@ -339,10 +339,8 @@
         rows="4"
         placeholder=" "
         value={cms.extraFrontmatterText}
-        oninput={(e) =>
-          cms.updateExtraFrontmatterText(
-            (e.currentTarget as HTMLTextAreaElement).value,
-          )}></textarea>
+        oninput={(e) => cms.updateExtraFrontmatterText(e.currentTarget.value)}
+      ></textarea>
       <label for="wb-extra-frontmatter" class="active">
         拡張 frontmatter (JSON オブジェクト)
       </label>

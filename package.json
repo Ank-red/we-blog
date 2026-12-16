@@ -2,25 +2,73 @@
   "name": "@ankred/we-blog",
   "appTitle": "We-Blog",
   "private": true,
-  "version": "1.0.0-pre.5",
+  "publishConfig": {
+    "access": "public"
+  },
+  "version": "1.0.0-pre.6",
   "type": "module",
   "description": "Astro + Svelte 5 製の汎用静的ブログライブラリ＋軽量ブラウザ CMS",
-  "main": "./src/index.ts",
-  "module": "./src/index.ts",
-  "types": "./src/index.ts",
+  "sideEffects": false,
+  "files": [
+    "dist",
+    "LICENSE",
+    "README.md"
+  ],
+  "main": "./dist/index.js",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
   "exports": {
-    ".": "./src/index.ts",
-    "./astro": "./src/astro.ts",
-    "./core": "./src/core/index.ts",
-    "./cms": "./src/views/Dashboard.svelte",
-    "./types": "./src/core/types.ts",
-    "./markdown": "./src/core/markdown.ts",
-    "./helpers": "./src/core/blogArticle.ts",
-    "./feedSeo": "./src/core/feedSeo.ts",
-    "./githubClient": "./src/core/githubClient.ts",
-    "./themeEngine": "./src/core/themeEngine.ts",
-    "./themes": "./src/themeDefaults.ts",
-    "./themeRegistry": "./src/core/themeRegistry.ts"
+    ".": {
+      "types": "./dist/index.d.ts",
+      "svelte": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./astro": {
+      "types": "./dist/astro.d.ts",
+      "default": "./dist/astro.js"
+    },
+    "./core": {
+      "types": "./dist/core/index.d.ts",
+      "default": "./dist/core/index.js"
+    },
+    "./cms": {
+      "types": "./dist/views/Dashboard.svelte.d.ts",
+      "svelte": "./dist/views/Dashboard.svelte",
+      "default": "./dist/views/Dashboard.svelte"
+    },
+    "./types": {
+      "types": "./dist/core/types.d.ts",
+      "default": "./dist/core/types.js"
+    },
+    "./markdown": {
+      "types": "./dist/core/markdown.d.ts",
+      "default": "./dist/core/markdown.js"
+    },
+    "./helpers": {
+      "types": "./dist/core/blogArticle.d.ts",
+      "default": "./dist/core/blogArticle.js"
+    },
+    "./feedSeo": {
+      "types": "./dist/core/feedSeo.d.ts",
+      "default": "./dist/core/feedSeo.js"
+    },
+    "./githubClient": {
+      "types": "./dist/core/githubClient.d.ts",
+      "default": "./dist/core/githubClient.js"
+    },
+    "./themeEngine": {
+      "types": "./dist/core/themeEngine.d.ts",
+      "default": "./dist/core/themeEngine.js"
+    },
+    "./themes": {
+      "types": "./dist/themeDefaults.d.ts",
+      "svelte": "./dist/themeDefaults.js",
+      "default": "./dist/themeDefaults.js"
+    },
+    "./themeRegistry": {
+      "types": "./dist/core/themeRegistry.d.ts",
+      "default": "./dist/core/themeRegistry.js"
+    }
   },
   "author": {
     "name": "ANKRED",
@@ -42,17 +90,14 @@
   "scripts": {
     "dev": "bun --bun astro dev",
     "build": "bun --bun astro build",
+    "build:exports": "bun run ./scripts/buildExports.ts",
+    "prepublishOnly": "bun run build:exports && bunx @ankred/toolkit-dev@latest assert-stable",
     "preview": "bun --bun astro preview",
-    "check": "bun --bun svelte-check --tsconfig ./tsconfig.json && bun check --no-script && bun fmt",
+    "check": "bun run build:exports && bun --bun svelte-check --tsconfig ./tsconfig.json && bun check --no-script && bun fmt",
     "check:ci": "bun --bun svelte-check --tsconfig ./tsconfig.json && bun check --no-script && bun fmt --check",
     "test": "bun test",
-    "update": "ank-update",
     "changelog": "ank-changelog",
-    "release:patch": "ank-release patch",
-    "release:minor": "ank-release minor",
-    "release:major": "ank-release major",
-    "release:pre": "ank-release pre",
-    "release:r": "ank-release release"
+    "release": "ank-release"
   },
   "toolkitDev": {
     "release": {
@@ -66,9 +111,11 @@
     "beercss": "^5.0.3"
   },
   "devDependencies": {
-    "@ankred/toolkit-dev": "github:Ank-red/toolkit-dev#prime",
+    "@ankred/toolkit-dev": "^1.1.0",
     "@types/bun": "^1.4.5",
-    "svelte-check": "^4.8.1"
+    "svelte": "^5.61.1",
+    "svelte-check": "^4.8.1",
+    "typescript": "^6.0.3"
   },
   "peerDependencies": {
     "typescript": "^6.0.3",
