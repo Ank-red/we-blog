@@ -32,17 +32,34 @@ describe("we-blog: Astro 境界完全分離", () => {
     expect(importers.sort()).toEqual(["src/astro.ts", "src/env.d.ts"]);
   });
 
-  test("package.json#exports に ./astro と ./core と ./cms が正しく定義されている", () => {
+  test("package.json#exports に ./astro と ./core と ./cms が dist/ 出力先で正しく定義されている", () => {
     const pkg = JSON.parse(
       readFileSync(join(REPO_ROOT, "package.json"), "utf8"),
     ) as {
-      exports: Record<string, string>;
+      exports: Record<
+        string,
+        { types?: string; svelte?: string; default?: string }
+      >;
     };
 
-    expect(pkg.exports["."]).toBe("./src/index.ts");
-    expect(pkg.exports["./astro"]).toBe("./src/astro.ts");
-    expect(pkg.exports["./core"]).toBe("./src/core/index.ts");
-    expect(pkg.exports["./cms"]).toBe("./src/views/Dashboard.svelte");
+    expect(pkg.exports["."]).toEqual({
+      types: "./dist/index.d.ts",
+      svelte: "./dist/index.js",
+      default: "./dist/index.js",
+    });
+    expect(pkg.exports["./astro"]).toEqual({
+      types: "./dist/astro.d.ts",
+      default: "./dist/astro.js",
+    });
+    expect(pkg.exports["./core"]).toEqual({
+      types: "./dist/core/index.d.ts",
+      default: "./dist/core/index.js",
+    });
+    expect(pkg.exports["./cms"]).toEqual({
+      types: "./dist/views/Dashboard.svelte.d.ts",
+      svelte: "./dist/views/Dashboard.svelte",
+      default: "./dist/views/Dashboard.svelte",
+    });
   });
 
   test("Astro 非導入環境（Bun 単体）でも ./core・./cms・src/index.ts が安全にインポートできる", async () => {

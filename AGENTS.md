@@ -23,8 +23,9 @@
 
 ## 3. 進行・ブランチ運用ルール
 
-- **1 変更 1 ブランチ 1 PR（`prime` 直コミット／直 push 禁止）**: 機能追加・バグ修正・セキュリティ修正・規約更新を問わず、`prime` へ直接コミット／push しない。必ず目的別作業ブランチ（`add/*`, `change/*`, `fix/*`, `remove/*`, `dev/*`）を切り、検証通過後に Pull Request を発行する。
-- **並列開発時の `git worktree` 分離**: 同一リポジトリ内で複数タスクを並列実装する場合は、`.worktrees/<branch>`（`.gitignore` 除外済み）で物理ディレクトリと編集対象ファイルを分離し、PR 統合後に不要な Worktree を整理する。
+- **`develop` 統合デバッグ ＋ 完成後 `develop` → `prime` PR（`prime` 直コミット／直 push 禁止）**: 機能追加・バグ修正・セキュリティ修正・規約更新を問わず、`prime` へ直接コミット／push しない。日常の開発・修正は `develop` ブランチへ集約し、全検証ゲート通過後に `origin/develop` へ push し、完成後に `develop` → `prime` の Pull Request を発行する。
+- **プレリリース限定運用（正式公開の事前承認必須）**: 本リポジトリは技術スタック構成の妥当性評価を兼ねたプレリリース段階にあるため、司令の明示承認があるまで `"private": true` を維持し、安定版（`1.0.0` 等）への昇格を行わずプレリリース（`bun run release pre`）のみを実施する。
+- **公開成果物 `dist/` の同期維持**: `src/` 配下を変更したら `bun run build:exports`（`bun run check` に内包）で `dist/` を最新化し、`tests/exportsSync.test.ts` を通過させること。
 - **Bun ランタイム固定 (`bun --bun`)**: CI 環境での Node.js 混在トラブルを防ぐため、Svelte 検査スクリプトには `bun --bun svelte-check` を標準使用する。
 - **外部 Linter / Formatter 禁止**: ESLint / Prettier / Biome 等を導入せず、Bun 内蔵（`bun check` / `bun fmt` / `bun test`）と `svelte-check` のみを使用する。
 
@@ -64,5 +65,5 @@
 
 コードを変更したら、完了報告前に以下がエラー・警告ゼロで通過することを確認する（純粋ライブラリのため `bun run build` は不要）：
 
-- 型・全 13 `.svelte`・フォーマットチェック: `bun run check`（CI 同等検証: `bun run check:ci`、`bun --bun svelte-check` 含む）
-- ユニットテスト・コンポーネントコンパイル検証: `bun test`
+- 公開成果物同期・型・全 13 `.svelte`・フォーマットチェック: `bun run check`（CI 同等検証: `bun run check:ci`、`bun --bun svelte-check` 含む）
+- ユニットテスト・`dist/` 同期・コンポーネントコンパイル検証: `bun test`

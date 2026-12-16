@@ -429,7 +429,7 @@
         checked={cms.siteTheme.allowReaderToggle}
         onchange={(e) =>
           cms.updateSiteTheme({
-            allowReaderToggle: (e.currentTarget as HTMLInputElement).checked,
+            allowReaderToggle: e.currentTarget.checked,
           })}
       />
       <span>閲覧者によるライト/ダーク切替を許可</span>
@@ -440,7 +440,7 @@
         checked={cms.siteTheme.layout.showReadingTime !== false}
         onchange={(e) =>
           cms.updateSiteThemeLayout({
-            showReadingTime: (e.currentTarget as HTMLInputElement).checked,
+            showReadingTime: e.currentTarget.checked,
           })}
       />
       <span>読了目安時間を表示</span>
@@ -451,7 +451,7 @@
         checked={cms.siteTheme.layout.showToc !== false}
         onchange={(e) =>
           cms.updateSiteThemeLayout({
-            showToc: (e.currentTarget as HTMLInputElement).checked,
+            showToc: e.currentTarget.checked,
           })}
       />
       <span>目次 (TOC) を表示</span>
@@ -462,7 +462,7 @@
         checked={cms.siteTheme.layout.showAuthorCard !== false}
         onchange={(e) =>
           cms.updateSiteThemeLayout({
-            showAuthorCard: (e.currentTarget as HTMLInputElement).checked,
+            showAuthorCard: e.currentTarget.checked,
           })}
       />
       <span>著者カードを表示</span>
@@ -473,7 +473,7 @@
         checked={cms.siteTheme.layout.showRelatedArticles !== false}
         onchange={(e) =>
           cms.updateSiteThemeLayout({
-            showRelatedArticles: (e.currentTarget as HTMLInputElement).checked,
+            showRelatedArticles: e.currentTarget.checked,
           })}
       />
       <span>関連記事を表示</span>
@@ -484,7 +484,7 @@
         checked={cms.siteTheme.enableMicroformats !== false}
         onchange={(e) =>
           cms.updateSiteTheme({
-            enableMicroformats: (e.currentTarget as HTMLInputElement).checked,
+            enableMicroformats: e.currentTarget.checked,
           })}
       />
       <span>Microformats2 (h-entry / e-content) を出力</span>
