@@ -2,14 +2,18 @@
 /**
  * `@ankred/we-blog` 公開用 ESM・Svelte・型定義パッケージビルダー (`dist/`)
  *
- * `node_modules/@ankred/we-blog` 配下が Vite / Astro / `svelte-check` / `tsgo` から
+ * `node_modules/@ankred/we-blog` 配下が Vite / Astro / `svelte-check` / `tsgo` (TypeScript 7) から
  * 直接読み込まれても TS 未変換エラーを起こさないよう、`src/` のライブラリソースから以下を自動生成・検証する:
- *   1. `.ts` -> `.js` + `.d.ts`（`src/astro.ts` の `"astro:content"` 外部参照はそのまま維持）
+ *   1. `.ts` -> `.js` + `.d.ts`（`Bun.Transpiler` + `tsc --emitDeclarationOnly`、`src/astro.ts` の `"astro:content"` 外部参照はそのまま維持）
  *   2. `.svelte.ts` -> 純粋 JS + Runes の `.svelte.js` + `.svelte.d.ts`（`compileModule()` 検証付き）
  *   3. `.svelte` -> `<script>` から TS 除去済みの `.svelte` + `.svelte.d.ts`（`compile()` 検証付き）
+ *
+ * 生成と検証・整形はすべて一時ステージング領域で完結させ、全工程成功後にのみ `dist/` を
+ * 差し替えることで、途中失敗時に既存の `dist/` が消滅・破損しない構造としている。
  */
 
 import {
+  cpSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -20,7 +24,6 @@ import {
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { compile, compileModule } from "svelte/compiler";
-import ts from "typescript";
 
 /** `buildWeBlogExports` のオプション */
 export interface BuildExportsOptions {
@@ -156,6 +159,10 @@ const SVELTE_COMPONENT_DTS_SPECS: readonly ComponentDtsSpec[] = [
   },
 ];
 
+const tsTranspiler = new Bun.Transpiler({
+  loader: "ts",
+});
+
 function toPosix(p: string): string {
   return p.split(path.sep).join("/");
 }
@@ -173,26 +180,14 @@ function rewriteRelativeTsExtensions(code: string): string {
 }
 
 function transpileTypeScriptToJs(source: string, fileName: string): string {
-  const result = ts.transpileModule(source, {
-    fileName,
-    compilerOptions: {
-      target: ts.ScriptTarget.ESNext,
-      module: ts.ModuleKind.ESNext,
-      verbatimModuleSyntax: true,
-      useDefineForClassFields: true,
-      removeComments: false,
-    },
-    reportDiagnostics: true,
-  });
-
-  if (result.diagnostics && result.diagnostics.length > 0) {
-    const messages = result.diagnostics
-      .map((d) => ts.flattenDiagnosticMessageText(d.messageText, "\n"))
-      .join("\n");
-    throw new Error(`${fileName} のトランスパイルに失敗しました:\n${messages}`);
+  try {
+    const js = tsTranspiler.transformSync(source);
+    return rewriteRelativeTsExtensions(js.replace(/\r\n/g, "\n"));
+  } catch (err) {
+    throw new Error(
+      `${fileName} のトランスパイルに失敗しました: ${err instanceof Error ? err.message : String(err)}`,
+    );
   }
-
-  return rewriteRelativeTsExtensions(result.outputText.replace(/\r\n/g, "\n"));
 }
 
 function stripTsFromSvelteComponent(source: string, fileName: string): string {
@@ -270,103 +265,97 @@ function collectAllFilesRecursive(
   return results.sort();
 }
 
+/**
+ * ローカル `tsc` CLI（TypeScript 6 / TypeScript 7 ネイティブ両対応）で `.d.ts` を生成する
+ */
 function emitDeclarationFiles(
+  rootDir: string,
   srcDir: string,
   tsRelPaths: readonly string[],
-  targetDir: string,
+  stageDir: string,
+  outDir: string,
 ): void {
-  const envDtsPath = path.resolve(srcDir, "env.d.ts");
+  const dtsSrcDir = path.join(stageDir, "src-dts");
+  const dtsOutDir = path.join(stageDir, "dts-out");
+  mkdirSync(dtsSrcDir, { recursive: true });
+  mkdirSync(dtsOutDir, { recursive: true });
 
-  const compilerOptions: ts.CompilerOptions = {
-    target: ts.ScriptTarget.ESNext,
-    module: ts.ModuleKind.ESNext,
-    moduleResolution: ts.ModuleResolutionKind.Bundler,
-    lib: ["lib.esnext.d.ts", "lib.dom.d.ts", "lib.dom.iterable.d.ts"],
-    allowImportingTsExtensions: true,
-    allowArbitraryExtensions: true,
-    verbatimModuleSyntax: true,
-    strict: true,
-    skipLibCheck: true,
-    declaration: true,
-    emitDeclarationOnly: true,
-    rootDir: srcDir,
-    outDir: targetDir,
-  };
+  for (const rel of tsRelPaths) {
+    const dest = path.resolve(dtsSrcDir, rel);
+    mkdirSync(path.dirname(dest), { recursive: true });
+    writeFileSync(
+      dest,
+      readFileSync(path.resolve(srcDir, rel), "utf8"),
+      "utf8",
+    );
+  }
 
-  const baseHost = ts.createCompilerHost(compilerOptions);
-  const virtualFiles = new Map<string, string>();
-  const virtualRootNames: string[] = [];
+  writeFileSync(
+    path.resolve(dtsSrcDir, "env.d.ts"),
+    readFileSync(path.resolve(srcDir, "env.d.ts"), "utf8"),
+    "utf8",
+  );
 
   for (const spec of SVELTE_COMPONENT_DTS_SPECS) {
     const arbitraryRel = spec.relSveltePath.replace(
       /\.svelte$/,
       ".d.svelte.ts",
     );
-    const absVirtualPath = path.resolve(srcDir, arbitraryRel);
-    virtualFiles.set(path.normalize(absVirtualPath), spec.dtsContent);
-    virtualRootNames.push(absVirtualPath);
+    const dest = path.resolve(dtsSrcDir, arbitraryRel);
+    mkdirSync(path.dirname(dest), { recursive: true });
+    writeFileSync(dest, spec.dtsContent, "utf8");
   }
 
-  const customHost: ts.CompilerHost = {
-    ...baseHost,
-    fileExists(fileName: string): boolean {
-      if (virtualFiles.has(path.normalize(fileName))) {
-        return true;
-      }
-      return baseHost.fileExists(fileName);
+  const tsconfigPath = path.join(stageDir, "tsconfig.dts.json");
+  const tsconfig = {
+    compilerOptions: {
+      target: "ESNext",
+      module: "ESNext",
+      moduleResolution: "bundler",
+      lib: ["ESNext", "DOM", "DOM.Iterable"],
+      allowImportingTsExtensions: true,
+      allowArbitraryExtensions: true,
+      verbatimModuleSyntax: true,
+      strict: true,
+      skipLibCheck: true,
+      declaration: true,
+      emitDeclarationOnly: true,
+      rootDir: "./src-dts",
+      outDir: "./dts-out",
     },
-    readFile(fileName: string): string | undefined {
-      const virtual = virtualFiles.get(path.normalize(fileName));
-      if (virtual !== undefined) {
-        return virtual;
-      }
-      return baseHost.readFile(fileName);
-    },
-    getSourceFile(
-      fileName: string,
-      languageVersionOrOptions: ts.ScriptTarget | ts.CreateSourceFileOptions,
-      onError?: (message: string) => void,
-      shouldCreateNewSourceFile?: boolean,
-    ): ts.SourceFile | undefined {
-      const virtual = virtualFiles.get(path.normalize(fileName));
-      if (virtual !== undefined) {
-        return ts.createSourceFile(fileName, virtual, languageVersionOrOptions);
-      }
-      return baseHost.getSourceFile(
-        fileName,
-        languageVersionOrOptions,
-        onError,
-        shouldCreateNewSourceFile,
-      );
-    },
-    writeFile(fileName: string, text: string): void {
-      const rel = toPosix(path.relative(targetDir, fileName));
-      if (rel.endsWith(".d.svelte.d.ts")) {
-        return;
-      }
-      mkdirSync(path.dirname(fileName), { recursive: true });
-      const rewritten = rewriteRelativeTsExtensions(
-        text.replace(/\r\n/g, "\n"),
-      );
-      writeFileSync(fileName, rewritten, "utf8");
-    },
+    include: ["./src-dts/**/*.ts"],
   };
+  writeFileSync(tsconfigPath, JSON.stringify(tsconfig, null, 2), "utf8");
 
-  const rootNames = [
-    envDtsPath,
-    ...virtualRootNames,
-    ...tsRelPaths.map((rel) => path.resolve(srcDir, rel)),
-  ];
-  const program = ts.createProgram(rootNames, compilerOptions, customHost);
-  const emitResult = program.emit();
+  const proc = Bun.spawnSync(
+    ["bun", "--bun", "run", "tsc", "-p", tsconfigPath],
+    {
+      cwd: rootDir,
+      stdout: "pipe",
+      stderr: "pipe",
+    },
+  );
 
-  if (emitResult.emitSkipped) {
-    const diagnostics = ts
-      .getPreEmitDiagnostics(program)
-      .concat(emitResult.diagnostics)
-      .map((d) => ts.flattenDiagnosticMessageText(d.messageText, "\n"))
-      .join("\n");
-    throw new Error(`型定義 (.d.ts) の生成に失敗しました:\n${diagnostics}`);
+  if (proc.exitCode !== 0) {
+    const stdout = new TextDecoder().decode(proc.stdout).trim();
+    const stderr = new TextDecoder().decode(proc.stderr).trim();
+    throw new Error(
+      `型定義 (.d.ts) の生成に失敗しました:\n${[stdout, stderr].filter(Boolean).join("\n")}`,
+    );
+  }
+
+  for (const rel of collectAllFilesRecursive(dtsOutDir)) {
+    if (rel.endsWith(".d.svelte.d.ts")) {
+      continue;
+    }
+    const content = readFileSync(path.resolve(dtsOutDir, rel), "utf8").replace(
+      /\r\n/g,
+      "\n",
+    );
+    const rewritten = rewriteRelativeTsExtensions(content);
+    const destPath = path.resolve(outDir, rel);
+    mkdirSync(path.dirname(destPath), { recursive: true });
+    writeFileSync(destPath, rewritten, "utf8");
   }
 }
 
@@ -382,16 +371,12 @@ export async function buildWeBlogExports(
   const shouldWrite = options.write ?? true;
   const shouldFormat = options.format ?? true;
 
-  const targetDir = shouldWrite
-    ? path.resolve(root, "dist")
-    : mkdtempSync(path.join(tmpdir(), "we-blog-exports-"));
+  const cacheParent = path.resolve(root, "node_modules", ".cache");
+  mkdirSync(cacheParent, { recursive: true });
+  const stageDir = mkdtempSync(path.join(cacheParent, "we-blog-dts-"));
+  const outDir = mkdtempSync(path.join(tmpdir(), "we-blog-exports-"));
 
   try {
-    if (shouldWrite) {
-      rmSync(targetDir, { recursive: true, force: true });
-    }
-    mkdirSync(targetDir, { recursive: true });
-
     const libFiles = collectLibraryFiles(srcDir);
     const tsFiles: string[] = [];
     const seenSveltePaths = new Set<string>();
@@ -402,7 +387,7 @@ export async function buildWeBlogExports(
 
       if (relPosix.endsWith(".svelte")) {
         seenSveltePaths.add(relPosix);
-        const outPath = path.resolve(targetDir, relPosix);
+        const outPath = path.resolve(outDir, relPosix);
         mkdirSync(path.dirname(outPath), { recursive: true });
         const svelteOutput = stripTsFromSvelteComponent(source, relPosix);
         writeFileSync(outPath, svelteOutput, "utf8");
@@ -412,7 +397,7 @@ export async function buildWeBlogExports(
       if (relPosix.endsWith(".ts")) {
         tsFiles.push(relPosix);
         const outRel = relPosix.replace(/\.ts$/, ".js");
-        const outPath = path.resolve(targetDir, outRel);
+        const outPath = path.resolve(outDir, outRel);
         mkdirSync(path.dirname(outPath), { recursive: true });
         const jsOutput = transpileTypeScriptToJs(source, relPosix);
 
@@ -439,16 +424,13 @@ export async function buildWeBlogExports(
       }
     }
 
-    emitDeclarationFiles(srcDir, tsFiles, targetDir);
+    emitDeclarationFiles(root, srcDir, tsFiles, stageDir, outDir);
 
     // 全 13 Svelte コンポーネントの型定義（.svelte.d.ts + .d.svelte.ts）を出力
     for (const spec of SVELTE_COMPONENT_DTS_SPECS) {
-      const svelteDtsPath = path.resolve(
-        targetDir,
-        `${spec.relSveltePath}.d.ts`,
-      );
+      const svelteDtsPath = path.resolve(outDir, `${spec.relSveltePath}.d.ts`);
       const arbitraryDtsPath = path.resolve(
-        targetDir,
+        outDir,
         spec.relSveltePath.replace(/\.svelte$/, ".d.svelte.ts"),
       );
       mkdirSync(path.dirname(svelteDtsPath), { recursive: true });
@@ -456,10 +438,10 @@ export async function buildWeBlogExports(
       writeFileSync(arbitraryDtsPath, spec.dtsContent, "utf8");
     }
 
-    const emittedFiles = collectAllFilesRecursive(targetDir);
+    const emittedFiles = collectAllFilesRecursive(outDir);
     if (shouldFormat && emittedFiles.length > 0) {
       const fmtProc = Bun.spawnSync(["bun", "fmt", "--", ...emittedFiles], {
-        cwd: targetDir,
+        cwd: outDir,
         stdout: "pipe",
         stderr: "pipe",
       });
@@ -473,16 +455,22 @@ export async function buildWeBlogExports(
 
     const outputs: Record<string, string> = {};
     for (const rel of emittedFiles) {
-      outputs[rel] = readFileSync(path.resolve(targetDir, rel), "utf8").replace(
+      outputs[rel] = readFileSync(path.resolve(outDir, rel), "utf8").replace(
         /\r\n/g,
         "\n",
       );
     }
+
+    if (shouldWrite) {
+      const distDir = path.resolve(root, "dist");
+      rmSync(distDir, { recursive: true, force: true });
+      cpSync(outDir, distDir, { recursive: true });
+    }
+
     return outputs;
   } finally {
-    if (!shouldWrite) {
-      rmSync(targetDir, { recursive: true, force: true });
-    }
+    rmSync(stageDir, { recursive: true, force: true });
+    rmSync(outDir, { recursive: true, force: true });
   }
 }
 

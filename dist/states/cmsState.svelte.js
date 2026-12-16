@@ -38,7 +38,6 @@ const DEFAULT_REPO_CONFIG = {
   contentDir: "content/article",
   assetsDir: "public/images",
 };
-/** 未アップロード仮画像のプレースホルダパスプレフィックス */
 export const DRAFT_IMAGE_PLACEHOLDER_PREFIX = "/__we-blog-draft-image__/";
 const SAFE_PREVIEW_IMAGE_MIMES = new Set([
   "image/png",
@@ -90,20 +89,15 @@ function normalizeImageFileName(rawName, mimeType, fromPaste, counter) {
   }
   return cleaned;
 }
-/**
- * We-Blog 軽量ブラウザ CMS のリアクティブ状態管理（Svelte 5 Runes）
- */
+
 export class CmsDashboardState {
   activeTab = $state("articles");
-  // 認証・設定
   token = $state("");
   isSaved = $state(false);
   storageMode = $state("local");
   repoConfig = $state({ ...DEFAULT_REPO_CONFIG });
-  // 管理画面専用テーマ設定（このブラウザのみ保存）
   theme = $state({ ...DEFAULT_CMS_THEME });
   resolvedMode = $state("light");
-  // 公開サイト専用テーマ設定（GitHub リポジトリ内 JSON に保存）
   siteTheme = $state(createDefaultSiteThemeConfig());
   siteThemePath = $state(DEFAULT_SITE_THEME_PATH);
   siteThemeSha = $state(undefined);
@@ -114,21 +108,17 @@ export class CmsDashboardState {
   siteThemeStatusKind = $state("info");
   siteThemeCommitMessage = $state("");
   availableSiteThemes = $state([...DEFAULT_THEME_CHOICES]);
-  // ステータス・接続確認
   statusMessage = $state("");
   statusKind = $state("info");
   isCheckingConnection = $state(false);
   connectionStatus = $state("idle");
   connectionMessage = $state("");
-  // 記事一覧・検索・削除確認モーダル
   articles = $state([]);
   isLoadingList = $state(false);
   listQuery = $state("");
   deleteTarget = $state(null);
   isDeleting = $state(false);
-  /** 未保存の変更を破棄してよいかを尋ねる確認ダイアログの内容（閉じているときは null） */
   discardConfirm = $state(null);
-  // エディタ状態
   editingSha = $state(undefined);
   editingPath = $state(undefined);
   slug = $state("new-article");
@@ -151,7 +141,6 @@ export class CmsDashboardState {
   isSubmitting = $state(false);
   isUploadingImage = $state(false);
   isDraggingOverEditor = $state(false);
-  // 下書き自動保存・ローカル添付画像プレビュー
   pendingDraft = $state(null);
   draftSavedAt = $state("");
   localDraftImages = $state([]);
@@ -256,7 +245,6 @@ export class CmsDashboardState {
     }
     this.savedEditorSnapshot = this.computeEditorSnapshot();
   }
-  /** エディタ上の編集対象フィールドをスナップショット文字列化する */
   computeEditorSnapshot() {
     return JSON.stringify({
       editingPath: this.editingPath ?? "",
@@ -274,30 +262,22 @@ export class CmsDashboardState {
       extraFrontmatterText: this.extraFrontmatterText,
     });
   }
-  /** 現在のエディタ内容を保存済み基準として記録する */
   markEditorClean() {
     this.savedEditorSnapshot = this.computeEditorSnapshot();
   }
-  /** 画面内の確認ダイアログを開き、利用者の選択（破棄する / キャンセル）を待つ */
   askDiscardConfirm(message) {
-    // 直前の確認がまだ開いている場合はキャンセル扱いで閉じてから開き直す
     this.discardConfirmResolver?.(false);
     this.discardConfirm = { message };
     return new Promise((resolve) => {
       this.discardConfirmResolver = resolve;
     });
   }
-  /**
-   * 破棄確認ダイアログの選択結果を確定して閉じる。
-   * @param confirmed 破棄して続行する場合は `true`
-   */
   resolveDiscardConfirm(confirmed) {
     const resolve = this.discardConfirmResolver;
     this.discardConfirmResolver = null;
     this.discardConfirm = null;
     resolve?.(confirmed);
   }
-  /** 未保存変更がある場合に破棄確認を行い、キャンセル時は false を返す */
   async guardUnsavedChanges(actionLabel, force) {
     if (force || !this.hasUnsavedChanges) {
       return true;
@@ -325,12 +305,10 @@ export class CmsDashboardState {
       this.draftSaveTimer = null;
     }
   }
-  /** コンポーネント破棄時などに未発火の自動保存タイマーを解放する */
   dispose() {
     this.clearDraftTimer();
     this.resolveDiscardConfirm(false);
   }
-  /** 親コンポーネントから注入された初期設定を反映し、ブラウザ側ストレージから復元する */
   hydrate(options) {
     const injectedRepo = {
       ...DEFAULT_REPO_CONFIG,
@@ -358,20 +336,17 @@ export class CmsDashboardState {
       this.token = savedToken;
       this.isSaved = true;
     }
-    // 既存未保存下書きは強制上書きせずユーザー選択待ちバナーとして検出する
     this.pendingDraft = this.draftStorage.load();
     if (this.isSaved && this.hasRepoConfig) {
-      void this.fetchArticleList();
-      void this.fetchSiteThemeConfig();
+      this.fetchArticleList();
+      this.fetchSiteThemeConfig();
     } else {
       this.activeTab = "settings";
     }
   }
-  /** タブを切り替える */
   selectTab(tab) {
     this.activeTab = tab;
   }
-  /** ストレージ保存先モードを切り替える */
   setStorageMode(mode) {
     this.storageMode = mode;
     this.client.saveStorageMode(mode);
@@ -385,7 +360,6 @@ export class CmsDashboardState {
       "info",
     );
   }
-  /** リポジトリ設定を永続化する */
   saveRepoSettings() {
     try {
       this.client.saveRepoConfig($state.snapshot(this.repoConfig));
@@ -399,7 +373,6 @@ export class CmsDashboardState {
       );
     }
   }
-  /** PAT とリポジトリ設定を保存する */
   saveToken() {
     try {
       this.client.saveRepoConfig($state.snapshot(this.repoConfig));
@@ -417,7 +390,6 @@ export class CmsDashboardState {
       );
     }
   }
-  /** 保存済み PAT を削除する */
   clearToken() {
     this.client.clearToken();
     this.token = "";
@@ -427,7 +399,6 @@ export class CmsDashboardState {
     this.articles = [];
     this.setStatus("保存されているトークンを削除しました", "info");
   }
-  /** 管理画面テーマ設定を更新・永続化する（このブラウザのみ） */
   updateTheme(patch) {
     this.theme = {
       ...this.theme,
@@ -435,7 +406,6 @@ export class CmsDashboardState {
     };
     this.client.saveTheme($state.snapshot(this.theme));
   }
-  /** 公開サイトテーマ設定ファイルの保存先パスを更新する（別パス変更時は旧 SHA を即時リセット） */
   setSiteThemePath(nextPath) {
     const normalizedNext = nextPath.trim();
     const normalizedCurrent = this.siteThemePath.trim();
@@ -450,14 +420,12 @@ export class CmsDashboardState {
       this.loadedSiteThemePath = undefined;
     }
   }
-  /** 公開サイトテーマ設定（基本項目）をローカル編集状態へ反映する */
   updateSiteTheme(patch) {
     this.siteTheme = {
       ...this.siteTheme,
       ...patch,
     };
   }
-  /** 公開サイトテーマ設定のレイアウト表示項目を更新する */
   updateSiteThemeLayout(patch) {
     this.siteTheme = {
       ...this.siteTheme,
@@ -467,7 +435,6 @@ export class CmsDashboardState {
       },
     };
   }
-  /** リポジトリから公開サイトテーマ設定 JSON を読み込む */
   async fetchSiteThemeConfig() {
     if (!this.isSaved || !this.hasRepoConfig) {
       this.setSiteThemeStatus(
@@ -507,7 +474,6 @@ export class CmsDashboardState {
       this.isLoadingSiteTheme = false;
     }
   }
-  /** 公開サイトテーマ設定 JSON をリポジトリへ保存する */
   async saveSiteThemeConfig() {
     if (!this.isSaved || !this.hasRepoConfig) {
       const msg =
@@ -550,7 +516,6 @@ export class CmsDashboardState {
       this.isSavingSiteTheme = false;
     }
   }
-  /** 対象リポジトリへの接続・認証テストを実行する */
   async testConnection() {
     this.isCheckingConnection = true;
     this.connectionMessage = "接続を確認しています...";
@@ -574,7 +539,6 @@ export class CmsDashboardState {
       this.isCheckingConnection = false;
     }
   }
-  /** リポジトリの記事一覧を取得する */
   async fetchArticleList() {
     if (!this.isSaved || !this.hasRepoConfig) {
       this.setStatus(
@@ -599,7 +563,6 @@ export class CmsDashboardState {
       this.isLoadingList = false;
     }
   }
-  /** 現在の編集内容を即時 `localStorage` へ下書き保存する（PAT は絶対に含めない） */
   saveDraftNow() {
     this.clearDraftTimer();
     const saved = this.draftStorage.save(
@@ -628,7 +591,6 @@ export class CmsDashboardState {
     }
     return saved;
   }
-  /** エディタ変更時にデバウンス付きで下書き自動保存をスケジュールする */
   scheduleDraftAutoSave() {
     this.clearDraftTimer();
     if (this.draftAutoSaveDelayMs === 0) {
@@ -640,7 +602,6 @@ export class CmsDashboardState {
       this.saveDraftNow();
     }, this.draftAutoSaveDelayMs);
   }
-  /** `localStorage` に残っている未保存下書きをエディタへ復元する */
   async restorePendingDraft(options) {
     const pending = this.pendingDraft ?? this.draftStorage.load();
     if (!pending) return false;
@@ -680,7 +641,6 @@ export class CmsDashboardState {
     this.setStatus("保存されていた下書きを復元しました", "success");
     return true;
   }
-  /** `localStorage` に残っている未保存下書きを破棄する */
   discardPendingDraft() {
     this.clearDraftTimer();
     this.draftStorage.clear();
@@ -688,7 +648,6 @@ export class CmsDashboardState {
     this.draftSavedAt = "";
     this.setStatus("保存されていた下書きを破棄しました", "info");
   }
-  /** 拡張 frontmatter JSON テキストの編集内容を検証・反映する */
   updateExtraFrontmatterText(rawText) {
     this.extraFrontmatterText = rawText;
     const trimmed = rawText.trim();
@@ -707,7 +666,6 @@ export class CmsDashboardState {
       }
       const nextExtra = extractExtraFrontmatter(parsed);
       this.extraFrontmatter = nextExtra;
-      // flags に unlisted/draft/hidden が付与された場合は誤公開防止のため下書き状態へ同期
       if (
         !this.draft &&
         isDraftArticle({ id: this.slug, data: { ...nextExtra } })
@@ -721,7 +679,6 @@ export class CmsDashboardState {
         "拡張 frontmatter の JSON 構文が正しくありません";
     }
   }
-  /** 新規記事作成状態へエディタを初期化する */
   async startNewArticle(options) {
     if (!(await this.guardUnsavedChanges("新規記事を作成", options?.force))) {
       return false;
@@ -750,7 +707,6 @@ export class CmsDashboardState {
     this.setStatus("新規記事の作成モードに切り替えました", "info");
     return true;
   }
-  /** 既存記事を読み込んで編集モードで開く（未知 frontmatter も保持） */
   async openArticle(summary, options) {
     if (
       !(await this.guardUnsavedChanges(
@@ -790,7 +746,6 @@ export class CmsDashboardState {
       this.tagsInput = Array.isArray(article.data.tags)
         ? article.data.tags.join(", ")
         : "";
-      // flags: ["unlisted"] 等の非公開記事を誤って公開化しないよう isDraftArticle で判定
       this.draft = isDraftArticle({
         id: article.slug,
         data: article.data,
@@ -815,16 +770,13 @@ export class CmsDashboardState {
       this.isLoadingArticle = false;
     }
   }
-  /** 削除確認モーダルを開く */
   requestDeleteArticle(summary) {
     this.deleteTarget = summary;
   }
-  /** 削除確認モーダルを閉じる */
   cancelDeleteArticle() {
     if (this.isDeleting) return;
     this.deleteTarget = null;
   }
-  /** 選択中の記事を削除する */
   async confirmDeleteArticle() {
     const target = this.deleteTarget;
     if (!target || this.isDeleting) return;
@@ -849,7 +801,6 @@ export class CmsDashboardState {
       this.isDeleting = false;
     }
   }
-  /** 本文の指定カーソル位置へスニペットを挿入し、自動保存をトリガする */
   insertSnippetAtCursor(snippet, selectionStart, selectionEnd, options) {
     const updated = insertMarkdownAtCursor(
       this.body,
@@ -862,11 +813,6 @@ export class CmsDashboardState {
     this.scheduleDraftAutoSave();
     return updated.cursor;
   }
-  /**
-   * 画像ファイルをカーソル位置へ添付する
-   * - 認証済みの場合は `githubClient` 経由でアップロードし本番画像記法を挿入
-   * - 未認証時はローカル下書き画像として保持しプレビュー可能な仮パスを挿入
-   */
   async attachOrUploadImageFile(file, selectionStart, selectionEnd, options) {
     if (file.size === 0) {
       this.setStatus("空の画像ファイルは添付できません", "error");
@@ -924,7 +870,6 @@ export class CmsDashboardState {
         this.isUploadingImage = false;
       }
     }
-    // 未認証・下書き編集中はローカル下書き添付としてプレビュー保持
     const id = `local-${Date.now()}-${this.pasteCounter}`;
     const placeholderPath = `/__we-blog-draft-image__/${id}/${encodeURIComponent(fileName)}`;
     const mimeLower = file.type.toLowerCase();
@@ -957,17 +902,14 @@ export class CmsDashboardState {
     );
     return nextCursor;
   }
-  /** 後方互換: ファイル選択ボタンからの画像アップロード／添付 */
   async uploadImageFile(file, selectionStart, selectionEnd) {
     return this.attachOrUploadImageFile(file, selectionStart, selectionEnd);
   }
-  /** ローカル下書き画像を一覧から削除する */
   removeLocalDraftImage(id) {
     this.localDraftImages = this.localDraftImages.filter(
       (item) => item.id !== id,
     );
   }
-  /** 認証設定後に未アップロードのローカル下書き画像を GitHub へ一括アップロードし本文パスを置換する */
   async uploadLocalDraftImages() {
     if (!this.isSaved || !this.hasRepoConfig) {
       this.setStatus(
@@ -1013,7 +955,6 @@ export class CmsDashboardState {
       this.isUploadingImage = false;
     }
   }
-  /** GitHub Contents API へ記事を作成（または SHA 指定で上書き更新）する */
   async submitArticle() {
     if (this.hasUnresolvedDraftImages) {
       this.setStatus(

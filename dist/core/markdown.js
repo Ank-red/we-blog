@@ -1,4 +1,3 @@
-/** We-Blog 標準 frontmatter スキーマキー一覧 */
 export const WE_BLOG_STANDARD_FRONTMATTER_KEYS = [
   "title",
   "date",
@@ -11,9 +10,6 @@ export const WE_BLOG_STANDARD_FRONTMATTER_KEYS = [
   "author",
 ];
 const STANDARD_KEY_SET = new Set(WE_BLOG_STANDARD_FRONTMATTER_KEYS);
-/**
- * 記事データから標準スキーマ外の未知 frontmatter フィールドを抽出する
- */
 export function extractExtraFrontmatter(data) {
   const extra = {};
   for (const [key, value] of Object.entries(data)) {
@@ -22,9 +18,6 @@ export function extractExtraFrontmatter(data) {
   }
   return extra;
 }
-/**
- * `structuredClone` が使えない値でも安全にディープコピーする
- */
 function structuredCloneSafe(value) {
   if (value === null || typeof value !== "object") return value;
   if (value instanceof Date) return new Date(value.getTime());
@@ -39,9 +32,6 @@ function structuredCloneSafe(value) {
   }
   return copied;
 }
-/**
- * YAML ダブルクォート文字列として安全にエスケープする
- */
 export function escapeYamlString(value) {
   return value
     .replace(/\\/g, "\\\\")
@@ -50,9 +40,6 @@ export function escapeYamlString(value) {
     .replace(/\n/g, "\\n")
     .replace(/\t/g, "\\t");
 }
-/**
- * YAML ダブルクォート内のエスケープシーケンスを復元する
- */
 export function unescapeYamlString(value) {
   let result = "";
   for (let i = 0; i < value.length; i += 1) {
@@ -71,7 +58,8 @@ export function unescapeYamlString(value) {
         result += '"';
         break;
       case "n":
-        result += "\n";
+        result += `
+`;
         break;
       case "r":
         result += "\r";
@@ -86,9 +74,6 @@ export function unescapeYamlString(value) {
   }
   return result;
 }
-/**
- * タグ配列から空白・重複を除去して正規化する
- */
 function normalizeTags(tags) {
   if (!tags || tags.length === 0) return [];
   const seen = new Set();
@@ -101,9 +86,6 @@ function normalizeTags(tags) {
   }
   return result;
 }
-/**
- * クォート外の YAML 行末コメント（空白 + `#...`）を除去する
- */
 function stripInlineYamlComment(raw) {
   let quote = null;
   let escaped = false;
@@ -137,9 +119,6 @@ function stripInlineYamlComment(raw) {
   }
   return raw;
 }
-/**
- * YAML の単一スカラー値を型付きでパースする
- */
 function parseYamlScalar(raw) {
   const trimmed = stripInlineYamlComment(raw).trim();
   if (trimmed.length >= 2 && trimmed.startsWith('"') && trimmed.endsWith('"')) {
@@ -157,9 +136,6 @@ function parseYamlScalar(raw) {
   }
   return trimmed;
 }
-/**
- * クォート・ネスト括弧を考慮してトップレベルのカンマ区切り要素を分割する
- */
 function splitFlowItems(inner) {
   const items = [];
   let current = "";
@@ -226,9 +202,6 @@ function splitFlowItems(inner) {
   if (current.trim()) items.push(current.trim());
   return items;
 }
-/**
- * YAML のインライン値（スカラー / フロー配列 / フローオブジェクト）をパースする
- */
 function parseInlineYamlValue(raw) {
   const cleaned = stripInlineYamlComment(raw).trim();
   if (cleaned.startsWith("[") && cleaned.endsWith("]")) {
@@ -254,9 +227,6 @@ function parseInlineYamlValue(raw) {
   }
   return parseYamlScalar(cleaned);
 }
-/**
- * YAML 行（クォート付きキー考慮）から `key: value` のコロン位置を探す
- */
 function findYamlKeyColonIndex(line) {
   let quote = null;
   let escaped = false;
@@ -293,16 +263,10 @@ function findYamlKeyColonIndex(line) {
   }
   return -1;
 }
-/**
- * 行の先頭スペース数を取得する
- */
 function countIndent(line) {
   const match = /^ */.exec(line);
   return match ? match[0].length : 0;
 }
-/**
- * 現在行以降の次の非空・非コメント行のインデックスを探す
- */
 function findNextContentLine(lines, startIndex) {
   for (let i = startIndex; i < lines.length; i += 1) {
     const trimmed = (lines[i] ?? "").trim();
@@ -311,9 +275,6 @@ function findNextContentLine(lines, startIndex) {
   }
   return -1;
 }
-/**
- * ブロックスカラー（`|`, `|-`, `>`, `>-`）を読み取る
- */
 function parseBlockScalar(lines, startIndex, indicator, parentIndent) {
   const chompStrip = indicator.endsWith("-");
   const fold = indicator.startsWith(">");
@@ -340,15 +301,19 @@ function parseBlockScalar(lines, startIndex, indicator, parentIndent) {
   while (collected.length > 0 && collected[collected.length - 1] === "") {
     collected.pop();
   }
-  const joined = fold ? collected.join(" ") : collected.join("\n");
+  const joined = fold
+    ? collected.join(" ")
+    : collected.join(`
+`);
   return {
-    value: chompStrip || joined === "" ? joined : `${joined}\n`,
+    value:
+      chompStrip || joined === ""
+        ? joined
+        : `${joined}
+`,
     nextIndex: i,
   };
 }
-/**
- * インデント基準の YAML ブロック配列をパースする
- */
 function parseYamlSequenceBlock(lines, startIndex, expectedIndent) {
   const items = [];
   let i = startIndex;
@@ -409,9 +374,6 @@ function parseYamlSequenceBlock(lines, startIndex, expectedIndent) {
   }
   return { value: items, nextIndex: i };
 }
-/**
- * インデント基準の YAML マッピングブロックをパースする
- */
 function parseYamlMappingBlock(lines, startIndex, expectedIndent) {
   const result = {};
   let i = startIndex;
@@ -482,19 +444,19 @@ function parseYamlMappingBlock(lines, startIndex, expectedIndent) {
   }
   return { value: result, nextIndex: i };
 }
-/**
- * frontmatter 付き Markdown 記事文字列をパースし、メタデータと本文に分離する
- */
 export function parseArticleMarkdown(raw) {
-  const normalized = raw.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
-  const lines = normalized.split("\n");
-  // フロントマター開始行は行頭 0 列の `---` のみ認識する
+  const normalized = raw.replace(/^\uFEFF/, "").replace(
+    /\r\n?/g,
+    `
+`,
+  );
+  const lines = normalized.split(`
+`);
   if (!/^---[ \t]*$/.test(lines[0] ?? "")) {
     return { data: {}, body: normalized };
   }
   let closingIndex = -1;
   for (let i = 1; i < lines.length; i += 1) {
-    // フロントマター終端は行頭 0 列 `^---[ \t]*$` のみ認識（インデントされた `  ---` で誤切断しない）
     if (/^---[ \t]*$/.test(lines[i] ?? "")) {
       closingIndex = i;
       break;
@@ -534,21 +496,20 @@ export function parseArticleMarkdown(raw) {
       data[key] = value;
     }
   }
-  const body = bodyLines.join("\n").replace(/^\n+/, "");
+  const body = bodyLines
+    .join(
+      `
+`,
+    )
+    .replace(/^\n+/, "");
   return { data, body };
 }
-/**
- * YAML キー名として安全な表現へフォーマットする
- */
 function formatYamlKey(key) {
   if (/^[A-Za-z_][A-Za-z0-9_.-]*$/.test(key)) {
     return key;
   }
   return `"${escapeYamlString(key)}"`;
 }
-/**
- * 単一のスカラー値を YAML リテラル表現へフォーマットする
- */
 function formatYamlScalar(value) {
   if (value === null) return "null";
   if (typeof value === "boolean") return value ? "true" : "false";
@@ -562,9 +523,6 @@ function formatYamlScalar(value) {
   }
   return `"${escapeYamlString(String(value))}"`;
 }
-/**
- * 値がインライン単一スカラーとして出力可能かを判定する
- */
 function isYamlScalar(value) {
   return (
     value === null ||
@@ -574,9 +532,6 @@ function isYamlScalar(value) {
     value instanceof Date
   );
 }
-/**
- * 任意のキーと値をインデント付き YAML 行群へシリアライズする
- */
 function serializeYamlEntry(key, value, indentLevel = 0) {
   if (value === undefined) return [];
   const pad = "  ".repeat(indentLevel);
@@ -608,9 +563,6 @@ function serializeYamlEntry(key, value, indentLevel = 0) {
   }
   return [`${pad}${formattedKey}: ${formatYamlScalar(value)}`];
 }
-/**
- * 配列内の 1 要素を `- ...` 形式の YAML 行群へシリアライズする
- */
 function serializeYamlSequenceItem(item, indentLevel) {
   const pad = "  ".repeat(indentLevel);
   if (isYamlScalar(item)) {
@@ -651,10 +603,6 @@ function serializeYamlSequenceItem(item, indentLevel) {
   }
   return [`${pad}- ${formatYamlScalar(item)}`];
 }
-/**
- * frontmatter 付きの Markdown 記事文字列を組み立てる
- * （`extraFrontmatter` に含まれる未知プロパティも非破壊で出力する）
- */
 export function buildArticleMarkdown(input) {
   const lines = [
     "---",
@@ -705,16 +653,27 @@ export function buildArticleMarkdown(input) {
     }
   }
   lines.push("---");
-  const body = input.body.replace(/\r\n?/g, "\n").trimEnd();
-  return `${lines.join("\n")}\n\n${body}\n`;
+  const body = input.body
+    .replace(
+      /\r\n?/g,
+      `
+`,
+    )
+    .trimEnd();
+  return `${lines.join(`
+`)}
+
+${body}
+`;
 }
-/**
- * 先頭ブロックが正当な YAML フロントマターの場合のみ剥離した本文を返す
- * （既にフロントマター除去済みの本文が水平線 `---` で始まる場合の二重剥離を防止する）
- */
 function stripLeadingFrontmatterIfValid(markdown) {
-  const normalized = markdown.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
-  const lines = normalized.split("\n");
+  const normalized = markdown.replace(/^\uFEFF/, "").replace(
+    /\r\n?/g,
+    `
+`,
+  );
+  const lines = normalized.split(`
+`);
   if (!/^---[ \t]*$/.test(lines[0] ?? "")) {
     return normalized;
   }
@@ -732,19 +691,18 @@ function stripLeadingFrontmatterIfValid(markdown) {
   const firstIdx = findNextContentLine(innerLines, 0);
   if (firstIdx !== -1) {
     const firstLine = (innerLines[firstIdx] ?? "").trim();
-    // 最初の非空・非コメント行が YAML の `key: ...` 形式でなければ水平線区切りの本文とみなす
     if (findYamlKeyColonIndex(firstLine) <= 0) {
       return normalized;
     }
   }
   return lines
     .slice(closingIndex + 1)
-    .join("\n")
+    .join(
+      `
+`,
+    )
     .replace(/^\n+/, "");
 }
-/**
- * Markdown 記法を除去したプレーンテキストへ変換する
- */
 function stripMarkdownSyntax(markdown) {
   const body = stripLeadingFrontmatterIfValid(markdown);
   return body
@@ -763,9 +721,6 @@ function stripMarkdownSyntax(markdown) {
     .replace(/\s+/g, " ")
     .trim();
 }
-/**
- * Markdown 本文から装飾を除去した自動抜粋を生成する
- */
 export function extractExcerpt(markdown, maxLength = 140) {
   if (maxLength <= 0) return "";
   const plain = stripMarkdownSyntax(markdown);
@@ -776,9 +731,6 @@ export function extractExcerpt(markdown, maxLength = 140) {
   }
   return `${chars.slice(0, maxLength).join("").trimEnd()}…`;
 }
-/**
- * 日本語文字数（500字/分）と英単語数（200語/分）から読了目安時間（分）を算出する
- */
 export function estimateReadingTimeMinutes(markdown) {
   const plain = stripMarkdownSyntax(markdown);
   if (!plain) return 0;
@@ -798,9 +750,6 @@ export function estimateReadingTimeMinutes(markdown) {
   }
   return Math.max(1, Math.ceil(totalMinutes));
 }
-/**
- * HTML 特殊文字をエスケープする
- */
 function escapeHtml(text) {
   return text
     .replace(/&/g, "&amp;")
@@ -809,7 +758,6 @@ function escapeHtml(text) {
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#39;");
 }
-/** 安全なローカル下書き画像プレビュー用 URL かを判定する（SVG は XSS 防止のため除外） */
 function isSafeLocalPreviewAssetUrl(url) {
   if (url.startsWith("blob:")) {
     return true;
@@ -818,16 +766,11 @@ function isSafeLocalPreviewAssetUrl(url) {
     url,
   );
 }
-/**
- * XSS 防止のため安全なリンク URL スキームのみを許可する
- * （プロトコル相対 URL `//evil.com`・バックスラッシュ・`javascript:`・`vbscript:`・`data:` はすべて遮断）
- */
 export function sanitizeHrefUrl(rawUrl, options) {
   if (typeof rawUrl !== "string") return null;
   const trimmed = rawUrl.trim();
   if (!trimmed) return null;
   if (/[\u0000-\u001f\u007f<>"]/.test(trimmed)) return null;
-  // 空白を除去してプロトコル相対 URL とスキームを検証
   const normalized = trimmed.replace(/\s+/g, "");
   if (
     normalized.startsWith("//") ||
@@ -861,10 +804,6 @@ export function sanitizeHrefUrl(rawUrl, options) {
   }
   return null;
 }
-/**
- * XSS 防止のため安全な画像 URL（相対パスまたは `http:` / `https:`）のみを許可する
- * （`mailto:`・`#fragment`・`//`・`javascript:`・`vbscript:`・`data:` をすべて遮断）
- */
 export function sanitizeImageUrl(rawUrl) {
   const safe = sanitizeHrefUrl(rawUrl, { allowMailto: false });
   if (!safe || safe.startsWith("#")) {
@@ -872,26 +811,21 @@ export function sanitizeImageUrl(rawUrl) {
   }
   return safe;
 }
-/**
- * XSS 防止のため安全な URL スキームのみを許可する
- * （プロトコル相対 URL `//evil.com`、`javascript:`、`vbscript:`、`data:` はすべて遮断）
- */
 export function sanitizePreviewUrl(rawUrl) {
   return sanitizeHrefUrl(rawUrl, { allowMailto: true });
 }
-/** URL スキーム検査用に HTML 文字参照をデコードする */
 function decodeHtmlEntities(raw) {
   return raw
     .replace(/&#x([0-9a-fA-F]+);?/gi, (_m, hex) => {
       const cp = Number.parseInt(hex, 16);
-      if (!Number.isFinite(cp) || cp <= 0 || cp > 0x10ffff) return "";
-      if (cp >= 0xd800 && cp <= 0xdfff) return "";
+      if (!Number.isFinite(cp) || cp <= 0 || cp > 1114111) return "";
+      if (cp >= 55296 && cp <= 57343) return "";
       return String.fromCodePoint(cp);
     })
     .replace(/&#([0-9]+);?/g, (_m, dec) => {
       const cp = Number.parseInt(dec, 10);
-      if (!Number.isFinite(cp) || cp <= 0 || cp > 0x10ffff) return "";
-      if (cp >= 0xd800 && cp <= 0xdfff) return "";
+      if (!Number.isFinite(cp) || cp <= 0 || cp > 1114111) return "";
+      if (cp >= 55296 && cp <= 57343) return "";
       return String.fromCodePoint(cp);
     })
     .replace(
@@ -913,7 +847,8 @@ function decodeHtmlEntities(raw) {
           case "&tab;":
             return "\t";
           case "&newline;":
-            return "\n";
+            return `
+`;
           case "&sol;":
             return "/";
           case "&bsol;":
@@ -1038,7 +973,6 @@ const TAG_ALLOWED_ATTRS = {
   col: new Set(["span"]),
   colgroup: new Set(["span"]),
 };
-/** `srcset` 属性の各候補 URL を検証して安全な候補のみ返す */
 function sanitizeSrcsetValue(raw) {
   const parts = raw
     .split(",")
@@ -1058,7 +992,6 @@ function sanitizeSrcsetValue(raw) {
   }
   return safeParts.length > 0 ? safeParts.join(", ") : null;
 }
-/** 危険なブロック要素（`<script>`, `<style>`, `<iframe>`, `<svg>` 等）を中身ごと除去する */
 function stripDangerousHtmlBlocks(input) {
   let current = input;
   const openPattern =
@@ -1072,7 +1005,6 @@ function stripDangerousHtmlBlocks(input) {
     while (match !== null) {
       result += current.slice(cursor, match.index);
       const tagName = (match[1] ?? "").toLowerCase();
-      // 開始タグの終端 `>` をクォート考慮で探す
       let idx = openPattern.lastIndex;
       let quote = null;
       let selfClosing = false;
@@ -1107,7 +1039,6 @@ function stripDangerousHtmlBlocks(input) {
   }
   return current;
 }
-/** HTML 開始タグの属性文字列を解析して安全な属性のみ再構築する */
 function sanitizeHtmlTagAttributes(tagName, rawAttrs) {
   const allowedForTag = TAG_ALLOWED_ATTRS[tagName];
   const attrMap = new Map();
@@ -1171,11 +1102,9 @@ function sanitizeHtmlTagAttributes(tagName, rawAttrs) {
     }
     attrMap.set(rawName, decodedVal);
   }
-  // `<img>` に有効な `src` も `srcset` も無い場合は安全のため描画しない
   if (tagName === "img" && !attrMap.has("src") && !attrMap.has("srcset")) {
     return { attrs: "", dropTag: true };
   }
-  // `<a target="_blank">` は常に `rel="noopener noreferrer"` を保証
   if (tagName === "a" && attrMap.get("target") === "_blank") {
     const tokens = new Set(
       (attrMap.get("rel") ?? "")
@@ -1199,17 +1128,11 @@ function sanitizeHtmlTagAttributes(tagName, rawAttrs) {
     attrs: serialized.length > 0 ? ` ${serialized.join(" ")}` : "",
   };
 }
-/**
- * 外部から渡された記事本文 HTML（`bodyHtml` 等）から危険タグ・イベント属性・危険スキームを完全除去する
- */
 export function sanitizeArticleHtml(rawHtml) {
   if (!rawHtml || typeof rawHtml !== "string") return "";
   let working = rawHtml.replace(/\0/g, "");
-  // HTML コメント除去（未閉じコメント含む）
   working = working.replace(/<!--[\s\S]*?(?:-->|$)/g, "");
-  // 危険ブロック要素を中身ごと除去
   working = stripDangerousHtmlBlocks(working);
-  // タグ単位の厳格ホワイトリスト再構築
   let output = "";
   let i = 0;
   while (i < working.length) {
@@ -1219,7 +1142,6 @@ export function sanitizeArticleHtml(rawHtml) {
       break;
     }
     output += working.slice(i, lt);
-    // 閉じ `>` をクォート考慮で検索
     let gt = lt + 1;
     let quote = null;
     let foundClose = false;
@@ -1236,7 +1158,6 @@ export function sanitizeArticleHtml(rawHtml) {
       gt += 1;
     }
     if (!foundClose) {
-      // 未閉じの `<` は安全にエスケープ
       output += "&lt;";
       i = lt + 1;
       continue;
@@ -1272,7 +1193,6 @@ export function sanitizeArticleHtml(rawHtml) {
   }
   return output;
 }
-/** テキストへインライン強調（打ち消し線・太字・斜体）を適用する */
 function applyInlineEmphasis(text) {
   let formatted = text;
   formatted = formatted.replace(/~~([^~]+)~~/g, "<del>$1</del>");
@@ -1285,12 +1205,7 @@ function applyInlineEmphasis(text) {
   );
   return formatted;
 }
-/**
- * 1 行分のインライン Markdown を XSS 安全な HTML へ変換する
- * （`<a>` / `<img>` を強調解析より先にプレースホルダ退避し、URL 内の `_` / `*` / `~` による属性破壊を防止する）
- */
 function renderInlineMarkdown(raw, options) {
-  // 入力内の私用領域プレースホルダ衝突を防止
   const sanitizedRaw = raw.replace(/[\uE000\uE001]/g, "");
   const codeSlots = [];
   const withCodePlaceholders = sanitizedRaw.replace(
@@ -1298,12 +1213,11 @@ function renderInlineMarkdown(raw, options) {
     (_match, code) => {
       const index = codeSlots.length;
       codeSlots.push(`<code>${escapeHtml(code)}</code>`);
-      return `\uE000CODE${index}\uE001`;
+      return `CODE${index}`;
     },
   );
   let escaped = escapeHtml(withCodePlaceholders);
   const tagSlots = [];
-  // 画像 ![alt](url) を強調解析より先にトークン化（URL 内 `_` 等の破壊を防止）
   escaped = escaped.replace(
     /!\[([^\]]*)\]\(((?:[^()\s]|\([^()]*\))+)\)/g,
     (_match, alt, rawUrl) => {
@@ -1321,10 +1235,9 @@ function renderInlineMarkdown(raw, options) {
       tagSlots.push(
         `<img src="${escapeHtml(resolvedSrc)}" alt="${alt}" loading="lazy">`,
       );
-      return `\uE000TAG${index}\uE001`;
+      return `TAG${index}`;
     },
   );
-  // リンク [label](url) を強調解析より先にトークン化（URL 内 `_` 等の破壊を防止しつつラベル内のみ強調適用）
   escaped = escaped.replace(
     /\[([^\]]+)\]\(((?:[^()\s]|\([^()]*\))+)\)/g,
     (_match, label, rawUrl) => {
@@ -1337,12 +1250,10 @@ function renderInlineMarkdown(raw, options) {
       tagSlots.push(
         `<a href="${escapeHtml(safeUrl)}" target="_blank" rel="noopener noreferrer">${applyInlineEmphasis(label)}</a>`,
       );
-      return `\uE000TAG${index}\uE001`;
+      return `TAG${index}`;
     },
   );
-  // 残余の通常テキストへ打ち消し線・太字・斜体を適用
   escaped = applyInlineEmphasis(escaped);
-  // `<a>` / `<img>` トークン復元 → `<code>` トークン復元
   escaped = escaped.replace(/\uE000TAG(\d+)\uE001/g, (_match, idx) => {
     return tagSlots[Number(idx)] ?? "";
   });
@@ -1350,14 +1261,17 @@ function renderInlineMarkdown(raw, options) {
     return codeSlots[Number(idx)] ?? "";
   });
 }
-/**
- * CMS プレビュー用の軽量かつ XSS 安全な Markdown → HTML 変換を行う
- * （生 HTML はエスケープし、許可タグのみを構築する）
- */
 export function renderSafeMarkdownPreview(markdown, options) {
-  const normalized = markdown.replace(/\r\n?/g, "\n").trim();
+  const normalized = markdown
+    .replace(
+      /\r\n?/g,
+      `
+`,
+    )
+    .trim();
   if (!normalized) return "";
-  const lines = normalized.split("\n");
+  const lines = normalized.split(`
+`);
   const blocks = [];
   let i = 0;
   while (i < lines.length) {
@@ -1367,7 +1281,6 @@ export function renderSafeMarkdownPreview(markdown, options) {
       i += 1;
       continue;
     }
-    // フェンスコードブロック
     if (trimmed.startsWith("```")) {
       const codeLines = [];
       i += 1;
@@ -1377,11 +1290,13 @@ export function renderSafeMarkdownPreview(markdown, options) {
       }
       if (i < lines.length) i += 1;
       blocks.push(
-        `<pre><code>${escapeHtml(codeLines.join("\n"))}</code></pre>`,
+        `<pre><code>${escapeHtml(
+          codeLines.join(`
+`),
+        )}</code></pre>`,
       );
       continue;
     }
-    // 見出し
     const headingMatch = /^(#{1,6})\s+(.+)$/.exec(trimmed);
     if (headingMatch) {
       const level = headingMatch[1]?.length ?? 1;
@@ -1392,13 +1307,11 @@ export function renderSafeMarkdownPreview(markdown, options) {
       i += 1;
       continue;
     }
-    // 水平線
     if (/^(?:---+|\*\*\*+|___+)$/.test(trimmed)) {
       blocks.push("<hr>");
       i += 1;
       continue;
     }
-    // 引用ブロック
     if (/^>\s?/.test(trimmed)) {
       const quoteLines = [];
       while (i < lines.length && /^>\s?/.test((lines[i] ?? "").trim())) {
@@ -1410,7 +1323,6 @@ export function renderSafeMarkdownPreview(markdown, options) {
       );
       continue;
     }
-    // 箇条書きリスト
     if (/^[-*+]\s+/.test(trimmed)) {
       const items = [];
       while (i < lines.length && /^[-*+]\s+/.test((lines[i] ?? "").trim())) {
@@ -1422,7 +1334,6 @@ export function renderSafeMarkdownPreview(markdown, options) {
       );
       continue;
     }
-    // 番号付きリスト
     if (/^\d+\.\s+/.test(trimmed)) {
       const items = [];
       while (i < lines.length && /^\d+\.\s+/.test((lines[i] ?? "").trim())) {
@@ -1434,7 +1345,6 @@ export function renderSafeMarkdownPreview(markdown, options) {
       );
       continue;
     }
-    // 通常段落
     const paragraphLines = [];
     while (i < lines.length) {
       const current = lines[i] ?? "";
@@ -1457,11 +1367,9 @@ export function renderSafeMarkdownPreview(markdown, options) {
       `<p>${paragraphLines.map((p) => renderInlineMarkdown(p, options)).join("<br>")}</p>`,
     );
   }
-  return blocks.join("\n");
+  return blocks.join(`
+`);
 }
-/**
- * Markdown 本文の指定カーソル位置（省略時は末尾）へスニペットを挿入し、更新後テキストと新カーソル位置を返す
- */
 export function insertMarkdownAtCursor(
   body,
   snippet,
@@ -1484,19 +1392,31 @@ export function insertMarkdownAtCursor(
     const needLeading =
       before.length === 0
         ? ""
-        : before.endsWith("\n\n")
+        : before.endsWith(`
+
+`)
           ? ""
-          : before.endsWith("\n")
-            ? "\n"
-            : "\n\n";
+          : before.endsWith(`
+`)
+            ? `
+`
+            : `
+
+`;
     const needTrailing =
       after.length === 0
         ? ""
-        : after.startsWith("\n\n")
+        : after.startsWith(`
+
+`)
           ? ""
-          : after.startsWith("\n")
-            ? "\n"
-            : "\n\n";
+          : after.startsWith(`
+`)
+            ? `
+`
+            : `
+
+`;
     insertText = `${needLeading}${snippet}${needTrailing}`;
   }
   const nextBody = `${before}${insertText}${after}`;

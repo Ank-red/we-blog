@@ -17,7 +17,6 @@
   let previousFocusedEl = null;
   const FOCUSABLE_SELECTOR =
     'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
-  /** 開いている確認ダイアログ（破棄確認を優先） */
   function getOpenDialogEl() {
     if (cms.discardConfirm) return discardDialogEl;
     if (cms.deleteTarget) return deleteDialogEl;
@@ -95,7 +94,7 @@
         globalThis.document.activeElement instanceof HTMLElement
           ? globalThis.document.activeElement
           : null;
-      void tick().then(() => {
+      tick().then(() => {
         const focusables = getDialogFocusables();
         focusables[0]?.focus();
       });

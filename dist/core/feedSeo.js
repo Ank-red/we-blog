@@ -1,12 +1,8 @@
 import { filterAndSortArticles, toArticleTimestamp } from "./blogArticle.js";
 import { extractExcerpt } from "./markdown.js";
 import { serializeJsonForHtmlScript } from "./themeEngine.js";
-/** XML 1.0 で禁止されている制御文字・非文字（TAB/LF/CR は維持） */
 const XML_INVALID_CONTROL_PATTERN =
   /[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g;
-/**
- * XML 1.0 禁止制御文字を除去し、XML 特殊文字を実体参照へエスケープする
- */
 export function escapeXml(value) {
   return value
     .replace(XML_INVALID_CONTROL_PATTERN, "")
@@ -16,16 +12,9 @@ export function escapeXml(value) {
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&apos;");
 }
-/**
- * JSON-LD オブジェクトを `<script type="application/ld+json">` へ安全に埋め込める文字列へシリアライズする
- * （`</script>` 脱出防止のため `<` / `>` / `&` / `\u2028` / `\u2029` をエスケープ）
- */
 export function serializeJsonLd(jsonLd) {
   return serializeJsonForHtmlScript(jsonLd);
 }
-/**
- * サイト基準 URL を厳格検証（`http:` / `https:` のみ許可）し末尾スラッシュを除去して正規化する
- */
 function normalizeSiteUrl(siteUrl) {
   const trimmed = siteUrl.trim();
   if (!trimmed || /[\u0000-\u001f\u007f]/.test(trimmed)) return "";
@@ -39,10 +28,6 @@ function normalizeSiteUrl(siteUrl) {
     return "";
   }
 }
-/**
- * 相対または絶対パスをサイト基準の安全な絶対 URL（`http:` / `https:`）へ解決する
- * （`javascript:` / `vbscript:` / `data:` / `mailto:` / プロトコル相対 `//` / 制御文字は空文字で拒否）
- */
 export function resolveSiteUrl(siteUrl, pathOrUrl) {
   const base = normalizeSiteUrl(siteUrl);
   const trimmed = pathOrUrl.trim();
@@ -67,7 +52,6 @@ export function resolveSiteUrl(siteUrl, pathOrUrl) {
       return "";
     }
   }
-  // `http:` / `https:` 以外の明示的スキーム（`javascript:`, `data:`, `vbscript:`, `mailto:` 等）を拒否
   if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(normalizedNoWs)) {
     return "";
   }
@@ -75,9 +59,6 @@ export function resolveSiteUrl(siteUrl, pathOrUrl) {
   const cleanPath = trimmed.startsWith("/") ? trimmed : `/${trimmed}`;
   return `${base}${cleanPath}`;
 }
-/**
- * 記事スラグから正規化された絶対記事 URL を組み立てる
- */
 export function resolveArticleUrl(siteMeta, slug) {
   const base = normalizeSiteUrl(siteMeta.siteUrl);
   const basePath = (siteMeta.articleBasePath ?? "/article")
@@ -93,17 +74,11 @@ export function resolveArticleUrl(siteMeta, slug) {
   const segments = [basePath, encodedSlug].filter((s) => s.length > 0);
   return segments.length > 0 ? `${base}/${segments.join("/")}` : `${base}/`;
 }
-/**
- * 日付値を ISO 8601 文字列へ変換する（不正時は undefined）
- */
 function toIsoDateString(value) {
   const ms = toArticleTimestamp(value);
-  if (ms <= 0) return undefined;
+  if (ms <= 0) return;
   return new Date(ms).toISOString();
 }
-/**
- * XML エスケープ済みの RSS 2.0 フィード XML 文字列を生成する
- */
 export function generateRssXml(siteMeta, articles, options) {
   const limit = Math.max(1, Math.floor(options?.limit ?? 20));
   const feedPath = options?.feedPath ?? "/rss.xml";
@@ -156,7 +131,8 @@ export function generateRssXml(siteMeta, articles, options) {
       lines.push(`      <category>${escapeXml(cat)}</category>`);
     }
     lines.push("    </item>");
-    return lines.join("\n");
+    return lines.join(`
+`);
   });
   const channelLines = [
     '<?xml version="1.0" encoding="UTF-8"?>',
@@ -172,11 +148,10 @@ export function generateRssXml(siteMeta, articles, options) {
     "  </channel>",
     "</rss>",
   ];
-  return `${channelLines.join("\n")}\n`;
+  return `${channelLines.join(`
+`)}
+`;
 }
-/**
- * サイトまたは記事ページ向けの OGP / Twitter Card / Canonical / JSON-LD メタデータを生成する
- */
 export function buildSeoMeta(siteMeta, article) {
   const siteUrl = normalizeSiteUrl(siteMeta.siteUrl);
   const twitterCard = siteMeta.twitterCard ?? "summary_large_image";

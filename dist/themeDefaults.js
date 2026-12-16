@@ -20,9 +20,7 @@ const SiteFooter = BarSiteFooter;
 const SiteHeader = BarSiteHeader;
 const SiteShell = BarSiteShell;
 const TagList = ChipTagList;
-/** 内蔵デフォルトテーマの識別子 */
 export const DEFAULT_THEME_ID = DEFAULT_SITE_THEME_ID;
-/** 内蔵デフォルトテーマ（BeerCSS ベース）の全 10 UI スロット */
 export const defaultBeerCssSlots = {
   SiteShell,
   SiteHeader,
@@ -35,7 +33,6 @@ export const defaultBeerCssSlots = {
   SearchBox,
   ReaderThemeToggle,
 };
-/** `@ankred/we-blog` 内蔵デフォルトテーマパッケージ（親テーマ） */
 export const defaultBeerCssTheme = {
   id: DEFAULT_THEME_ID,
   name: "BeerCSS Default",
@@ -46,14 +43,11 @@ export const defaultBeerCssTheme = {
   tokens: DEFAULT_BEERCSS_THEME_TOKENS,
   components: defaultBeerCssSlots,
 };
-/**
- * 内蔵デフォルトテーマ（`beercss-default`）を登録済みの新規テーマレジストリを生成する
- */
 export function createDefaultThemeRegistry() {
   return new WeBlogThemeRegistry(defaultBeerCssTheme);
 }
-/** 既定の共有テーマレジストリ */
 export const defaultThemeRegistry = createDefaultThemeRegistry();
+
 export {
   ArticleCard,
   ArticleDetailView,

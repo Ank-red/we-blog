@@ -1,15 +1,9 @@
 import { estimateReadingTimeMinutes, extractExcerpt } from "./markdown.js";
-/**
- * 記事の日付値を Unix ミリ秒へ変換する（不正・未設定時は 0）
- */
 export function toArticleTimestamp(value) {
   if (!value) return 0;
   const ms = value instanceof Date ? value.getTime() : Date.parse(value);
   return Number.isFinite(ms) ? ms : 0;
 }
-/**
- * 記事の日付値を YYYY-MM-DD 形式の文字列へ正規化する
- */
 export function formatArticleDate(value) {
   if (!value) return "";
   if (value instanceof Date) {
@@ -19,9 +13,6 @@ export function formatArticleDate(value) {
   }
   return value.trim();
 }
-/**
- * 記事配列からタグ一覧を正規化して取得する
- */
 function extractNormalizedTags(entry) {
   const rawTags = entry.data.tags;
   if (!Array.isArray(rawTags)) return [];
@@ -35,11 +26,7 @@ function extractNormalizedTags(entry) {
   }
   return result;
 }
-/** frontmatter の `flags` で非公開・下書きとして扱う値の一覧 */
 const UNPUBLISHED_FLAGS = new Set(["unlisted", "draft", "hidden"]);
-/**
- * 記事が下書き（公開ビルド除外対象）かを判定する
- */
 export function isDraftArticle(entry) {
   const rawDraft = entry.data.draft;
   if (rawDraft === true) return true;
@@ -56,9 +43,6 @@ export function isDraftArticle(entry) {
   }
   return false;
 }
-/**
- * 下書き除外と公開日降順ソートを適用した記事一覧を返す
- */
 export function filterAndSortArticles(articles, options) {
   const includeDrafts = options?.includeDrafts ?? false;
   const filtered = includeDrafts
@@ -71,9 +55,6 @@ export function filterAndSortArticles(articles, options) {
     return a.id.localeCompare(b.id, "ja");
   });
 }
-/**
- * 記事一覧から全タグと記事件数を集計し、件数降順・タグ名昇順で返す
- */
 export function getAllTags(articles, options) {
   const target = filterAndSortArticles(articles, options);
   const counts = new Map();
@@ -89,9 +70,6 @@ export function getAllTags(articles, options) {
       return a.tag.localeCompare(b.tag, "ja");
     });
 }
-/**
- * 指定タグを持つ記事を日付降順で抽出する
- */
 export function getArticlesByTag(articles, tag, options) {
   const normalized = tag.trim();
   if (!normalized) return [];
@@ -100,9 +78,6 @@ export function getArticlesByTag(articles, tag, options) {
     extractNormalizedTags(entry).includes(normalized),
   );
 }
-/**
- * 記事一覧から全カテゴリと記事件数を集計し、件数降順・カテゴリ名昇順で返す
- */
 export function getAllCategories(articles, options) {
   const target = filterAndSortArticles(articles, options);
   const counts = new Map();
@@ -119,9 +94,6 @@ export function getAllCategories(articles, options) {
       return a.category.localeCompare(b.category, "ja");
     });
 }
-/**
- * 指定カテゴリに属する記事を日付降順で抽出する
- */
 export function getArticlesByCategory(articles, category, options) {
   const normalized = category.trim();
   if (!normalized) return [];
@@ -132,9 +104,6 @@ export function getArticlesByCategory(articles, category, options) {
     return entryCategory === normalized;
   });
 }
-/**
- * 配列を指定件数・ページ番号でページネーション分割する
- */
 export function paginateArticles(articles, pageSize, page) {
   const safePageSize = Number.isFinite(pageSize)
     ? Math.max(1, Math.floor(pageSize))
@@ -155,9 +124,6 @@ export function paginateArticles(articles, pageSize, page) {
     hasNext: currentPage < totalPages,
   };
 }
-/**
- * 大量ページ時に先頭・末尾・現在ページ周辺を残し、2 ページ以上の区間を省略記号（`...`）へ集約する
- */
 export function buildPaginationItems(
   currentPage,
   totalPages,
@@ -172,7 +138,6 @@ export function buildPaginationItems(
   const safeSiblings = Number.isFinite(siblingCount)
     ? Math.max(0, Math.floor(siblingCount))
     : 1;
-  // 全件表示が十分にコンパクトな場合はそのまま展開
   const maxFullPages = safeSiblings * 2 + 5;
   if (safeTotal <= maxFullPages) {
     return Array.from({ length: safeTotal }, (_, idx) => ({
@@ -214,10 +179,6 @@ export function buildPaginationItems(
   items.push({ type: "page", page: safeTotal });
   return items;
 }
-/**
- * 指定スラグの前後記事を取得する
- * （`prev` は 1 つ古い記事、`next` は 1 つ新しい記事、既定で `draft: true` 除外済み）
- */
 export function getAdjacentArticles(articles, slug, options) {
   const sorted = filterAndSortArticles(articles, options);
   const index = sorted.findIndex((entry) => entry.id === slug);
@@ -229,15 +190,9 @@ export function getAdjacentArticles(articles, slug, options) {
     prev: index + 1 < sorted.length ? (sorted[index + 1] ?? null) : null,
   };
 }
-/**
- * 指定スラグの前後記事を取得する（`getAdjacentArticles` の別名）
- */
 export function getAdjacentPosts(articles, slug, options) {
   return getAdjacentArticles(articles, slug, options);
 }
-/**
- * タグとカテゴリの類似度に基づいて関連記事を抽出する
- */
 export function getRelatedArticles(articles, targetSlug, limit = 4, options) {
   if (limit <= 0) return [];
   const sorted = filterAndSortArticles(articles, options);
@@ -276,9 +231,6 @@ export function getRelatedArticles(articles, targetSlug, limit = 4, options) {
   });
   return scored.slice(0, limit).map((item) => item.entry);
 }
-/**
- * 記事配列からクライアント側軽量検索用のインデックスを構築する
- */
 export function buildSearchIndex(articles, options) {
   const sorted = filterAndSortArticles(articles, options);
   return sorted.map((entry) => {
@@ -314,9 +266,6 @@ export function buildSearchIndex(articles, options) {
     };
   });
 }
-/**
- * 検索インデックスからクエリ（空白区切り AND 検索）および任意タグで記事を絞り込む
- */
 export function searchArticles(index, query, tag) {
   const normalizedTag = tag?.trim() ?? "";
   const tokens = query

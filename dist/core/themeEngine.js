@@ -1,20 +1,11 @@
-/** 管理画面カスタム CSS 注入用の既定 `<style>` 要素 ID */
 export const DEFAULT_CUSTOM_CSS_ELEMENT_ID = "we-blog-cms-custom-css";
-/** 公開サイトカスタム CSS 注入用の既定 `<style>` 要素 ID */
 export const DEFAULT_SITE_CUSTOM_CSS_ELEMENT_ID = "we-blog-site-custom-css";
-/** 閲覧者向けカラーモード保存用の既定ストレージキー */
 export const DEFAULT_READER_THEME_STORAGE_KEY = "we_blog_reader_theme_mode";
-/** 内蔵デフォルト閲覧テーマ ID */
 export const DEFAULT_SITE_THEME_ID = "beercss-default";
-/** 既定のアクセントカラー */
 export const DEFAULT_PRIMARY_COLOR = "#6750a4";
-/** 既定のセカンダリカラー */
 export const DEFAULT_SECONDARY_COLOR = "#625b71";
-/** カスタム CSS の最大許容文字数 */
-export const MAX_CUSTOM_CSS_LENGTH = 65_536;
-/** CSS カスタムプロパティ（トークン）名の最大許容長を含む厳格パターン */
+export const MAX_CUSTOM_CSS_LENGTH = 65536;
 const CSS_TOKEN_NAME_PATTERN = /^--[a-zA-Z0-9_-]{1,64}$/;
-/** CSS トークン値の最大許容文字数 */
 const MAX_CSS_TOKEN_VALUE_LENGTH = 256;
 const CSS_ESCAPE_TOKEN_PATTERN =
   /\\(?:\r\n|\r|\n|\f)|\\([0-9a-fA-F]{1,6})(?:\r\n|[ \t\r\n\f])?|\\([^\r\n\f0-9a-fA-F])/g;
@@ -35,9 +26,6 @@ const DANGEROUS_CSS_RULES = [
 ];
 const DANGEROUS_DECODED_PROBE_PATTERN =
   /(?:javascript|vbscript|data)\s*:|@(?:import|charset|namespace)\b|(?<![a-zA-Z0-9_-])(?:expression|url|(?:-webkit-)?image-set|src)\s*\(|(?<![a-zA-Z0-9_-])(?:-moz-binding|behavior)\s*:|<\/?\s*(?:style|script|link|meta|iframe|object|embed)\b|<!--|-->/i;
-/**
- * HTML `<script>` 要素内へ埋め込む JSON 文字列の `<` / `>` / `&` / `\u2028` / `\u2029` を安全にエスケープする
- */
 export function serializeJsonForHtmlScript(value) {
   const serialized = JSON.stringify(value);
   if (serialized === undefined) return "null";
@@ -48,15 +36,9 @@ export function serializeJsonForHtmlScript(value) {
     .replace(/\u2028/g, "\\u2028")
     .replace(/\u2029/g, "\\u2029");
 }
-/**
- * CSS カスタムプロパティ名が安全な形式（`--[a-zA-Z0-9_-]{1,64}`）か検証する
- */
 export function isValidCssTokenName(name) {
   return CSS_TOKEN_NAME_PATTERN.test(name);
 }
-/**
- * CSS 変数トークン値から CSS インジェクション（`;` / `{` / `}` / `url(` / 制御文字等）を遮断して検証する
- */
 export function sanitizeCssTokenValue(rawValue) {
   if (typeof rawValue !== "string") return null;
   const trimmed = rawValue.trim();
@@ -102,7 +84,6 @@ export function sanitizeCssTokenValue(rawValue) {
   }
   return trimmed;
 }
-/** CSS コメント（未閉じコメント含む）を反復除去する */
 function stripCssComments(input) {
   let current = input;
   for (let pass = 0; pass < 8; pass += 1) {
@@ -112,7 +93,6 @@ function stripCssComments(input) {
   }
   return current;
 }
-/** CSS の行継続・16 進エスケープ（CRLF 終端含む）・非 16 進単文字エスケープを単一パスで復号する */
 function decodeCssEscapesForProbe(input) {
   return input.replace(CSS_ESCAPE_TOKEN_PATTERN, (_full, hex, single) => {
     if (hex !== undefined) {
@@ -120,8 +100,8 @@ function decodeCssEscapesForProbe(input) {
       if (
         !Number.isFinite(codePoint) ||
         codePoint <= 0 ||
-        codePoint > 0x10ffff ||
-        (codePoint >= 0xd800 && codePoint <= 0xdfff)
+        codePoint > 1114111 ||
+        (codePoint >= 55296 && codePoint <= 57343)
       ) {
         return "";
       }
@@ -133,7 +113,6 @@ function decodeCssEscapesForProbe(input) {
     return "";
   });
 }
-/** 複数行・文字列リテラル内セミコロン・括弧ネストを考慮して危険な `@import` / `@charset` / `@namespace` を除去する */
 function stripDangerousAtRules(input) {
   const pattern = /@(?:import|charset|namespace)\b/gi;
   let result = "";
@@ -192,7 +171,6 @@ function stripDangerousAtRules(input) {
   result += input.slice(cursor);
   return result;
 }
-/** 複数行にまたがる `-moz-binding:` / `behavior:` 宣言を安全に除去する */
 function stripDangerousDeclarations(input) {
   const pattern = /(?<![a-zA-Z0-9_-])(?:-moz-binding|behavior)\s*:/gi;
   let result = "";
@@ -240,7 +218,6 @@ function stripDangerousDeclarations(input) {
   result += input.slice(cursor);
   return result;
 }
-/** クォートとネスト括弧を考慮して危険な CSS 関数呼び出し（`expression` / `image-set` / `-webkit-image-set` / `src`）を無害化する */
 function stripFunctionCalls(input, pattern, replacement) {
   pattern.lastIndex = 0;
   let result = "";
@@ -283,7 +260,6 @@ function stripFunctionCalls(input, pattern, replacement) {
   result += input.slice(cursor);
   return result;
 }
-/** `url(...)` 呼び出しをクォート・括弧ネスト対応で検査し、`#fragment` と安全なラスタ base64 data URI 以外を `none` へ置換除去する */
 function sanitizeCssUrlCalls(input) {
   const pattern = /(?<![a-zA-Z0-9_-])url\s*\(/gi;
   let result = "";
@@ -360,9 +336,6 @@ function sanitizeCssUrlCalls(input) {
   result += input.slice(cursor);
   return result;
 }
-/**
- * 公開サイトテーマ設定の既定オブジェクトを生成する
- */
 export function createDefaultSiteThemeConfig() {
   return {
     activeThemeId: DEFAULT_SITE_THEME_ID,
@@ -381,9 +354,6 @@ export function createDefaultSiteThemeConfig() {
     enableMicroformats: true,
   };
 }
-/**
- * 任意の入力から公開サイトテーマ設定を安全な構造へ正規化する
- */
 export function normalizeSiteThemeConfig(raw) {
   const defaults = createDefaultSiteThemeConfig();
   if (!raw || typeof raw !== "object") {
@@ -437,7 +407,6 @@ export function normalizeSiteThemeConfig(raw) {
         : defaults.layout.showRelatedArticles,
     postsPerPage,
   };
-  // 旧形式（`urara.enableMicroformats`）で保存された設定も読み込めるようにする
   const legacy =
     "urara" in raw && raw.urara && typeof raw.urara === "object"
       ? raw.urara
@@ -459,17 +428,11 @@ export function normalizeSiteThemeConfig(raw) {
     enableMicroformats,
   };
 }
-/**
- * テーマモード設定と OS のダークモード設定から実際の適用モードを決定する
- */
 export function resolveThemeMode(mode, prefersDark) {
   if (mode === "dark") return "dark";
   if (mode === "light") return "light";
   return prefersDark ? "dark" : "light";
 }
-/**
- * 16 進数カラー文字列を `#rrggbb` 形式へ正規化する（不正値はフォールバックを返す）
- */
 export function normalizeHexColor(color, fallback = DEFAULT_PRIMARY_COLOR) {
   const trimmed = color?.trim() ?? "";
   if (/^#[0-9a-fA-F]{6}$/.test(trimmed)) {
@@ -483,7 +446,6 @@ export function normalizeHexColor(color, fallback = DEFAULT_PRIMARY_COLOR) {
   }
   return fallback.toLowerCase();
 }
-/** `#rrggbb` を RGB 数値へ分解する */
 function hexToRgb(hex) {
   const clean = normalizeHexColor(hex).slice(1);
   return {
@@ -492,14 +454,10 @@ function hexToRgb(hex) {
     b: Number.parseInt(clean.slice(4, 6), 16),
   };
 }
-/** RGB 数値を `#rrggbb` へ変換する */
 function rgbToHex(r, g, b) {
   const clamp = (n) => Math.min(255, Math.max(0, Math.round(n)));
-  return `#${[clamp(r), clamp(g), clamp(b)]
-    .map((v) => v.toString(16).padStart(2, "0"))
-    .join("")}`;
+  return `#${[clamp(r), clamp(g), clamp(b)].map((v) => v.toString(16).padStart(2, "0")).join("")}`;
 }
-/** 2 色を指定比率で線形補間する */
 function mixHex(baseHex, targetHex, ratio) {
   const a = hexToRgb(baseHex);
   const b = hexToRgb(targetHex);
@@ -509,7 +467,6 @@ function mixHex(baseHex, targetHex, ratio) {
     a.b + (b.b - a.b) * ratio,
   );
 }
-/** WCAG 相対輝度を計算する */
 function relativeLuminance(hex) {
   const { r, g, b } = hexToRgb(hex);
   const toLinear = (c) => {
@@ -518,13 +475,9 @@ function relativeLuminance(hex) {
   };
   return 0.2126 * toLinear(r) + 0.7152 * toLinear(g) + 0.0722 * toLinear(b);
 }
-/** 背景色に対して高コントラストな文字色（白または黒系）を返す */
 function pickContrastColor(backgroundHex) {
   return relativeLuminance(backgroundHex) > 0.42 ? "#1c1b1f" : "#ffffff";
 }
-/**
- * アクセントカラーと解決済みカラーモードから BeerCSS 5 互換の全 M3 テーマ変数マップを算出する
- */
 export function deriveThemePalette(primaryColor, resolvedMode, secondaryColor) {
   const seed = normalizeHexColor(primaryColor, DEFAULT_PRIMARY_COLOR);
   const secondarySeed = normalizeHexColor(
@@ -622,32 +575,24 @@ export function deriveThemePalette(primaryColor, resolvedMode, secondaryColor) {
     "--we-blog-secondary": secondary,
   };
 }
-/**
- * カスタム CSS（管理画面・公開サイト共通）から危険な構文（外部読み込み・style タグ脱出・スクリプト実行）を除去する
- */
 export function sanitizeCustomCss(rawCss) {
   if (!rawCss || typeof rawCss !== "string") return "";
   let working = rawCss.replace(/\0/g, "");
   if (working.length > MAX_CUSTOM_CSS_LENGTH) {
     working = working.slice(0, MAX_CUSTOM_CSS_LENGTH);
   }
-  // コメント除去・エスケープ復号検査・危険構文除去を固定点まで反復する
   for (let pass = 0; pass < 8; pass += 1) {
     const before = working;
-    // 1. CSS コメント除去（未閉じコメント含む）
     working = stripCssComments(working);
-    // 2. バックスラッシュエスケープ（行継続・16進・単文字）復号後に危険構文があれば無条件に復号版へ切替
     if (working.includes("\\")) {
       const decodedProbe = stripCssComments(decodeCssEscapesForProbe(working));
       if (DANGEROUS_DECODED_PROBE_PATTERN.test(decodedProbe)) {
         working = decodedProbe;
       }
     }
-    // 3. HTML コメント除去
     if (working.includes("<") || working.includes("-->")) {
       working = working.replace(/<!--|-->/g, "");
     }
-    // 4. 複数行対応の危険ディレクティブ・宣言・関数除去
     working = stripDangerousAtRules(working);
     working = stripDangerousDeclarations(working);
     working = stripFunctionCalls(
@@ -665,13 +610,10 @@ export function sanitizeCustomCss(rawCss) {
       /(?<![a-zA-Z0-9_-])src\s*\(/gi,
       "none",
     );
-    // 5. url(...) の厳格サニタイズ
     working = sanitizeCssUrlCalls(working);
-    // 6. 危険タグおよび javascript:/vbscript:/危険 data: スキーム除去
     for (const rule of DANGEROUS_CSS_RULES) {
       working = working.replace(rule.pattern, rule.replacement);
     }
-    // 7. 残存 `<` 除去（`<style>` 脱出の最終防衛線）
     if (working.includes("<")) {
       working = working.replace(/</g, "");
     }
@@ -681,19 +623,12 @@ export function sanitizeCustomCss(rawCss) {
   }
   return working.trim();
 }
-/**
- * パレット変数マップを対象要素用 `<style>` テキストへ構築する
- */
 function buildScopedPaletteCss(scopeAttrName, scopeValue, palette) {
   const declarations = Object.entries(palette)
     .map(([key, value]) => `${key}: ${value};`)
     .join(" ");
   return `[${scopeAttrName}="${scopeValue}"] { ${declarations} }`;
 }
-/**
- * 指定要素へ管理画面カラーモードクラス・BeerCSS 5 全変数・安全なカスタム CSS を適用する
- * （`customCss` による CSS 変数上書きを可能にするため、パレット `<style>` の直後に `customCss` `<style>` を配置する）
- */
 export function applyThemeToElement(element, config, options) {
   const prefersDark =
     options?.prefersDark ??
@@ -725,7 +660,6 @@ export function applyThemeToElement(element, config, options) {
   }
   const palette = deriveThemePalette(config.primaryColor, resolvedMode);
   if (doc) {
-    // 以前のインライン変数が残っていると customCss の変数上書きを阻害するため除去し、専用 <style> へ出力する
     for (const key of Object.keys(palette)) {
       element.style.removeProperty(key);
     }
@@ -736,7 +670,6 @@ export function applyThemeToElement(element, config, options) {
       palette,
     );
     upsertStyleElement(doc, varsStyleId, varsCss);
-    // customCss 用 <style> を必ず varsStyle の後ろへ配置して上書き優先度を保証する
     injectSanitizedCustomCss(doc, styleId, config.customCss);
   } else {
     for (const [key, value] of Object.entries(palette)) {
@@ -745,9 +678,6 @@ export function applyThemeToElement(element, config, options) {
   }
   return resolvedMode;
 }
-/**
- * `<head>` 内に指定 ID の `<style>` 要素を作成または末尾へ再配置・更新する
- */
 function upsertStyleElement(doc, styleId, cssText) {
   const existing = doc.getElementById(styleId);
   if (cssText) {
@@ -764,9 +694,6 @@ function upsertStyleElement(doc, styleId, cssText) {
     existing.remove();
   }
 }
-/**
- * サニタイズ済みカスタム CSS を `<head>` 内 `<style>` 要素へ注入・更新する
- */
 function injectSanitizedCustomCss(docOverride, styleId, rawCss) {
   const doc =
     docOverride ??
@@ -777,9 +704,6 @@ function injectSanitizedCustomCss(docOverride, styleId, rawCss) {
   const sanitized = sanitizeCustomCss(rawCss);
   upsertStyleElement(doc, styleId, sanitized);
 }
-/**
- * 公開サイト要素へカラーモード・解決済み BeerCSS 5 全変数・安全な公開サイト用カスタム CSS を適用する
- */
 export function applySiteThemeToElement(element, config, options) {
   const normalized = normalizeSiteThemeConfig(config);
   const prefersDark =
@@ -831,10 +755,6 @@ export function applySiteThemeToElement(element, config, options) {
   injectSanitizedCustomCss(doc, styleId, normalized.customCss);
   return resolvedMode;
 }
-/**
- * Astro 等の `<head>` に直接埋め込める FOUC 防止用テーマ初期化インラインスクリプトを生成する
- * （`</script>` 脱出防止のため `<` / `>` / `&` / `\u2028` / `\u2029` を安全にエスケープし、`<html>` と `<body>` の両方へ BeerCSS クラスを同期する）
- */
 export function buildReaderThemeInitScript(options) {
   const defaultMode =
     options?.defaultMode === "light" || options?.defaultMode === "dark"
@@ -846,9 +766,6 @@ export function buildReaderThemeInitScript(options) {
   const fallbackMode = serializeJsonForHtmlScript(defaultMode);
   return `(function(){try{var k=${storageKey};var m=localStorage.getItem(k)||${fallbackMode};if(m!=="light"&&m!=="dark"&&m!=="auto"){m=${fallbackMode};}var d=m==="dark"||(m==="auto"&&window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches);var a=function(el){if(!el)return;el.classList.toggle("dark",d);el.classList.toggle("light",!d);el.dataset.weBlogThemeMode=m;};a(document.documentElement);if(document.body){a(document.body);}else{document.addEventListener("DOMContentLoaded",function(){a(document.body);},{once:true});}}catch(_){}})();`;
 }
-/**
- * OS の `prefers-color-scheme` 変化を購読し、解除関数を返す
- */
 export function subscribeSystemColorScheme(onChange) {
   if (typeof globalThis.matchMedia !== "function") {
     return () => {};

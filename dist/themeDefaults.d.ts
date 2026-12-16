@@ -7,37 +7,37 @@ import {
 import ArticleDetailView from "./views/ArticleDetail.svelte";
 import ArticleListView from "./views/ArticleList.svelte";
 declare const PaginationNav: import("svelte").Component<
-  import("./index.js").WeBlogPaginationNavProps,
+  import("./core/themeRegistry.js").WeBlogPaginationNavProps,
   {},
   string
 >;
 declare const ReaderThemeToggle: import("svelte").Component<
-  import("./index.js").WeBlogReaderThemeToggleProps,
+  import("./core/themeRegistry.js").WeBlogReaderThemeToggleProps,
   {},
   string
 >;
 declare const SearchBox: import("svelte").Component<
-  import("./index.js").WeBlogSearchBoxProps,
+  import("./core/themeRegistry.js").WeBlogSearchBoxProps,
   {},
   string
 >;
 declare const SiteFooter: import("svelte").Component<
-  import("./index.js").WeBlogSiteFooterProps,
+  import("./core/themeRegistry.js").WeBlogSiteFooterProps,
   {},
   string
 >;
 declare const SiteHeader: import("svelte").Component<
-  import("./index.js").WeBlogSiteHeaderProps,
+  import("./core/themeRegistry.js").WeBlogSiteHeaderProps,
   {},
   string
 >;
 declare const SiteShell: import("svelte").Component<
-  import("./index.js").WeBlogSiteShellProps,
+  import("./core/themeRegistry.js").WeBlogSiteShellProps,
   {},
   string
 >;
 declare const TagList: import("svelte").Component<
-  import("./index.js").WeBlogTagListProps,
+  import("./core/themeRegistry.js").WeBlogTagListProps,
   {},
   string
 >;

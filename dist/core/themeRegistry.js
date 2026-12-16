@@ -6,7 +6,6 @@ import {
   normalizeHexColor,
   sanitizeCssTokenValue,
 } from "./themeEngine.js";
-/** 全標準スロット名の一覧 */
 export const WE_BLOG_THEME_SLOT_NAMES = [
   "SiteShell",
   "SiteHeader",
@@ -19,7 +18,6 @@ export const WE_BLOG_THEME_SLOT_NAMES = [
   "SearchBox",
   "ReaderThemeToggle",
 ];
-/** 内蔵デフォルトテーマ用の基準 CSS トークン */
 export const DEFAULT_BEERCSS_THEME_TOKENS = {
   "--we-blog-primary": DEFAULT_PRIMARY_COLOR,
   "--we-blog-on-primary": "#ffffff",
@@ -31,10 +29,6 @@ export const DEFAULT_BEERCSS_THEME_TOKENS = {
   "--we-blog-radius-card": "0.75rem",
   "--we-blog-radius-button": "9999px",
 };
-/**
- * テーマトークンオブジェクトを `style` 属性用の安全な CSS 宣言文字列へ変換する
- * （不正なカスタムプロパティ名・CSS インジェクション文字列はすべて除外）
- */
 export function themeTokensToStyleString(tokens) {
   if (!tokens) return "";
   const entries = [];
@@ -46,14 +40,6 @@ export function themeTokensToStyleString(tokens) {
   }
   return entries.join("; ");
 }
-/**
- * WordPress 子テーマ／テンプレート階層方式で最終的なコンポーネントとトークンを解決する純粋関数
- *
- * 優先順位:
- * 1. 最優先 (`"template"`): `templateOverrides`
- * 2. 第 2 優先 (`"theme"`): `activeTheme`（および `siteThemeConfig` のカラー設定）
- * 3. フォールバック (`"default"`): `defaultTheme`
- */
 export function resolveTheme(options) {
   const { defaultTheme, activeTheme, siteThemeConfig, templateOverrides } =
     options;
@@ -91,13 +77,10 @@ export function resolveTheme(options) {
       resolvedTokenSources[key] = layer;
     }
   };
-  // 第 3 層: デフォルトテーマ
   applyTokens(defaultTheme.tokens, "default");
-  // 第 2 層: 選択テーマパッケージ
   if (hasDistinctActiveTheme && activeTheme?.tokens) {
     applyTokens(activeTheme.tokens, "theme");
   }
-  // 第 2 層: 公開サイト設定で明示指定されたプライマリ/セカンダリカラー（厳格な HEX 検証のみ受理）
   const rawPrimary = siteThemeConfig?.primaryColor?.trim() ?? "";
   if (/^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(rawPrimary)) {
     resolvedTokens["--we-blog-primary"] = normalizeHexColor(
@@ -114,7 +97,6 @@ export function resolveTheme(options) {
     );
     resolvedTokenSources["--we-blog-secondary"] = "theme";
   }
-  // 第 1 層（最優先）: テンプレート側オーバーライド
   applyTokens(templateOverrides?.tokens, "template");
   const effectiveTheme = activeTheme ?? defaultTheme;
   return {
@@ -127,13 +109,10 @@ export function resolveTheme(options) {
     resolvedTokenSources,
   };
 }
-/** スロットごとの型安全な代入補助 */
 function assignSlot(target, slot, component) {
   target[slot] = component;
 }
-/**
- * 閲覧側テーマパッケージを登録・一覧取得・優先階層解決するレジストリクラス
- */
+
 export class WeBlogThemeRegistry {
   defaultTheme;
   themes = new Map();
@@ -141,7 +120,6 @@ export class WeBlogThemeRegistry {
     this.defaultTheme = defaultTheme;
     this.themes.set(defaultTheme.id, defaultTheme);
   }
-  /** テーマパッケージを登録（または同 ID を上書き）する */
   register(theme) {
     const id = theme.id.trim();
     if (!id) {
@@ -150,7 +128,6 @@ export class WeBlogThemeRegistry {
     this.themes.set(id, { ...theme, id });
     return this;
   }
-  /** 登録済みテーマパッケージを削除する（内蔵デフォルトテーマは削除不可） */
   unregister(themeId) {
     const id = themeId.trim();
     if (!id || id === this.defaultTheme.id) {
@@ -158,19 +135,14 @@ export class WeBlogThemeRegistry {
     }
     return this.themes.delete(id);
   }
-  /** 指定 ID のテーマパッケージを取得する */
   get(themeId) {
     const id = themeId.trim();
-    if (!id) return undefined;
+    if (!id) return;
     return this.themes.get(id);
   }
-  /** 登録されている全テーマパッケージを返す */
   list() {
     return Array.from(this.themes.values());
   }
-  /**
-   * 選択テーマ ID / `siteThemeConfig` / `templateOverrides` から最終テーマを解決する
-   */
   resolve(options) {
     const requestedId =
       options?.activeThemeId?.trim() ||

@@ -34,7 +34,6 @@
       apply(globalThis.document.querySelector(targetSelector));
       return;
     }
-    // BeerCSS 5 の body.dark / body.light と html.dark / html.light の双方へ一貫適用する
     apply(globalThis.document.documentElement);
     apply(globalThis.document.body);
   }
@@ -45,9 +44,7 @@
       if (saved === "auto" || saved === "light" || saved === "dark") {
         mode = saved;
       }
-    } catch {
-      // ストレージ利用不可環境では既定値を使用
-    }
+    } catch {}
     initialized = true;
     return subscribeSystemColorScheme((isDark) => {
       prefersDark = isDark;
@@ -64,9 +61,7 @@
     mode = next;
     try {
       globalThis.localStorage?.setItem(storageKey, next);
-    } catch {
-      // ストレージ書き込み不可時は画面内状態のみ更新
-    }
+    } catch {}
   }
 </script>
 

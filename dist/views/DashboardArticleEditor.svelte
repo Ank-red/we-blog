@@ -47,7 +47,7 @@
     const input = event.currentTarget;
     const files = input.files ? Array.from(input.files) : [];
     if (files.length > 0) {
-      void handleImageFiles(files, false);
+      handleImageFiles(files, false);
     }
     input.value = "";
   }
@@ -72,7 +72,7 @@
       ? Array.from(event.dataTransfer.files)
       : [];
     if (files.length > 0) {
-      void handleImageFiles(files, false);
+      handleImageFiles(files, false);
     }
   }
   function onEditorPaste(event) {
@@ -96,7 +96,7 @@
     }
     if (files.length > 0) {
       event.preventDefault();
-      void handleImageFiles(files, true);
+      handleImageFiles(files, true);
     }
   }
   function onDraftFieldInput() {

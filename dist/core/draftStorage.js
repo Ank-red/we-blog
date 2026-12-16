@@ -1,8 +1,6 @@
 import { sanitizeSecretFromText } from "./githubClient.js";
 import { extractExtraFrontmatter } from "./markdown.js";
-/** エディタ下書き自動保存用の既定ストレージキー */
 export const DEFAULT_DRAFT_STORAGE_KEY = "we_blog_editor_draft";
-/** 下書き保存時に決して含めてはならない機密キー名 */
 const FORBIDDEN_DRAFT_KEYS = new Set([
   "token",
   "pat",
@@ -16,7 +14,6 @@ const FORBIDDEN_DRAFT_KEYS = new Set([
   "refresh_token",
   "private_key",
 ]);
-/** グローバルストレージへ安全にアクセスする（SecurityError 等を捕捉） */
 function safeGetLocalStorage() {
   try {
     return typeof globalThis.localStorage !== "undefined"
@@ -26,9 +23,6 @@ function safeGetLocalStorage() {
     return null;
   }
 }
-/**
- * 下書き入力に保存する価値のある編集内容が含まれているか判定する
- */
 export function hasMeaningfulDraftContent(draft) {
   if (!draft) return false;
   if (draft.editingSha || draft.editingPath) return true;
@@ -51,9 +45,6 @@ export function hasMeaningfulDraftContent(draft) {
   const slug = draft.slug?.trim() ?? "";
   return Boolean(slug && slug !== "new-article");
 }
-/**
- * 任意の値（文字列・配列・ネストオブジェクト）から PAT / Bearer / Basic トークンおよび秘密キーを再帰的に除去・マスクする
- */
 function sanitizeUnknownValue(value, activeSecrets) {
   if (typeof value === "string") {
     return sanitizeSecretFromText(value, activeSecrets);
@@ -69,9 +60,6 @@ function sanitizeUnknownValue(value, activeSecrets) {
   }
   return value;
 }
-/**
- * オブジェクトから秘密フィールドとトークン文字列を再帰的に除外・マスクする
- */
 function stripSensitiveKeys(raw, activeSecrets) {
   const cleaned = {};
   for (const [key, value] of Object.entries(raw)) {
@@ -82,9 +70,6 @@ function stripSensitiveKeys(raw, activeSecrets) {
   }
   return cleaned;
 }
-/**
- * 任意入力から PAT を一切含まない安全な `WeBlogCmsDraft` を構築する
- */
 export function buildSafeCmsDraft(input, activeSecrets) {
   const cleanText = (value) => {
     const str = typeof value === "string" ? value : "";
@@ -123,10 +108,7 @@ export function buildSafeCmsDraft(input, activeSecrets) {
   }
   return draft;
 }
-/**
- * CMS エディタの下書きをブラウザストレージへ保存・復元・破棄するヘルパークラス
- * （PAT は保存対象外とし、誤混入も確実に除外する）
- */
+
 export class WeBlogDraftStorage {
   storageKey;
   storageRef;
@@ -135,7 +117,6 @@ export class WeBlogDraftStorage {
     this.storageRef =
       options?.storage !== undefined ? options.storage : safeGetLocalStorage();
   }
-  /** 保存済みの下書きを読み込む（不正・空データ・ストレージ例外時は `null`） */
   load() {
     let raw = null;
     try {
@@ -186,7 +167,6 @@ export class WeBlogDraftStorage {
       return null;
     }
   }
-  /** 編集中の下書きを保存する（PAT 文字列は除外） */
   save(input, activeSecrets) {
     if (!this.storageRef) return null;
     const safeDraft = buildSafeCmsDraft(input, activeSecrets);
@@ -201,12 +181,9 @@ export class WeBlogDraftStorage {
       return null;
     }
   }
-  /** 保存済みの下書きを削除する */
   clear() {
     try {
       this.storageRef?.removeItem(this.storageKey);
-    } catch {
-      // ストレージ利用不可時は無視
-    }
+    } catch {}
   }
 }
