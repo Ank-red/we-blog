@@ -94,7 +94,6 @@
     "prepublishOnly": "bun run build:exports && bunx @ankred/toolkit-dev@latest assert-stable",
     "preview": "bun --bun astro preview",
     "check": "bun run build:exports && bun --bun svelte-check --tsconfig ./tsconfig.json && bun check --no-script && bun fmt",
-    "check:ci": "bun --bun svelte-check --tsconfig ./tsconfig.json && bun check --no-script && bun fmt --check",
     "test": "bun test",
     "changelog": "ank-changelog",
     "release": "ank-release"

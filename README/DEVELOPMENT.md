@@ -14,7 +14,7 @@ bun install           # 依存関係のインストール
 bun update            # 依存パッケージの更新
 bun run build:exports # 公開用 dist/ を再生成（ESM / Runes / TS 除去済み .svelte / .d.ts）
 bun run check         # dist 再生成 + Svelte 検査 + 型チェック + 自動フォーマット
-bun run check:ci      # CI 同等検証（書き込みなし：svelte-check + bun check + bun fmt --check）
+bun run check      # CI 同等検証（書き込みなし：svelte-check + bun check + bun fmt --check）
 bun test              # ユニットテスト・dist/ 同期検証・全コンポーネントコンパイル検証
 bun run changelog     # README/CHANGELOG.md 生成
 bun run release pre --no-push # プレリリースバージョン更新（現在プレリリース限定運用）
@@ -23,7 +23,7 @@ bun run release pre --no-push # プレリリースバージョン更新（現在
 ### Bun ランタイム固定と `build` 非実行の理由
 
 - **Bun ランタイム固定 (`bun --bun`)**: Node.js が同居する CI 環境での `svelte-check` 起動差異を防ぐため、Svelte 検査は `bun --bun svelte-check --tsconfig ./tsconfig.json` で実行します。
-- **`bun run build` を CI 検証に含めない理由**: 本リポジトリは他サイトからインポートされる純粋なライブラリであり、スタンドアロンの Astro `src/pages/` を持ちません。公開成果物は `scripts/buildExports.ts` で `dist/` へ出力・Git 追跡し、CI（`.github/workflows/ci.yml`）の検証ゲートは `bun run check:ci` と `bun test`（`tests/exportsSync.test.ts` 含む）で完結させます。
+- **`bun run build` を CI 検証に含めない理由**: 本リポジトリは他サイトからインポートされる純粋なライブラリであり、スタンドアロンの Astro `src/pages/` を持ちません。公開成果物は `scripts/buildExports.ts` で `dist/` へ出力・Git 追跡し、CI（`.github/workflows/ci.yml`）の検証ゲートは `bun run check` と `bun test`（`tests/exportsSync.test.ts` 含む）で完結させます。
 
 ---
 
@@ -46,7 +46,7 @@ bun run release pre --no-push # プレリリースバージョン更新（現在
 
 ## 3. ブランチ・開発フロー
 
-1. **統合開発ブランチ**: 日常の開発・修正は `develop` ブランチへ集約し、全検証ゲート（`bun run check`・`bun run check:ci`・`bun test`）通過後に `origin/develop` へ push し、`develop` → `prime` の Pull Request を作成します。
+1. **統合開発ブランチ**: 日常の開発・修正は `develop` ブランチへ集約し、全検証ゲート（`bun run check`・`bun run check`・`bun test`）通過後に `origin/develop` へ push し、`develop` → `prime` の Pull Request を作成します。
 2. **コミット規約**:
    - 先頭に `Add: ` / `Change: ` / `Fix: ` / `Remove: ` / `Dev: ` のいずれかを付け、日本語 1 行で簡潔に記述します。
    - 論理単位ごとにコミットを分割し、すべての検証ゲート通過後に PR を作成します。
@@ -57,7 +57,7 @@ bun run release pre --no-push # プレリリースバージョン更新（現在
 
 本リポジトリは現在プレリリース限定運用中であり、`package.json` の `"private": true` を維持したままプレリリースのみを実施します（正式な npm 公開への昇格は承認後）。
 
-1. `develop` ブランチで実装・`bun run check`・`bun run check:ci`・`bun test` を通過させ、変更をコミットします。
+1. `develop` ブランチで実装・`bun run check`・`bun run check`・`bun test` を通過させ、変更をコミットします。
 2. クリーンな作業ツリーでプレリリースバージョンを更新します：
    ```bash
    bun run release pre --no-push

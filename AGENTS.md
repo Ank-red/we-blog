@@ -65,5 +65,5 @@
 
 コードを変更したら、完了報告前に以下がエラー・警告ゼロで通過することを確認する（純粋ライブラリのため `bun run build` は不要）：
 
-- 公開成果物同期・型・全 13 `.svelte`・フォーマットチェック: `bun run check`（CI 同等検証: `bun run check:ci`、`bun --bun svelte-check` 含む）
+- 公開成果物同期・型・全 13 `.svelte`・フォーマットチェック: `bun run check`（CI 同等検証: `bun run check`、`bun --bun svelte-check` 含む）
 - ユニットテスト・`dist/` 同期・コンポーネントコンパイル検証: `bun test`

@@ -39,7 +39,7 @@
 
 - `any` 型を使用しない（`unknown` と型ガードを用いる）。
 - Svelte 5 の `$state` Proxy を `structuredClone()` やストレージ／外部境界へ直接渡さず、必ず `$state.snapshot()` でプレーン値へ変換してから渡す。
-- 検証コマンドの Svelte 検査は `bun --bun svelte-check --tsconfig ./tsconfig.json` で Bun ランタイムを固定し、CI では `bun run check:ci` と `bun test` をエラー・警告ゼロで通過させる。
+- 検証コマンドの Svelte 検査は `bun --bun svelte-check --tsconfig ./tsconfig.json` で Bun ランタイムを固定し、CI では `bun run check` と `bun test` をエラー・警告ゼロで通過させる。
 - `alert()` / `confirm()` ではなく、画面内ステータス表示またはアクセシブルなダイアログ UI（`aria-modal`・Escape 閉じ対応）でフィードバックする。
 
 ### 汎用性・境界隔離
