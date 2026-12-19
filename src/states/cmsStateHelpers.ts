@@ -14,6 +14,7 @@ import {
 import type {
   WeBlogCmsArticleDetail,
   WeBlogCmsArticleSummary,
+  WeBlogCmsDraft,
   WeBlogCmsThemeConfig,
   WeBlogLocalDraftImage,
   WeBlogRepoConfig,
@@ -257,6 +258,50 @@ export function mapArticleToFormFields(
     cover: typeof article.data.cover === "string" ? article.data.cover : "",
     author: typeof article.data.author === "string" ? article.data.author : "",
     body: article.body,
+    extraFrontmatter: extra,
+    extraFrontmatterText: JSON.stringify(extra, null, 2),
+  };
+}
+
+/** 新規記事エディタの初期フォームフィールド群を生成する */
+export function createEmptyEditorFields() {
+  return {
+    slug: "new-article",
+    title: "",
+    date: getTodayIsoDate(),
+    updatedAt: "",
+    description: "",
+    category: "",
+    tagsInput: "",
+    draft: false,
+    cover: "",
+    author: "",
+    body: "",
+    extraFrontmatter: {} as Record<string, unknown>,
+    extraFrontmatterText: "{}",
+  };
+}
+
+/** 保存済み下書きをエディタフォーム用のフィールド群へ変換する */
+export function mapDraftToFormFields(pending: WeBlogCmsDraft) {
+  const extra = pending.extraFrontmatter
+    ? extractExtraFrontmatter(pending.extraFrontmatter)
+    : {};
+  const slug = pending.slug || "new-article";
+  return {
+    slug,
+    title: pending.title,
+    date: pending.date || getTodayIsoDate(),
+    updatedAt: pending.updatedAt,
+    description: pending.description,
+    category: pending.category,
+    tagsInput: pending.tagsInput,
+    draft:
+      pending.draft ||
+      isDraftArticle({ id: slug, data: { ...extra }, body: pending.body }),
+    cover: pending.cover,
+    author: pending.author,
+    body: pending.body,
     extraFrontmatter: extra,
     extraFrontmatterText: JSON.stringify(extra, null, 2),
   };

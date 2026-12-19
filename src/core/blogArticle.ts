@@ -1,3 +1,6 @@
+/**
+ * 記事の公開判定・一覧絞り込み・ページネーション・検索インデックス生成ロジック
+ */
 import { estimateReadingTimeMinutes, extractExcerpt } from "./markdown.ts";
 import type {
   WeBlogAdjacentArticles,

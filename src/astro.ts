@@ -1,3 +1,6 @@
+/**
+ * Astro Content Collections（`astro:content`）専用の記事取得アダプタ
+ */
 import { getCollection } from "astro:content";
 import {
   filterAndSortArticles,

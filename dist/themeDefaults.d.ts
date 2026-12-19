@@ -1,3 +1,6 @@
+/**
+ * 内蔵デフォルト閲覧テーマ（BeerCSS Default）のコンポーネント束と登録ヘルパー
+ */
 import ArticleCard from "./components/CardArticle.svelte";
 import {
   type WeBlogCompleteThemePackage,
