@@ -38,7 +38,7 @@ const TEST_REPO: WeBlogRepoConfig = {
   repo: "sample-blog",
   branch: "prime",
   contentDir: "content/article",
-  assetsDir: "public/images",
+  mediaDir: "public/images",
 };
 
 describe("we-blog: githubClient utilities & storage", () => {

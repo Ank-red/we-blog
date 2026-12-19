@@ -1,10 +1,15 @@
 import { filterAndSortArticles, toArticleTimestamp } from "./blogArticle.ts";
 import { extractExcerpt } from "./markdown.ts";
-import { serializeJsonForHtmlScript } from "./themeEngine.ts";
+import {
+  buildReaderThemeInitScript,
+  normalizeSiteThemeConfig,
+  serializeJsonForHtmlScript,
+} from "./themeEngine.ts";
 import type {
   WeBlogArticleEntry,
   WeBlogSeoMeta,
   WeBlogSiteMeta,
+  WeBlogSiteThemeConfig,
 } from "./types.ts";
 
 /** XML 1.0 で禁止されている制御文字・非文字（TAB/LF/CR は維持） */
@@ -336,5 +341,39 @@ export function buildSeoMeta(
     tags: tags.length > 0 ? tags : undefined,
     jsonLd,
     jsonLdJson: serializeJsonLd(jsonLd),
+  };
+}
+
+/** 公開ページ共通 `<head>` 生成に必要な計算済みコンテキスト */
+export interface WeBlogPageHeadContext {
+  pageTitle: string;
+  seo: WeBlogSeoMeta;
+  siteTheme: WeBlogSiteThemeConfig;
+  readerThemeInitScript: string;
+}
+
+/**
+ * サイトメタ・任意の記事・公開サイトテーマ設定から Astro レイアウト共通の `<head>` 情報を組み立てる
+ */
+export function resolvePageHeadContext(options: {
+  siteMeta: WeBlogSiteMeta;
+  siteTheme?: Partial<WeBlogSiteThemeConfig>;
+  title?: string;
+  article?: WeBlogArticleEntry;
+}): WeBlogPageHeadContext {
+  const seo = buildSeoMeta(options.siteMeta, options.article);
+  const pageTitle =
+    options.title && !options.article
+      ? `${options.title} | ${options.siteMeta.title}`
+      : seo.title;
+  const siteTheme = normalizeSiteThemeConfig(options.siteTheme);
+  const readerThemeInitScript = buildReaderThemeInitScript({
+    defaultMode: siteTheme.mode,
+  });
+  return {
+    pageTitle,
+    seo,
+    siteTheme,
+    readerThemeInitScript,
   };
 }

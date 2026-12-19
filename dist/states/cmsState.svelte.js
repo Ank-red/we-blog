@@ -5,8 +5,6 @@ import {
 } from "../core/draftStorage.js";
 import {
   DEFAULT_SITE_THEME_PATH,
-  encodeBytesToBase64,
-  MAX_IMAGE_UPLOAD_BYTES,
   sanitizeSecretFromText,
   WeBlogGithubClient,
 } from "../core/githubClient.js";
@@ -17,78 +15,22 @@ import {
   insertMarkdownAtCursor,
   renderSafeMarkdownPreview,
 } from "../core/markdown.js";
+import { createDefaultSiteThemeConfig } from "../core/themeEngine.js";
 import {
-  createDefaultSiteThemeConfig,
-  DEFAULT_PRIMARY_COLOR,
-  DEFAULT_SITE_THEME_ID,
-} from "../core/themeEngine.js";
-const DEFAULT_CMS_THEME = {
-  mode: "auto",
-  preset: "beercss",
-  primaryColor: DEFAULT_PRIMARY_COLOR,
-  customCss: "",
-};
-const DEFAULT_THEME_CHOICES = [
-  { id: DEFAULT_SITE_THEME_ID, name: "BeerCSS Default（内蔵デフォルト）" },
-];
-const DEFAULT_REPO_CONFIG = {
-  owner: "",
-  repo: "",
-  branch: "prime",
-  contentDir: "content/article",
-  assetsDir: "public/images",
-};
-export const DRAFT_IMAGE_PLACEHOLDER_PREFIX = "/__we-blog-draft-image__/";
-const SAFE_PREVIEW_IMAGE_MIMES = new Set([
-  "image/png",
-  "image/jpeg",
-  "image/jpg",
-  "image/gif",
-  "image/webp",
-  "image/avif",
-]);
-function getTodayIsoDate() {
-  return new Date().toISOString().slice(0, 10);
-}
-function formatDateField(value) {
-  if (!value) return "";
-  if (value instanceof Date) {
-    return Number.isFinite(value.getTime())
-      ? value.toISOString().slice(0, 10)
-      : "";
-  }
-  return value.trim();
-}
-function inferImageExtension(mimeType, rawName) {
-  const match = /\.(png|jpe?g|gif|webp|avif|svg)$/i.exec(rawName);
-  if (match?.[1]) return match[1].toLowerCase();
-  if (mimeType === "image/jpeg" || mimeType === "image/jpg") return "jpg";
-  if (mimeType === "image/webp") return "webp";
-  if (mimeType === "image/gif") return "gif";
-  if (mimeType === "image/avif") return "avif";
-  return "png";
-}
-function normalizeImageFileName(rawName, mimeType, fromPaste, counter) {
-  const cleaned = rawName.trim().replace(/[\\/]+/g, "-");
-  if (!fromPaste && cleaned && cleaned !== "image.png") {
-    return cleaned;
-  }
-  const now = new Date();
-  const stamp = [
-    now.getUTCFullYear(),
-    String(now.getUTCMonth() + 1).padStart(2, "0"),
-    String(now.getUTCDate()).padStart(2, "0"),
-    "-",
-    String(now.getUTCHours()).padStart(2, "0"),
-    String(now.getUTCMinutes()).padStart(2, "0"),
-    String(now.getUTCSeconds()).padStart(2, "0"),
-  ].join("");
-  const ext = inferImageExtension(mimeType, cleaned);
-  if (!cleaned || cleaned === "image.png" || fromPaste) {
-    return `pasted-${stamp}-${counter}.${ext}`;
-  }
-  return cleaned;
-}
+  createLocalDraftImage,
+  DEFAULT_CMS_THEME,
+  DEFAULT_REPO_CONFIG,
+  DEFAULT_THEME_CHOICES,
+  DRAFT_IMAGE_PLACEHOLDER_PREFIX,
+  filterCmsArticles,
+  getTodayIsoDate,
+  mapArticleToFormFields,
+  parseExtraFrontmatterText,
+  parseTagsInput,
+  readValidatedImageFile,
+} from "./cmsStateHelpers.js";
+
+export { DRAFT_IMAGE_PLACEHOLDER_PREFIX };
 
 export class CmsDashboardState {
   activeTab = $state("articles");
@@ -144,27 +86,8 @@ export class CmsDashboardState {
   pendingDraft = $state(null);
   draftSavedAt = $state("");
   localDraftImages = $state([]);
-  parsedTags = $derived.by(() => {
-    const seen = new Set();
-    const list = [];
-    for (const part of this.tagsInput.split(/[,、]/)) {
-      const cleaned = part.trim();
-      if (!cleaned || seen.has(cleaned)) continue;
-      seen.add(cleaned);
-      list.push(cleaned);
-    }
-    return list;
-  });
-  filteredArticles = $derived.by(() => {
-    const query = this.listQuery.trim().toLowerCase();
-    if (!query) return this.articles;
-    return this.articles.filter(
-      (item) =>
-        item.slug.toLowerCase().includes(query) ||
-        item.name.toLowerCase().includes(query) ||
-        item.path.toLowerCase().includes(query),
-    );
-  });
+  parsedTags = $derived(parseTagsInput(this.tagsInput));
+  filteredArticles = $derived(filterCmsArticles(this.articles, this.listQuery));
   localAssetUrlMap = $derived.by(() => {
     const map = {};
     for (const img of this.localDraftImages) {
@@ -225,15 +148,9 @@ export class CmsDashboardState {
     this.confirmDiscardFn =
       options?.confirmDiscard ?? ((message) => this.askDiscardConfirm(message));
     if (options?.repoConfig) {
-      this.repoConfig = {
-        ...DEFAULT_REPO_CONFIG,
-        ...options.repoConfig,
-      };
+      this.repoConfig = { ...DEFAULT_REPO_CONFIG, ...options.repoConfig };
     }
-    this.theme = {
-      ...DEFAULT_CMS_THEME,
-      ...options?.initialTheme,
-    };
+    this.theme = { ...DEFAULT_CMS_THEME, ...options?.initialTheme };
     if (options?.siteThemePath?.trim()) {
       this.setSiteThemePath(options.siteThemePath.trim());
     }
@@ -279,9 +196,7 @@ export class CmsDashboardState {
     resolve?.(confirmed);
   }
   async guardUnsavedChanges(actionLabel, force) {
-    if (force || !this.hasUnsavedChanges) {
-      return true;
-    }
+    if (force || !this.hasUnsavedChanges) return true;
     const confirmed = await this.confirmDiscardFn(
       `未保存の変更があります。編集内容を破棄して${actionLabel}しますか？`,
     );
@@ -305,22 +220,36 @@ export class CmsDashboardState {
       this.draftSaveTimer = null;
     }
   }
+  applyEditorFields(fields) {
+    this.slug = fields.slug;
+    this.title = fields.title;
+    this.date = fields.date;
+    this.updatedAt = fields.updatedAt;
+    this.description = fields.description;
+    this.category = fields.category;
+    this.tagsInput = fields.tagsInput;
+    this.draft = fields.draft;
+    this.cover = fields.cover;
+    this.author = fields.author;
+    this.body = fields.body;
+    this.extraFrontmatter = fields.extraFrontmatter;
+    this.extraFrontmatterText = fields.extraFrontmatterText;
+    this.extraFrontmatterError = "";
+  }
   dispose() {
     this.clearDraftTimer();
     this.resolveDiscardConfirm(false);
   }
   hydrate(options) {
-    const injectedRepo = {
+    this.repoConfig = this.client.loadRepoConfig({
       ...DEFAULT_REPO_CONFIG,
       ...this.repoConfig,
       ...options?.repoConfig,
-    };
-    this.repoConfig = this.client.loadRepoConfig(injectedRepo);
-    const injectedTheme = {
+    });
+    this.theme = this.client.loadTheme({
       ...this.theme,
       ...options?.initialTheme,
-    };
-    this.theme = this.client.loadTheme(injectedTheme);
+    });
     if (options?.siteThemePath?.trim()) {
       this.setSiteThemePath(options.siteThemePath.trim());
     }
@@ -400,17 +329,13 @@ export class CmsDashboardState {
     this.setStatus("保存されているトークンを削除しました", "info");
   }
   updateTheme(patch) {
-    this.theme = {
-      ...this.theme,
-      ...patch,
-    };
+    this.theme = { ...this.theme, ...patch };
     this.client.saveTheme($state.snapshot(this.theme));
   }
   setSiteThemePath(nextPath) {
     const normalizedNext = nextPath.trim();
-    const normalizedCurrent = this.siteThemePath.trim();
     const hasChanged =
-      normalizedNext !== normalizedCurrent ||
+      normalizedNext !== this.siteThemePath.trim() ||
       (this.loadedSiteThemePath !== undefined &&
         normalizedNext !== this.loadedSiteThemePath);
     this.siteThemePath = nextPath;
@@ -421,18 +346,12 @@ export class CmsDashboardState {
     }
   }
   updateSiteTheme(patch) {
-    this.siteTheme = {
-      ...this.siteTheme,
-      ...patch,
-    };
+    this.siteTheme = { ...this.siteTheme, ...patch };
   }
   updateSiteThemeLayout(patch) {
     this.siteTheme = {
       ...this.siteTheme,
-      layout: {
-        ...this.siteTheme.layout,
-        ...patch,
-      },
+      layout: { ...this.siteTheme.layout, ...patch },
     };
   }
   async fetchSiteThemeConfig() {
@@ -456,9 +375,7 @@ export class CmsDashboardState {
         this.token,
         requestedPath,
       );
-      if (this.siteThemePath.trim() !== requestedTrimmed) {
-        return;
-      }
+      if (this.siteThemePath.trim() !== requestedTrimmed) return;
       if (result.ok && result.config) {
         this.siteTheme = result.config;
         this.siteThemeSha = result.sha;
@@ -490,11 +407,10 @@ export class CmsDashboardState {
       "info",
     );
     try {
-      const snapshot = $state.snapshot(this.siteTheme);
       const result = await this.client.saveSiteThemeConfig(
         $state.snapshot(this.repoConfig),
         this.token,
-        snapshot,
+        $state.snapshot(this.siteTheme),
         {
           path: targetPath,
           sha: this.siteThemeSha,
@@ -505,9 +421,7 @@ export class CmsDashboardState {
       this.setSiteThemeStatus(result.message, kind);
       this.setStatus(result.message, kind);
       if (result.ok && this.siteThemePath.trim() === requestedTrimmed) {
-        if (result.sha) {
-          this.siteThemeSha = result.sha;
-        }
+        if (result.sha) this.siteThemeSha = result.sha;
         this.isSiteThemeDefault = false;
         this.loadedSiteThemePath = (result.path || requestedTrimmed).trim();
         this.siteThemeCommitMessage = "";
@@ -586,9 +500,7 @@ export class CmsDashboardState {
       [this.token],
     );
     this.draftSavedAt = saved?.savedAt ?? "";
-    if (saved) {
-      this.pendingDraft = null;
-    }
+    if (saved) this.pendingDraft = null;
     return saved;
   }
   scheduleDraftAutoSave() {
@@ -611,30 +523,28 @@ export class CmsDashboardState {
     this.clearDraftTimer();
     this.editingSha = pending.editingSha;
     this.editingPath = pending.editingPath;
-    this.slug = pending.slug || "new-article";
-    this.title = pending.title;
-    this.date = pending.date || getTodayIsoDate();
-    this.updatedAt = pending.updatedAt;
-    this.description = pending.description;
-    this.category = pending.category;
-    this.tagsInput = pending.tagsInput;
-    this.cover = pending.cover;
-    this.author = pending.author;
-    this.body = pending.body;
     this.commitMessage = pending.commitMessage;
     const extra = pending.extraFrontmatter
       ? extractExtraFrontmatter(pending.extraFrontmatter)
       : {};
-    this.extraFrontmatter = extra;
-    this.extraFrontmatterText = JSON.stringify(extra, null, 2);
-    this.extraFrontmatterError = "";
-    this.draft =
-      pending.draft ||
-      isDraftArticle({
-        id: this.slug,
-        data: { ...extra },
-        body: this.body,
-      });
+    const slug = pending.slug || "new-article";
+    this.applyEditorFields({
+      slug,
+      title: pending.title,
+      date: pending.date || getTodayIsoDate(),
+      updatedAt: pending.updatedAt,
+      description: pending.description,
+      category: pending.category,
+      tagsInput: pending.tagsInput,
+      draft:
+        pending.draft ||
+        isDraftArticle({ id: slug, data: { ...extra }, body: pending.body }),
+      cover: pending.cover,
+      author: pending.author,
+      body: pending.body,
+      extraFrontmatter: extra,
+      extraFrontmatterText: JSON.stringify(extra, null, 2),
+    });
     this.draftSavedAt = pending.savedAt;
     this.pendingDraft = null;
     this.activeTab = "editor";
@@ -650,34 +560,17 @@ export class CmsDashboardState {
   }
   updateExtraFrontmatterText(rawText) {
     this.extraFrontmatterText = rawText;
-    const trimmed = rawText.trim();
-    if (!trimmed) {
-      this.extraFrontmatter = {};
-      this.extraFrontmatterError = "";
-      this.scheduleDraftAutoSave();
+    const parsed = parseExtraFrontmatterText(rawText, this.slug);
+    if (!parsed.ok) {
+      this.extraFrontmatterError = parsed.message;
       return;
     }
-    try {
-      const parsed = JSON.parse(trimmed);
-      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-        this.extraFrontmatterError =
-          "拡張 frontmatter は JSON オブジェクト形式で記述してください";
-        return;
-      }
-      const nextExtra = extractExtraFrontmatter(parsed);
-      this.extraFrontmatter = nextExtra;
-      if (
-        !this.draft &&
-        isDraftArticle({ id: this.slug, data: { ...nextExtra } })
-      ) {
-        this.draft = true;
-      }
-      this.extraFrontmatterError = "";
-      this.scheduleDraftAutoSave();
-    } catch {
-      this.extraFrontmatterError =
-        "拡張 frontmatter の JSON 構文が正しくありません";
+    this.extraFrontmatter = parsed.extra;
+    if (!this.draft && parsed.shouldForceDraft) {
+      this.draft = true;
     }
+    this.extraFrontmatterError = "";
+    this.scheduleDraftAutoSave();
   }
   async startNewArticle(options) {
     if (!(await this.guardUnsavedChanges("新規記事を作成", options?.force))) {
@@ -686,21 +579,22 @@ export class CmsDashboardState {
     this.clearDraftTimer();
     this.editingSha = undefined;
     this.editingPath = undefined;
-    this.slug = "new-article";
-    this.title = "";
-    this.date = getTodayIsoDate();
-    this.updatedAt = "";
-    this.description = "";
-    this.category = "";
-    this.tagsInput = "";
-    this.draft = false;
-    this.cover = "";
-    this.author = "";
-    this.body = "";
     this.commitMessage = "";
-    this.extraFrontmatter = {};
-    this.extraFrontmatterText = "{}";
-    this.extraFrontmatterError = "";
+    this.applyEditorFields({
+      slug: "new-article",
+      title: "",
+      date: getTodayIsoDate(),
+      updatedAt: "",
+      description: "",
+      category: "",
+      tagsInput: "",
+      draft: false,
+      cover: "",
+      author: "",
+      body: "",
+      extraFrontmatter: {},
+      extraFrontmatterText: "{}",
+    });
     this.localDraftImages = [];
     this.markEditorClean();
     this.activeTab = "editor";
@@ -728,39 +622,11 @@ export class CmsDashboardState {
         this.setStatus(result.message, "error");
         return false;
       }
-      const article = result.article;
       this.clearDraftTimer();
-      this.editingSha = article.sha;
-      this.editingPath = article.path;
-      this.slug = article.slug;
-      this.title =
-        typeof article.data.title === "string" ? article.data.title : "";
-      this.date = formatDateField(article.data.date) || getTodayIsoDate();
-      this.updatedAt = formatDateField(article.data.updatedAt);
-      this.description =
-        typeof article.data.description === "string"
-          ? article.data.description
-          : "";
-      this.category =
-        typeof article.data.category === "string" ? article.data.category : "";
-      this.tagsInput = Array.isArray(article.data.tags)
-        ? article.data.tags.join(", ")
-        : "";
-      this.draft = isDraftArticle({
-        id: article.slug,
-        data: article.data,
-        body: article.body,
-      });
-      this.cover =
-        typeof article.data.cover === "string" ? article.data.cover : "";
-      this.author =
-        typeof article.data.author === "string" ? article.data.author : "";
-      this.body = article.body;
+      this.editingSha = result.article.sha;
+      this.editingPath = result.article.path;
       this.commitMessage = "";
-      const extra = extractExtraFrontmatter(article.data);
-      this.extraFrontmatter = extra;
-      this.extraFrontmatterText = JSON.stringify(extra, null, 2);
-      this.extraFrontmatterError = "";
+      this.applyEditorFields(mapArticleToFormFields(result.article));
       this.localDraftImages = [];
       this.markEditorClean();
       this.activeTab = "editor";
@@ -814,52 +680,33 @@ export class CmsDashboardState {
     return updated.cursor;
   }
   async attachOrUploadImageFile(file, selectionStart, selectionEnd, options) {
-    if (file.size === 0) {
-      this.setStatus("空の画像ファイルは添付できません", "error");
-      return null;
-    }
-    if (file.size > MAX_IMAGE_UPLOAD_BYTES) {
-      this.setStatus(
-        "画像ファイルサイズが上限（10 MB）を超えているため添付できません",
-        "error",
-      );
-      return null;
-    }
     this.pasteCounter += 1;
-    const fileName = normalizeImageFileName(
-      file.name,
-      file.type,
+    const loaded = await readValidatedImageFile(
+      file,
       Boolean(options?.fromPaste),
       this.pasteCounter,
     );
-    const alt = fileName.replace(/\.[^.]+$/, "");
-    const bytes = new Uint8Array(await file.arrayBuffer());
-    if (bytes.byteLength === 0) {
-      this.setStatus("空の画像ファイルは添付できません", "error");
-      return null;
-    }
-    if (bytes.byteLength > MAX_IMAGE_UPLOAD_BYTES) {
-      this.setStatus(
-        "画像ファイルサイズが上限（10 MB）を超えているため添付できません",
-        "error",
-      );
+    if (!loaded.ok) {
+      this.setStatus(loaded.message, "error");
       return null;
     }
     if (this.isSaved && this.hasRepoConfig) {
       this.isUploadingImage = true;
-      this.setStatus(`画像 (${fileName}) をアップロードしています...`, "info");
+      this.setStatus(
+        `画像 (${loaded.fileName}) をアップロードしています...`,
+        "info",
+      );
       try {
         const result = await this.client.uploadImage(
           $state.snapshot(this.repoConfig),
           this.token,
-          fileName,
-          bytes,
+          loaded.fileName,
+          loaded.bytes,
         );
         this.setStatus(result.message, result.ok ? "success" : "error");
         if (result.ok) {
-          const snippet = `![${alt}](${result.markdownPath})`;
           return this.insertSnippetAtCursor(
-            snippet,
+            `![${loaded.alt}](${result.markdownPath})`,
             selectionStart,
             selectionEnd,
             { ensureNewlines: true },
@@ -870,34 +717,21 @@ export class CmsDashboardState {
         this.isUploadingImage = false;
       }
     }
-    const id = `local-${Date.now()}-${this.pasteCounter}`;
-    const placeholderPath = `/__we-blog-draft-image__/${id}/${encodeURIComponent(fileName)}`;
-    const mimeLower = file.type.toLowerCase();
-    const previewUrl = SAFE_PREVIEW_IMAGE_MIMES.has(mimeLower)
-      ? `data:${mimeLower};base64,${encodeBytesToBase64(bytes)}`
-      : "";
-    this.localDraftImages = [
-      ...this.localDraftImages,
-      {
-        id,
-        fileName,
-        alt,
-        mimeType: mimeLower || "application/octet-stream",
-        size: bytes.byteLength,
-        placeholderPath,
-        previewUrl,
-        bytes,
-      },
-    ];
-    const snippet = `![${alt}](${placeholderPath})`;
+    const draftImg = createLocalDraftImage(
+      loaded.fileName,
+      file.type,
+      loaded.bytes,
+      this.pasteCounter,
+    );
+    this.localDraftImages = [...this.localDraftImages, draftImg];
     const nextCursor = this.insertSnippetAtCursor(
-      snippet,
+      `![${draftImg.alt}](${draftImg.placeholderPath})`,
       selectionStart,
       selectionEnd,
       { ensureNewlines: true },
     );
     this.setStatus(
-      `画像 (${fileName}) をローカル下書きに添付しました。GitHub 認証後に一括アップロードできます`,
+      `画像 (${draftImg.fileName}) をローカル下書きに添付しました。GitHub 認証後に一括アップロードできます`,
       "info",
     );
     return nextCursor;
@@ -965,9 +799,8 @@ export class CmsDashboardState {
     }
     if (!this.canSubmit) {
       this.setStatus(
-        this.extraFrontmatterError
-          ? this.extraFrontmatterError
-          : "リポジトリ設定・トークン・ファイル名・タイトルを入力してください",
+        this.extraFrontmatterError ||
+          "リポジトリ設定・トークン・ファイル名・タイトルを入力してください",
         "error",
       );
       return;
@@ -999,9 +832,7 @@ export class CmsDashboardState {
       );
       this.setStatus(result.message, result.ok ? "success" : "error");
       if (result.ok) {
-        if (result.sha) {
-          this.editingSha = result.sha;
-        }
+        if (result.sha) this.editingSha = result.sha;
         this.editingPath = result.path;
         this.commitMessage = "";
         this.clearDraftTimer();

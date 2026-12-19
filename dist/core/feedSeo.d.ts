@@ -2,6 +2,7 @@ import type {
   WeBlogArticleEntry,
   WeBlogSeoMeta,
   WeBlogSiteMeta,
+  WeBlogSiteThemeConfig,
 } from "./types.js";
 /**
  * XML 1.0 禁止制御文字を除去し、XML 特殊文字を実体参照へエスケープする
@@ -48,3 +49,19 @@ export declare function buildSeoMeta(
   siteMeta: WeBlogSiteMeta,
   article?: WeBlogArticleEntry,
 ): WeBlogSeoMeta;
+/** 公開ページ共通 `<head>` 生成に必要な計算済みコンテキスト */
+export interface WeBlogPageHeadContext {
+  pageTitle: string;
+  seo: WeBlogSeoMeta;
+  siteTheme: WeBlogSiteThemeConfig;
+  readerThemeInitScript: string;
+}
+/**
+ * サイトメタ・任意の記事・公開サイトテーマ設定から Astro レイアウト共通の `<head>` 情報を組み立てる
+ */
+export declare function resolvePageHeadContext(options: {
+  siteMeta: WeBlogSiteMeta;
+  siteTheme?: Partial<WeBlogSiteThemeConfig>;
+  title?: string;
+  article?: WeBlogArticleEntry;
+}): WeBlogPageHeadContext;

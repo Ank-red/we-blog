@@ -8,9 +8,7 @@ export interface WeBlogRepoConfig {
   branch?: string;
   /** 記事 Markdown の格納ディレクトリ（既定: `"content/article"`） */
   contentDir?: string;
-  /** 画像アセットの格納ディレクトリ（後方互換エイリアス・既定: `"public/images"`） */
-  assetsDir?: string;
-  /** 画像メディアの格納ディレクトリ（指定時は `assetsDir` より優先） */
+  /** 画像メディアの格納ディレクトリ（既定: `"public/images"`） */
   mediaDir?: string;
   /** Markdown 埋め込み時に使用する公開 URL パスプレフィックス（例: `"/images"`） */
   mediaPublicPath?: string;
@@ -30,11 +28,6 @@ export interface WeBlogCmsThemeConfig {
   /** カスタム CSS（任意） */
   customCss?: string;
 }
-/**
- * 管理画面テーマ設定（後方互換エイリアス）
- * @deprecated 新規コードでは `WeBlogCmsThemeConfig` を使用してください
- */
-export type WeBlogThemeConfig = WeBlogCmsThemeConfig;
 /** 公開サイトのレイアウト表示設定 */
 export interface WeBlogSiteThemeLayoutConfig {
   /** 読了目安時間を表示するか */
@@ -73,17 +66,21 @@ export interface WeBlogNavLink {
   href: string;
   external?: boolean;
 }
-/** 公開サイトテーマ設定取得結果 */
-export interface WeBlogGetSiteThemeResult {
+/** 全 API 操作結果の共通ジェネリック基底型 */
+export type WeBlogOperationResult<TExtra extends object = object> = {
   ok: boolean;
+  message: string;
+  /** GitHub API の HTTP ステータスコード */
+  status?: number;
+} & TExtra;
+/** 公開サイトテーマ設定取得結果 */
+export type WeBlogGetSiteThemeResult = WeBlogOperationResult<{
   path: string;
   config?: WeBlogSiteThemeConfig;
   sha?: string;
   /** リポジトリ未作成により既定値へフォールバックした場合 `true` */
   isDefault?: boolean;
-  message: string;
-  status?: number;
-}
+}>;
 /** 公開サイトテーマ設定保存オプション */
 export interface WeBlogSaveSiteThemeOptions {
   /** 保存先リポジトリ内パス（既定: `"content/site-theme.json"`） */
@@ -94,13 +91,10 @@ export interface WeBlogSaveSiteThemeOptions {
   commitMessage?: string;
 }
 /** 公開サイトテーマ設定保存結果 */
-export interface WeBlogSaveSiteThemeResult {
-  ok: boolean;
+export type WeBlogSaveSiteThemeResult = WeBlogOperationResult<{
   path: string;
   sha?: string;
-  message: string;
-  status?: number;
-}
+}>;
 /** Astro Content Collections 側の標準記事データ契約 */
 export interface WeBlogArticleData {
   /** 記事タイトル */
@@ -171,31 +165,24 @@ export interface WeBlogPublishInput {
   commitMessage?: string;
 }
 /** 記事投稿・更新結果 */
-export interface WeBlogPublishResult {
-  ok: boolean;
+export type WeBlogPublishResult = WeBlogOperationResult<{
   path: string;
-  message: string;
   /** 更新後の最新 Blob SHA（成功時） */
   sha?: string;
   /** 既存ファイルとの衝突により保存を中止した場合 `true` */
   conflict?: boolean;
   /** 新規作成衝突時に検出された既存ファイルの Blob SHA（任意） */
   existingSha?: string;
-  /** GitHub API の HTTP ステータスコード */
-  status?: number;
-}
+}>;
 /** GitHub リポジトリ接続確認結果 */
-export interface WeBlogConnectionResult {
-  ok: boolean;
-  message: string;
+export type WeBlogConnectionResult = WeBlogOperationResult<{
   defaultBranch?: string;
   permissions?: {
     push?: boolean;
     pull?: boolean;
     admin?: boolean;
   };
-  status?: number;
-}
+}>;
 /** CMS 記事一覧に表示する記事サマリー */
 export interface WeBlogCmsArticleSummary {
   /** ファイル名（拡張子あり） */
@@ -221,29 +208,19 @@ export interface WeBlogCmsArticleDetail {
   body: string;
 }
 /** CMS 記事一覧取得結果 */
-export interface WeBlogListArticlesResult {
-  ok: boolean;
+export type WeBlogListArticlesResult = WeBlogOperationResult<{
   items: WeBlogCmsArticleSummary[];
-  message: string;
-  status?: number;
-}
+}>;
 /** CMS 個別記事取得結果 */
-export interface WeBlogGetArticleResult {
-  ok: boolean;
+export type WeBlogGetArticleResult = WeBlogOperationResult<{
   article?: WeBlogCmsArticleDetail;
-  message: string;
-  status?: number;
-}
+}>;
 /** 記事削除結果 */
-export interface WeBlogDeleteResult {
-  ok: boolean;
+export type WeBlogDeleteResult = WeBlogOperationResult<{
   path: string;
-  message: string;
-  status?: number;
-}
+}>;
 /** 画像アップロード結果 */
-export interface WeBlogUploadImageResult {
-  ok: boolean;
+export type WeBlogUploadImageResult = WeBlogOperationResult<{
   path: string;
   /** Markdown 記事内から参照しやすいパス */
   markdownPath: string;
@@ -251,15 +228,11 @@ export interface WeBlogUploadImageResult {
   downloadUrl?: string;
   /** 同名画像ファイル衝突時に `true` */
   conflict?: boolean;
-  message: string;
-  status?: number;
-}
+}>;
 /** 画像アップロードオプション */
 export interface WeBlogUploadImageOptions {
-  /** 画像保存先ディレクトリ（指定時は `assetsDir` より優先） */
+  /** 画像保存先ディレクトリ（既定: `"public/images"`） */
   mediaDir?: string;
-  /** 後方互換用アセットディレクトリ */
-  assetsDir?: string;
   /** Markdown 埋め込み時の公開パスプレフィックス */
   mediaPublicPath?: string;
   /** コミットメッセージ */
@@ -304,16 +277,14 @@ export interface WeBlogArticleListOptions {
   /** 下書き記事（`draft: true`）を含めるか（既定: `false`） */
   includeDrafts?: boolean;
 }
+/** タグ／カテゴリ等のファセット集計結果の共通ジェネリック型 */
+export type WeBlogFacetCount<TKey extends string> = Record<TKey, string> & {
+  count: number;
+};
 /** タグと記事数の集計結果 */
-export interface WeBlogTagCount {
-  tag: string;
-  count: number;
-}
+export type WeBlogTagCount = WeBlogFacetCount<"tag">;
 /** カテゴリと記事数の集計結果 */
-export interface WeBlogCategoryCount {
-  category: string;
-  count: number;
-}
+export type WeBlogCategoryCount = WeBlogFacetCount<"category">;
 /** ページネーション計算結果 */
 export interface WeBlogPaginatedResult<T = WeBlogArticleEntry> {
   items: T[];
