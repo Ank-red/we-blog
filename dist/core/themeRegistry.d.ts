@@ -1,3 +1,6 @@
+/**
+ * 公開サイトテーマ登録レジストリと 3 層オーバーライド解決（template > theme > default）
+ */
 import type { Component, Snippet } from "svelte";
 import type {
   WeBlogAdjacentArticles,

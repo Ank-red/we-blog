@@ -1,8 +1,25 @@
+/**
+ * We-Blog テーマ設定の正規化・M3 カラーパレット生成・DOM 適用エンジン
+ */
+import {
+  isValidCssTokenName,
+  MAX_CUSTOM_CSS_LENGTH,
+  sanitizeCssTokenValue,
+  sanitizeCustomCss,
+  serializeJsonForHtmlScript,
+} from "./themeCssSanitizer.js";
 import type {
   WeBlogCmsThemeConfig,
   WeBlogSiteThemeConfig,
   WeBlogThemeMode,
 } from "./types.js";
+export {
+  isValidCssTokenName,
+  MAX_CUSTOM_CSS_LENGTH,
+  sanitizeCssTokenValue,
+  sanitizeCustomCss,
+  serializeJsonForHtmlScript,
+};
 /** 管理画面カスタム CSS 注入用の既定 `<style>` 要素 ID */
 export declare const DEFAULT_CUSTOM_CSS_ELEMENT_ID = "we-blog-cms-custom-css";
 /** 公開サイトカスタム CSS 注入用の既定 `<style>` 要素 ID */
@@ -17,22 +34,6 @@ export declare const DEFAULT_SITE_THEME_ID = "beercss-default";
 export declare const DEFAULT_PRIMARY_COLOR = "#6750a4";
 /** 既定のセカンダリカラー */
 export declare const DEFAULT_SECONDARY_COLOR = "#625b71";
-/** カスタム CSS の最大許容文字数 */
-export declare const MAX_CUSTOM_CSS_LENGTH = 65536;
-/**
- * HTML `<script>` 要素内へ埋め込む JSON 文字列の `<` / `>` / `&` / `\u2028` / `\u2029` を安全にエスケープする
- */
-export declare function serializeJsonForHtmlScript(value: unknown): string;
-/**
- * CSS カスタムプロパティ名が安全な形式（`--[a-zA-Z0-9_-]{1,64}`）か検証する
- */
-export declare function isValidCssTokenName(name: string): boolean;
-/**
- * CSS 変数トークン値から CSS インジェクション（`;` / `{` / `}` / `url(` / 制御文字等）を遮断して検証する
- */
-export declare function sanitizeCssTokenValue(
-  rawValue: string | undefined,
-): string | null;
 /**
  * 公開サイトテーマ設定の既定オブジェクトを生成する
  */
@@ -65,10 +66,6 @@ export declare function deriveThemePalette(
   resolvedMode: "light" | "dark",
   secondaryColor?: string,
 ): Record<string, string>;
-/**
- * カスタム CSS（管理画面・公開サイト共通）から危険な構文（外部読み込み・style タグ脱出・スクリプト実行）を除去する
- */
-export declare function sanitizeCustomCss(rawCss: string | undefined): string;
 /**
  * 指定要素へ管理画面カラーモードクラス・BeerCSS 5 全変数・安全なカスタム CSS を適用する
  * （`customCss` による CSS 変数上書きを可能にするため、パレット `<style>` の直後に `customCss` `<style>` を配置する）

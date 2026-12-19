@@ -1,3 +1,6 @@
+/**
+ * CMS エディタ下書きの `localStorage` 自動保存・復元・秘密情報マスク管理
+ */
 import {
   type KeyValueStorage,
   sanitizeSecretFromText,

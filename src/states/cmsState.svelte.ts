@@ -1,7 +1,6 @@
 /**
  * We-Blog 軽量ブラウザ CMS のリアクティブ状態管理（Svelte 5 Runes）
  */
-import { isDraftArticle } from "../core/blogArticle.ts";
 import {
   DEFAULT_DRAFT_STORAGE_KEY,
   WeBlogDraftStorage,
@@ -14,7 +13,6 @@ import {
 import {
   estimateReadingTimeMinutes,
   extractExcerpt,
-  extractExtraFrontmatter,
   insertMarkdownAtCursor,
   renderSafeMarkdownPreview,
 } from "../core/markdown.ts";
@@ -32,7 +30,18 @@ import type {
   WeBlogThemePreset,
 } from "../core/types.ts";
 import {
-  createLocalDraftImage,
+  attachOrUploadImageFileAction,
+  confirmDeleteArticleAction,
+  fetchArticleListAction,
+  fetchSiteThemeConfigAction,
+  openArticleAction,
+  saveSiteThemeConfigAction,
+  submitArticleAction,
+  testConnectionAction,
+  uploadLocalDraftImagesAction,
+} from "./cmsStateActions.ts";
+import {
+  createEmptyEditorFields,
   DEFAULT_CMS_THEME,
   DEFAULT_REPO_CONFIG,
   DEFAULT_THEME_CHOICES,
@@ -40,9 +49,9 @@ import {
   filterCmsArticles,
   getTodayIsoDate,
   mapArticleToFormFields,
+  mapDraftToFormFields,
   parseExtraFrontmatterText,
   parseTagsInput,
-  readValidatedImageFile,
   type CmsSiteThemeChoice,
   type CmsTabId,
 } from "./cmsStateHelpers.ts";
@@ -494,135 +503,92 @@ export class CmsDashboardState {
     };
   }
 
+  private getSiteThemeDeps() {
+    return {
+      client: this.client,
+      getRepoConfig: () => $state.snapshot(this.repoConfig),
+      getSiteTheme: () => $state.snapshot(this.siteTheme),
+      setLoadedPath: (v: string | undefined) => {
+        this.loadedSiteThemePath = v;
+      },
+      setStatus: (m: string, k?: "info" | "success" | "error") =>
+        this.setStatus(m, k),
+      setSiteThemeStatus: (m: string, k?: "info" | "success" | "error") =>
+        this.setSiteThemeStatus(m, k),
+    };
+  }
+
+  private getImageDeps() {
+    return {
+      client: this.client,
+      getRepoConfig: () => $state.snapshot(this.repoConfig),
+      nextPasteCounter: () => ++this.pasteCounter,
+      setStatus: (m: string, k?: "info" | "success" | "error") =>
+        this.setStatus(m, k),
+      scheduleDraftAutoSave: () => this.scheduleDraftAutoSave(),
+      insertSnippetAtCursor: (
+        s: string,
+        a?: number,
+        b?: number,
+        o?: { ensureNewlines?: boolean },
+      ) => this.insertSnippetAtCursor(s, a, b, o),
+    };
+  }
+
+  private getArticleDeps() {
+    return {
+      client: this.client,
+      getRepoConfig: () => $state.snapshot(this.repoConfig),
+      getExtraFrontmatter: () => $state.snapshot(this.extraFrontmatter),
+      setStatus: (m: string, k?: "info" | "success" | "error") =>
+        this.setStatus(m, k),
+      fetchSiteThemeConfig: () => this.fetchSiteThemeConfig(),
+      onArticleLoaded: (
+        article: Parameters<typeof mapArticleToFormFields>[0],
+      ) => {
+        this.clearDraftTimer();
+        this.editingSha = article.sha;
+        this.editingPath = article.path;
+        this.commitMessage = "";
+        this.applyEditorFields(mapArticleToFormFields(article));
+        this.localDraftImages = [];
+        this.markEditorClean();
+        this.activeTab = "editor";
+      },
+      onArticlePublished: (
+        path: string | undefined,
+        sha: string | undefined,
+      ) => {
+        if (sha) this.editingSha = sha;
+        this.editingPath = path;
+        this.commitMessage = "";
+        this.clearDraftTimer();
+        this.draftStorage.clear();
+        this.pendingDraft = null;
+        this.draftSavedAt = "";
+        this.markEditorClean();
+      },
+    };
+  }
+
   /** リポジトリから公開サイトテーマ設定 JSON を読み込む */
   async fetchSiteThemeConfig(): Promise<void> {
-    if (!this.isSaved || !this.hasRepoConfig) {
-      this.setSiteThemeStatus(
-        "公開サイトテーマ設定を読み込むにはリポジトリ設定とトークンが必要です",
-        "error",
-      );
-      return;
-    }
-    const requestedPath = this.siteThemePath;
-    const requestedTrimmed = requestedPath.trim();
-    this.isLoadingSiteTheme = true;
-    this.setSiteThemeStatus(
-      `公開サイトテーマ設定 (${requestedPath}) を読み込んでいます...`,
-      "info",
-    );
-    try {
-      const result = await this.client.getSiteThemeConfig(
-        $state.snapshot(this.repoConfig),
-        this.token,
-        requestedPath,
-      );
-      if (this.siteThemePath.trim() !== requestedTrimmed) return;
-      if (result.ok && result.config) {
-        this.siteTheme = result.config;
-        this.siteThemeSha = result.sha;
-        this.isSiteThemeDefault = result.isDefault === true;
-        this.loadedSiteThemePath = result.sha
-          ? (result.path || requestedTrimmed).trim()
-          : undefined;
-        this.setSiteThemeStatus(result.message, "info");
-      } else {
-        this.setSiteThemeStatus(result.message, "error");
-      }
-    } finally {
-      this.isLoadingSiteTheme = false;
-    }
+    await fetchSiteThemeConfigAction(this, this.getSiteThemeDeps());
   }
 
   /** 公開サイトテーマ設定 JSON をリポジトリへ保存する */
   async saveSiteThemeConfig(): Promise<void> {
-    if (!this.isSaved || !this.hasRepoConfig) {
-      const msg =
-        "公開サイトテーマ設定を保存するにはリポジトリ設定とトークンが必要です";
-      this.setSiteThemeStatus(msg, "error");
-      this.setStatus(msg, "error");
-      return;
-    }
-    const targetPath = this.siteThemePath;
-    const requestedTrimmed = targetPath.trim();
-    this.isSavingSiteTheme = true;
-    this.setSiteThemeStatus(
-      `公開サイトテーマ設定 (${targetPath}) を GitHub へ保存しています...`,
-      "info",
-    );
-    try {
-      const result = await this.client.saveSiteThemeConfig(
-        $state.snapshot(this.repoConfig),
-        this.token,
-        $state.snapshot(this.siteTheme),
-        {
-          path: targetPath,
-          sha: this.siteThemeSha,
-          commitMessage: this.siteThemeCommitMessage || undefined,
-        },
-      );
-      const kind = result.ok ? "success" : "error";
-      this.setSiteThemeStatus(result.message, kind);
-      this.setStatus(result.message, kind);
-      if (result.ok && this.siteThemePath.trim() === requestedTrimmed) {
-        if (result.sha) this.siteThemeSha = result.sha;
-        this.isSiteThemeDefault = false;
-        this.loadedSiteThemePath = (result.path || requestedTrimmed).trim();
-        this.siteThemeCommitMessage = "";
-      }
-    } finally {
-      this.isSavingSiteTheme = false;
-    }
+    await saveSiteThemeConfigAction(this, this.getSiteThemeDeps());
   }
 
   /** 対象リポジトリへの接続・認証テストを実行する */
   async testConnection(): Promise<void> {
-    this.isCheckingConnection = true;
-    this.connectionMessage = "接続を確認しています...";
-    try {
-      const result = await this.client.verifyConnection(
-        $state.snapshot(this.repoConfig),
-        this.token,
-      );
-      const safeMessage = sanitizeSecretFromText(result.message, [this.token]);
-      this.connectionStatus = result.ok ? "connected" : "error";
-      this.connectionMessage = safeMessage;
-      this.setStatus(safeMessage, result.ok ? "success" : "error");
-      if (result.ok) {
-        this.client.saveRepoConfig($state.snapshot(this.repoConfig));
-        await Promise.all([
-          this.fetchArticleList(),
-          this.fetchSiteThemeConfig(),
-        ]);
-      }
-    } finally {
-      this.isCheckingConnection = false;
-    }
+    await testConnectionAction(this, this.getArticleDeps());
   }
 
   /** リポジトリの記事一覧を取得する */
   async fetchArticleList(): Promise<void> {
-    if (!this.isSaved || !this.hasRepoConfig) {
-      this.setStatus(
-        "記事一覧を取得するにはリポジトリ設定とトークンが必要です",
-        "error",
-      );
-      return;
-    }
-    this.isLoadingList = true;
-    try {
-      const result = await this.client.listArticles(
-        $state.snapshot(this.repoConfig),
-        this.token,
-      );
-      if (result.ok) {
-        this.articles = result.items;
-        this.setStatus(result.message, "info");
-      } else {
-        this.setStatus(result.message, "error");
-      }
-    } finally {
-      this.isLoadingList = false;
-    }
+    await fetchArticleListAction(this, this.getArticleDeps());
   }
 
   /** 現在の編集内容を即時 `localStorage` へ下書き保存する（PAT は絶対に含めない） */
@@ -678,27 +644,7 @@ export class CmsDashboardState {
     this.editingSha = pending.editingSha;
     this.editingPath = pending.editingPath;
     this.commitMessage = pending.commitMessage;
-    const extra = pending.extraFrontmatter
-      ? extractExtraFrontmatter(pending.extraFrontmatter)
-      : {};
-    const slug = pending.slug || "new-article";
-    this.applyEditorFields({
-      slug,
-      title: pending.title,
-      date: pending.date || getTodayIsoDate(),
-      updatedAt: pending.updatedAt,
-      description: pending.description,
-      category: pending.category,
-      tagsInput: pending.tagsInput,
-      draft:
-        pending.draft ||
-        isDraftArticle({ id: slug, data: { ...extra }, body: pending.body }),
-      cover: pending.cover,
-      author: pending.author,
-      body: pending.body,
-      extraFrontmatter: extra,
-      extraFrontmatterText: JSON.stringify(extra, null, 2),
-    });
+    this.applyEditorFields(mapDraftToFormFields(pending));
     this.draftSavedAt = pending.savedAt;
     this.pendingDraft = null;
     this.activeTab = "editor";
@@ -740,21 +686,7 @@ export class CmsDashboardState {
     this.editingSha = undefined;
     this.editingPath = undefined;
     this.commitMessage = "";
-    this.applyEditorFields({
-      slug: "new-article",
-      title: "",
-      date: getTodayIsoDate(),
-      updatedAt: "",
-      description: "",
-      category: "",
-      tagsInput: "",
-      draft: false,
-      cover: "",
-      author: "",
-      body: "",
-      extraFrontmatter: {},
-      extraFrontmatterText: "{}",
-    });
+    this.applyEditorFields(createEmptyEditorFields());
     this.localDraftImages = [];
     this.markEditorClean();
     this.activeTab = "editor";
@@ -775,32 +707,7 @@ export class CmsDashboardState {
     ) {
       return false;
     }
-    this.isLoadingArticle = true;
-    this.setStatus(`記事 (${summary.name}) を読み込んでいます...`, "info");
-    try {
-      const result = await this.client.getArticle(
-        $state.snapshot(this.repoConfig),
-        this.token,
-        summary.path,
-      );
-      if (!result.ok || !result.article) {
-        this.setStatus(result.message, "error");
-        return false;
-      }
-
-      this.clearDraftTimer();
-      this.editingSha = result.article.sha;
-      this.editingPath = result.article.path;
-      this.commitMessage = "";
-      this.applyEditorFields(mapArticleToFormFields(result.article));
-      this.localDraftImages = [];
-      this.markEditorClean();
-      this.activeTab = "editor";
-      this.setStatus(result.message, "success");
-      return true;
-    } finally {
-      this.isLoadingArticle = false;
-    }
+    return openArticleAction(this, this.getArticleDeps(), summary);
   }
 
   /** 削除確認モーダルを開く */
@@ -816,28 +723,7 @@ export class CmsDashboardState {
 
   /** 選択中の記事を削除する */
   async confirmDeleteArticle(): Promise<void> {
-    const target = this.deleteTarget;
-    if (!target || this.isDeleting) return;
-    this.isDeleting = true;
-    try {
-      const result = await this.client.deleteArticle(
-        $state.snapshot(this.repoConfig),
-        this.token,
-        target.path,
-        target.sha,
-      );
-      this.setStatus(result.message, result.ok ? "success" : "error");
-      if (result.ok) {
-        if (this.editingPath === target.path) {
-          this.editingSha = undefined;
-          this.editingPath = undefined;
-        }
-        this.deleteTarget = null;
-        await this.fetchArticleList();
-      }
-    } finally {
-      this.isDeleting = false;
-    }
+    await confirmDeleteArticleAction(this, this.getArticleDeps());
   }
 
   /** 本文の指定カーソル位置へスニペットを挿入し、自動保存をトリガする */
@@ -866,63 +752,14 @@ export class CmsDashboardState {
     selectionEnd?: number,
     options?: { fromPaste?: boolean },
   ): Promise<number | null> {
-    this.pasteCounter += 1;
-    const loaded = await readValidatedImageFile(
+    return attachOrUploadImageFileAction(
+      this,
+      this.getImageDeps(),
       file,
-      Boolean(options?.fromPaste),
-      this.pasteCounter,
-    );
-    if (!loaded.ok) {
-      this.setStatus(loaded.message, "error");
-      return null;
-    }
-
-    if (this.isSaved && this.hasRepoConfig) {
-      this.isUploadingImage = true;
-      this.setStatus(
-        `画像 (${loaded.fileName}) をアップロードしています...`,
-        "info",
-      );
-      try {
-        const result = await this.client.uploadImage(
-          $state.snapshot(this.repoConfig),
-          this.token,
-          loaded.fileName,
-          loaded.bytes,
-        );
-        this.setStatus(result.message, result.ok ? "success" : "error");
-        if (result.ok) {
-          return this.insertSnippetAtCursor(
-            `![${loaded.alt}](${result.markdownPath})`,
-            selectionStart,
-            selectionEnd,
-            { ensureNewlines: true },
-          );
-        }
-        return null;
-      } finally {
-        this.isUploadingImage = false;
-      }
-    }
-
-    const draftImg = createLocalDraftImage(
-      loaded.fileName,
-      file.type,
-      loaded.bytes,
-      this.pasteCounter,
-    );
-    this.localDraftImages = [...this.localDraftImages, draftImg];
-    const nextCursor = this.insertSnippetAtCursor(
-      `![${draftImg.alt}](${draftImg.placeholderPath})`,
       selectionStart,
       selectionEnd,
-      { ensureNewlines: true },
+      options,
     );
-    this.setStatus(
-      `画像 (${draftImg.fileName}) をローカル下書きに添付しました。GitHub 認証後に一括アップロードできます`,
-      "info",
-    );
-    return nextCursor;
   }
 
   /** 後方互換: ファイル選択ボタンからの画像アップロード／添付 */
@@ -943,109 +780,11 @@ export class CmsDashboardState {
 
   /** 認証設定後に未アップロードのローカル下書き画像を GitHub へ一括アップロードし本文パスを置換する */
   async uploadLocalDraftImages(): Promise<void> {
-    if (!this.isSaved || !this.hasRepoConfig) {
-      this.setStatus(
-        "画像を一括アップロードするにはリポジトリ設定とトークンを保存してください",
-        "error",
-      );
-      return;
-    }
-    if (this.localDraftImages.length === 0) return;
-
-    this.isUploadingImage = true;
-    const remaining: WeBlogLocalDraftImage[] = [];
-    let uploadedCount = 0;
-
-    try {
-      for (const item of this.localDraftImages) {
-        const result = await this.client.uploadImage(
-          $state.snapshot(this.repoConfig),
-          this.token,
-          item.fileName,
-          item.bytes,
-        );
-        if (result.ok) {
-          uploadedCount += 1;
-          this.body = this.body
-            .split(item.placeholderPath)
-            .join(result.markdownPath);
-          if (this.cover === item.placeholderPath) {
-            this.cover = result.markdownPath;
-          }
-        } else {
-          remaining.push(item);
-          this.setStatus(result.message, "error");
-        }
-      }
-      this.localDraftImages = remaining;
-      if (uploadedCount > 0) {
-        this.scheduleDraftAutoSave();
-        this.setStatus(
-          `${uploadedCount} 件のローカル下書き画像を GitHub へアップロードし本文を更新しました`,
-          remaining.length === 0 ? "success" : "info",
-        );
-      }
-    } finally {
-      this.isUploadingImage = false;
-    }
+    await uploadLocalDraftImagesAction(this, this.getImageDeps());
   }
 
   /** GitHub Contents API へ記事を作成（または SHA 指定で上書き更新）する */
   async submitArticle(): Promise<void> {
-    if (this.hasUnresolvedDraftImages) {
-      this.setStatus(
-        "本文またはカバー画像に未アップロードの仮画像パス（/__we-blog-draft-image__/）が残っています。先に「GitHub へ一括アップロード」を実行するか仮パスを削除してください",
-        "error",
-      );
-      return;
-    }
-    if (!this.canSubmit) {
-      this.setStatus(
-        this.extraFrontmatterError ||
-          "リポジトリ設定・トークン・ファイル名・タイトルを入力してください",
-        "error",
-      );
-      return;
-    }
-    this.isSubmitting = true;
-    this.setStatus("GitHub へ記事を送信しています...", "info");
-    try {
-      const result = await this.client.publishArticle(
-        $state.snapshot(this.repoConfig),
-        this.token,
-        {
-          slug: this.slug,
-          path: this.isEditingExisting ? this.editingPath : undefined,
-          title: this.title,
-          date: this.date,
-          mode: this.isEditingExisting ? "update" : "create",
-          updatedAt: this.updatedAt || undefined,
-          description: this.description || undefined,
-          category: this.category || undefined,
-          tags: this.parsedTags,
-          draft: this.draft,
-          cover: this.cover || undefined,
-          author: this.author || undefined,
-          extraFrontmatter: $state.snapshot(this.extraFrontmatter),
-          body: this.body,
-          sha: this.editingSha,
-          commitMessage: this.commitMessage || undefined,
-        },
-      );
-      this.setStatus(result.message, result.ok ? "success" : "error");
-      if (result.ok) {
-        if (result.sha) this.editingSha = result.sha;
-        this.editingPath = result.path;
-        this.commitMessage = "";
-        this.clearDraftTimer();
-        this.draftStorage.clear();
-        this.pendingDraft = null;
-        this.draftSavedAt = "";
-        this.markEditorClean();
-        await this.fetchArticleList();
-      }
-    } finally {
-      this.isSubmitting = false;
-    }
+    await submitArticleAction(this, this.getArticleDeps());
   }
 }

@@ -1,6 +1,7 @@
 import type {
   WeBlogCmsArticleDetail,
   WeBlogCmsArticleSummary,
+  WeBlogCmsDraft,
   WeBlogCmsThemeConfig,
   WeBlogLocalDraftImage,
   WeBlogRepoConfig,
@@ -92,6 +93,38 @@ export interface CmsEditorFormFields {
 export declare function mapArticleToFormFields(
   article: WeBlogCmsArticleDetail,
 ): CmsEditorFormFields;
+/** 新規記事エディタの初期フォームフィールド群を生成する */
+export declare function createEmptyEditorFields(): {
+  slug: string;
+  title: string;
+  date: string;
+  updatedAt: string;
+  description: string;
+  category: string;
+  tagsInput: string;
+  draft: boolean;
+  cover: string;
+  author: string;
+  body: string;
+  extraFrontmatter: Record<string, unknown>;
+  extraFrontmatterText: string;
+};
+/** 保存済み下書きをエディタフォーム用のフィールド群へ変換する */
+export declare function mapDraftToFormFields(pending: WeBlogCmsDraft): {
+  slug: string;
+  title: string;
+  date: string;
+  updatedAt: string;
+  description: string;
+  category: string;
+  tagsInput: string;
+  draft: boolean;
+  cover: string;
+  author: string;
+  body: string;
+  extraFrontmatter: Record<string, unknown>;
+  extraFrontmatterText: string;
+};
 /** 拡張 frontmatter JSON テキストを検証・パースする */
 export declare function parseExtraFrontmatterText(
   rawText: string,

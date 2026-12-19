@@ -1,3 +1,6 @@
+/**
+ * We-Blog 軽量ブラウザ CMS のリアクティブ状態管理（Svelte 5 Runes）
+ */
 import { WeBlogDraftStorage } from "../core/draftStorage.js";
 import { WeBlogGithubClient } from "../core/githubClient.js";
 import type {
@@ -160,6 +163,9 @@ export declare class CmsDashboardState {
   updateSiteTheme(patch: Partial<Omit<WeBlogSiteThemeConfig, "layout">>): void;
   /** 公開サイトテーマ設定のレイアウト表示項目を更新する */
   updateSiteThemeLayout(patch: Partial<WeBlogSiteThemeLayoutConfig>): void;
+  private getSiteThemeDeps;
+  private getImageDeps;
+  private getArticleDeps;
   /** リポジトリから公開サイトテーマ設定 JSON を読み込む */
   fetchSiteThemeConfig(): Promise<void>;
   /** 公開サイトテーマ設定 JSON をリポジトリへ保存する */

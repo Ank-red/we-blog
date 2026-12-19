@@ -174,6 +174,46 @@ export function mapArticleToFormFields(article) {
     extraFrontmatterText: JSON.stringify(extra, null, 2),
   };
 }
+export function createEmptyEditorFields() {
+  return {
+    slug: "new-article",
+    title: "",
+    date: getTodayIsoDate(),
+    updatedAt: "",
+    description: "",
+    category: "",
+    tagsInput: "",
+    draft: false,
+    cover: "",
+    author: "",
+    body: "",
+    extraFrontmatter: {},
+    extraFrontmatterText: "{}",
+  };
+}
+export function mapDraftToFormFields(pending) {
+  const extra = pending.extraFrontmatter
+    ? extractExtraFrontmatter(pending.extraFrontmatter)
+    : {};
+  const slug = pending.slug || "new-article";
+  return {
+    slug,
+    title: pending.title,
+    date: pending.date || getTodayIsoDate(),
+    updatedAt: pending.updatedAt,
+    description: pending.description,
+    category: pending.category,
+    tagsInput: pending.tagsInput,
+    draft:
+      pending.draft ||
+      isDraftArticle({ id: slug, data: { ...extra }, body: pending.body }),
+    cover: pending.cover,
+    author: pending.author,
+    body: pending.body,
+    extraFrontmatter: extra,
+    extraFrontmatterText: JSON.stringify(extra, null, 2),
+  };
+}
 export function parseExtraFrontmatterText(rawText, slug) {
   const trimmed = rawText.trim();
   if (!trimmed) {

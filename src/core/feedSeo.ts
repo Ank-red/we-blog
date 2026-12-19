@@ -1,3 +1,6 @@
+/**
+ * RSS XML / サイトマップ / SEO メタタグ・JSON-LD・FOUC 防止スクリプト生成
+ */
 import { filterAndSortArticles, toArticleTimestamp } from "./blogArticle.ts";
 import { extractExcerpt } from "./markdown.ts";
 import {
