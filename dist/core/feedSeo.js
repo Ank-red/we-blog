@@ -1,6 +1,10 @@
 import { filterAndSortArticles, toArticleTimestamp } from "./blogArticle.js";
 import { extractExcerpt } from "./markdown.js";
-import { serializeJsonForHtmlScript } from "./themeEngine.js";
+import {
+  buildReaderThemeInitScript,
+  normalizeSiteThemeConfig,
+  serializeJsonForHtmlScript,
+} from "./themeEngine.js";
 const XML_INVALID_CONTROL_PATTERN =
   /[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g;
 export function escapeXml(value) {
@@ -264,5 +268,22 @@ export function buildSeoMeta(siteMeta, article) {
     tags: tags.length > 0 ? tags : undefined,
     jsonLd,
     jsonLdJson: serializeJsonLd(jsonLd),
+  };
+}
+export function resolvePageHeadContext(options) {
+  const seo = buildSeoMeta(options.siteMeta, options.article);
+  const pageTitle =
+    options.title && !options.article
+      ? `${options.title} | ${options.siteMeta.title}`
+      : seo.title;
+  const siteTheme = normalizeSiteThemeConfig(options.siteTheme);
+  const readerThemeInitScript = buildReaderThemeInitScript({
+    defaultMode: siteTheme.mode,
+  });
+  return {
+    pageTitle,
+    seo,
+    siteTheme,
+    readerThemeInitScript,
   };
 }

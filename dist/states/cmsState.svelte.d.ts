@@ -12,18 +12,18 @@ import type {
   WeBlogThemeMode,
   WeBlogThemePreset,
 } from "../core/types.js";
-/** CMS 管理画面のタブ識別子 */
-export type CmsTabId = "articles" | "editor" | "settings";
-/** CMS 設定画面で選択候補として表示する公開サイトテーマ項目 */
-export interface CmsSiteThemeChoice {
-  id: string;
-  name: string;
-}
-/** 未アップロード仮画像のプレースホルダパスプレフィックス */
-export declare const DRAFT_IMAGE_PLACEHOLDER_PREFIX =
-  "/__we-blog-draft-image__/";
+import {
+  DRAFT_IMAGE_PLACEHOLDER_PREFIX,
+  type CmsSiteThemeChoice,
+  type CmsTabId,
+} from "./cmsStateHelpers.js";
+export {
+  DRAFT_IMAGE_PLACEHOLDER_PREFIX,
+  type CmsSiteThemeChoice,
+  type CmsTabId,
+};
 /**
- * We-Blog 軽量ブラウザ CMS のリアクティブ状態管理（Svelte 5 Runes）
+ * We-Blog 軽量ブラウザ CMS のリアクティブ状態管理クラス
  */
 export declare class CmsDashboardState {
   activeTab: CmsTabId;
@@ -115,22 +115,19 @@ export declare class CmsDashboardState {
     /** 破棄確認の差し替え（未指定時は画面内の確認ダイアログで尋ねる） */
     confirmDiscard?: (message: string) => boolean | Promise<boolean>;
   });
-  /** エディタ上の編集対象フィールドをスナップショット文字列化する */
   private computeEditorSnapshot;
-  /** 現在のエディタ内容を保存済み基準として記録する */
   private markEditorClean;
-  /** 画面内の確認ダイアログを開き、利用者の選択（破棄する / キャンセル）を待つ */
   private askDiscardConfirm;
   /**
    * 破棄確認ダイアログの選択結果を確定して閉じる。
    * @param confirmed 破棄して続行する場合は `true`
    */
   resolveDiscardConfirm(confirmed: boolean): void;
-  /** 未保存変更がある場合に破棄確認を行い、キャンセル時は false を返す */
   private guardUnsavedChanges;
   private setStatus;
   private setSiteThemeStatus;
   private clearDraftTimer;
+  private applyEditorFields;
   /** コンポーネント破棄時などに未発火の自動保存タイマーを解放する */
   dispose(): void;
   /** 親コンポーネントから注入された初期設定を反映し、ブラウザ側ストレージから復元する */
@@ -205,11 +202,7 @@ export declare class CmsDashboardState {
       ensureNewlines?: boolean;
     },
   ): number;
-  /**
-   * 画像ファイルをカーソル位置へ添付する
-   * - 認証済みの場合は `githubClient` 経由でアップロードし本番画像記法を挿入
-   * - 未認証時はローカル下書き画像として保持しプレビュー可能な仮パスを挿入
-   */
+  /** 画像ファイルをカーソル位置へ添付する（認証済み時は即アップロード、未認証時はローカル下書き保持） */
   attachOrUploadImageFile(
     file: File,
     selectionStart?: number,

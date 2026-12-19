@@ -26,6 +26,7 @@ export {
   escapeXml,
   generateRssXml,
   resolveArticleUrl,
+  resolvePageHeadContext,
   resolveSiteUrl,
   serializeJsonLd,
 } from "./feedSeo.js";

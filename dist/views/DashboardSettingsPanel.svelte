@@ -15,7 +15,7 @@
     normalizeHexColor(cms.siteTheme.secondaryColor, DEFAULT_SECONDARY_COLOR),
   );
   const effectiveMediaDir = $derived(
-    cms.repoConfig.mediaDir ?? cms.repoConfig.assetsDir ?? "public/images",
+    cms.repoConfig.mediaDir ?? "public/images",
   );
   function onModeChange(event) {
     const value = event.currentTarget.value;
@@ -70,7 +70,6 @@
   function onMediaDirInput(event) {
     const value = event.currentTarget.value;
     cms.repoConfig.mediaDir = value;
-    cms.repoConfig.assetsDir = value;
   }
   function onMediaPublicPathInput(event) {
     const value = event.currentTarget.value;
