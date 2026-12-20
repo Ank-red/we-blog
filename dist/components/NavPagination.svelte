@@ -15,6 +15,19 @@
   const canGoPrev = $derived(hasPrev ?? safePage > 1);
   const canGoNext = $derived(hasNext ?? safePage < safeTotal);
   const paginationItems = $derived(buildPaginationItems(safePage, safeTotal));
+  const prevHref = $derived(
+    buildPageHref && canGoPrev ? resolveSafePageHref(safePage - 1) : null,
+  );
+  const nextHref = $derived(
+    buildPageHref && canGoNext ? resolveSafePageHref(safePage + 1) : null,
+  );
+  const paginationLinks = $derived(
+    paginationItems.map((item) =>
+      item.type === "ellipsis"
+        ? item
+        : { ...item, href: resolveSafePageHref(item.page) },
+    ),
+  );
   function resolveSafePageHref(targetPage) {
     if (!buildPageHref) return null;
     return sanitizeHrefUrl(buildPageHref(targetPage));
@@ -24,8 +37,6 @@
 {#if safeTotal > 1}
   <nav class="we-blog-pagination" aria-label={ariaLabel}>
     {#if buildPageHref}
-      {@const prevHref = canGoPrev ? resolveSafePageHref(safePage - 1) : null}
-      {@const nextHref = canGoNext ? resolveSafePageHref(safePage + 1) : null}
       {#if prevHref}
         <a
           class="button small border we-blog-page-btn"
@@ -40,28 +51,27 @@
         </span>
       {/if}
 
-      {#each paginationItems as item (item.type === "page" ? `p-${item.page}` : `e-${item.id}`)}
+      {#each paginationLinks as item (item.type === "page" ? `p-${item.page}` : `e-${item.id}`)}
         {#if item.type === "ellipsis"}
           <span class="we-blog-page-ellipsis" aria-hidden="true">…</span>
+        {:else if item.href}
+          <a
+            class={[
+              "button small we-blog-page-btn",
+              item.page !== safePage && "border",
+            ]}
+            href={item.href}
+            aria-current={item.page === safePage ? "page" : undefined}
+          >
+            {item.page}
+          </a>
         {:else}
-          {@const itemHref = resolveSafePageHref(item.page)}
-          {#if itemHref}
-            <a
-              class="button small we-blog-page-btn"
-              class:border={item.page !== safePage}
-              href={itemHref}
-              aria-current={item.page === safePage ? "page" : undefined}
-            >
-              {item.page}
-            </a>
-          {:else}
-            <span
-              class="button small border we-blog-page-btn is-disabled"
-              aria-current={item.page === safePage ? "page" : undefined}
-            >
-              {item.page}
-            </span>
-          {/if}
+          <span
+            class="button small border we-blog-page-btn is-disabled"
+            aria-current={item.page === safePage ? "page" : undefined}
+          >
+            {item.page}
+          </span>
         {/if}
       {/each}
 
@@ -94,8 +104,10 @@
         {:else}
           <button
             type="button"
-            class="small we-blog-page-btn"
-            class:border={item.page !== safePage}
+            class={[
+              "small we-blog-page-btn",
+              item.page !== safePage && "border",
+            ]}
             aria-current={item.page === safePage ? "page" : undefined}
             onclick={() => onPageChange?.(item.page)}
           >

@@ -84,23 +84,28 @@
   }
 </script>
 
-<article class="we-blog-article-detail" class:h-entry={enableMicroformats}>
+<article class={["we-blog-article-detail", enableMicroformats && "h-entry"]}>
   <header class="we-blog-detail-header">
     <div class="we-blog-detail-meta">
       {#if publishedDate}
-        <time class:dt-published={enableMicroformats} datetime={publishedDate}>
+        <time
+          class={[enableMicroformats && "dt-published"]}
+          datetime={publishedDate}
+        >
           公開: {publishedDate}
         </time>
       {/if}
       {#if updatedDate && updatedDate !== publishedDate}
-        <time class:dt-updated={enableMicroformats} datetime={updatedDate}>
+        <time
+          class={[enableMicroformats && "dt-updated"]}
+          datetime={updatedDate}
+        >
           更新: {updatedDate}
         </time>
       {/if}
       {#if category}
         <a
-          class="chip small"
-          class:p-category={enableMicroformats}
+          class={["chip small", enableMicroformats && "p-category"]}
           href={buildCategoryHref(category)}
         >
           {category}
@@ -111,23 +116,25 @@
       {/if}
     </div>
 
-    <h1 class="we-blog-detail-title" class:p-name={enableMicroformats}>
+    <h1 class={["we-blog-detail-title", enableMicroformats && "p-name"]}>
       {title}
     </h1>
 
     {#if description}
-      <p class="we-blog-detail-summary" class:p-summary={enableMicroformats}>
+      <p class={["we-blog-detail-summary", enableMicroformats && "p-summary"]}>
         {description}
       </p>
     {/if}
 
     {#if showAuthorCard && author}
       <p
-        class="we-blog-detail-author"
-        class:p-author={enableMicroformats}
-        class:h-card={enableMicroformats}
+        class={[
+          "we-blog-detail-author",
+          enableMicroformats && "p-author",
+          enableMicroformats && "h-card",
+        ]}
       >
-        著者: <span class:p-name={enableMicroformats}>{author}</span>
+        著者: <span class={[enableMicroformats && "p-name"]}>{author}</span>
       </p>
     {/if}
 
@@ -137,15 +144,14 @@
 
     {#if cover}
       <img
-        class="we-blog-detail-cover"
-        class:u-photo={enableMicroformats}
+        class={["we-blog-detail-cover", enableMicroformats && "u-photo"]}
         src={cover}
         alt={coverAlt}
       />
     {/if}
   </header>
 
-  <div class="we-blog-article-body" class:e-content={enableMicroformats}>
+  <div class={["we-blog-article-body", enableMicroformats && "e-content"]}>
     {#if children}
       {@render children()}
     {:else if fallbackHtml}

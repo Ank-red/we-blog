@@ -33,9 +33,11 @@
       {#if onSelect}
         <button
           type="button"
-          class="chip small we-blog-tag-chip"
-          class:fill={activeTag === item.tag}
-          class:p-category={enableMicroformats}
+          class={[
+            "chip small we-blog-tag-chip",
+            activeTag === item.tag && "fill",
+            enableMicroformats && "p-category",
+          ]}
           aria-pressed={activeTag === item.tag}
           onclick={() => onSelect(item.tag)}
         >
@@ -46,9 +48,11 @@
         </button>
       {:else if basePath}
         <a
-          class="chip small we-blog-tag-chip"
-          class:fill={activeTag === item.tag}
-          class:p-category={enableMicroformats}
+          class={[
+            "chip small we-blog-tag-chip",
+            activeTag === item.tag && "fill",
+            enableMicroformats && "p-category",
+          ]}
           href={buildTagHref(item.tag)}
         >
           <span>#{item.tag}</span>
@@ -58,9 +62,11 @@
         </a>
       {:else}
         <span
-          class="chip small we-blog-tag-chip"
-          class:fill={activeTag === item.tag}
-          class:p-category={enableMicroformats}
+          class={[
+            "chip small we-blog-tag-chip",
+            activeTag === item.tag && "fill",
+            enableMicroformats && "p-category",
+          ]}
         >
           <span>#{item.tag}</span>
           {#if typeof item.count === "number"}

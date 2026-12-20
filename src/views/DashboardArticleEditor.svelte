@@ -185,7 +185,7 @@
         readonly={cms.isEditingExisting}
         oninput={onDraftFieldInput}
       />
-      <label for="wb-slug" class:active={cms.slug.length > 0}>
+      <label for="wb-slug" class={[cms.slug.length > 0 && "active"]}>
         {cms.isEditingExisting
           ? "ファイル名 (slug・編集中は固定)"
           : "ファイル名 (slug)"}
@@ -220,7 +220,9 @@
         bind:value={cms.title}
         oninput={onDraftFieldInput}
       />
-      <label for="wb-title" class:active={cms.title.length > 0}>タイトル</label>
+      <label for="wb-title" class={[cms.title.length > 0 && "active"]}
+        >タイトル</label
+      >
     </div>
 
     <div class="s12 field label border">
@@ -231,7 +233,10 @@
         bind:value={cms.description}
         oninput={onDraftFieldInput}
       />
-      <label for="wb-description" class:active={cms.description.length > 0}>
+      <label
+        for="wb-description"
+        class={[cms.description.length > 0 && "active"]}
+      >
         概要（省略時は本文から自動抜粋）
       </label>
     </div>
@@ -244,7 +249,7 @@
         bind:value={cms.category}
         oninput={onDraftFieldInput}
       />
-      <label for="wb-category" class:active={cms.category.length > 0}>
+      <label for="wb-category" class={[cms.category.length > 0 && "active"]}>
         カテゴリ
       </label>
     </div>
@@ -267,7 +272,7 @@
         bind:value={cms.cover}
         oninput={onDraftFieldInput}
       />
-      <label for="wb-cover" class:active={cms.cover.length > 0}>
+      <label for="wb-cover" class={[cms.cover.length > 0 && "active"]}>
         カバー画像パス（任意）
       </label>
     </div>
@@ -279,7 +284,7 @@
         bind:value={cms.author}
         oninput={onDraftFieldInput}
       />
-      <label for="wb-author" class:active={cms.author.length > 0}>
+      <label for="wb-author" class={[cms.author.length > 0 && "active"]}>
         著者名（任意）
       </label>
     </div>
@@ -400,10 +405,12 @@
     </span>
   </div>
 
-  <div class="cms-editor-panes" class:with-preview={cms.showPreview}>
+  <div class={["cms-editor-panes", cms.showPreview && "with-preview"]}>
     <div
-      class="cms-pane cms-dropzone"
-      class:is-dragging={cms.isDraggingOverEditor}
+      class={[
+        "cms-pane cms-dropzone",
+        cms.isDraggingOverEditor && "is-dragging",
+      ]}
       role="region"
       aria-label="本文エディタと画像ドロップ領域"
       ondragenter={onEditorDragOver}
@@ -420,7 +427,7 @@
           bind:value={cms.body}
           oninput={onDraftFieldInput}
           onpaste={onEditorPaste}></textarea>
-        <label for="wb-body" class:active={cms.body.length > 0}>
+        <label for="wb-body" class={[cms.body.length > 0 && "active"]}>
           本文 (Markdown・画像 D&D / ペースト対応)
         </label>
       </div>
