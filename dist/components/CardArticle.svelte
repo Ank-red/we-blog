@@ -67,14 +67,15 @@
 </script>
 
 <article
-  class="we-blog-article-card border round padding"
-  class:h-entry={enableMicroformats}
+  class={[
+    "we-blog-article-card border round padding",
+    enableMicroformats && "h-entry",
+  ]}
 >
   {#if cover}
     <a class="we-blog-card-cover-link" href={resolvedHref}>
       <img
-        class="we-blog-card-cover"
-        class:u-photo={enableMicroformats}
+        class={["we-blog-card-cover", enableMicroformats && "u-photo"]}
         src={cover}
         alt={coverAlt}
         loading="lazy"
@@ -85,8 +86,7 @@
   <div class="we-blog-card-meta">
     {#if publishedDate}
       <time
-        class="we-blog-card-date"
-        class:dt-published={enableMicroformats}
+        class={["we-blog-card-date", enableMicroformats && "dt-published"]}
         datetime={publishedDate}
       >
         {publishedDate}
@@ -95,8 +95,10 @@
 
     {#if category}
       <a
-        class="chip small we-blog-card-category"
-        class:p-category={enableMicroformats}
+        class={[
+          "chip small we-blog-card-category",
+          enableMicroformats && "p-category",
+        ]}
         href={buildLink(categoryBasePath, category, "/categories")}
       >
         {category}
@@ -108,10 +110,9 @@
     {/if}
   </div>
 
-  <h2 class="we-blog-card-title" class:p-name={enableMicroformats}>
+  <h2 class={["we-blog-card-title", enableMicroformats && "p-name"]}>
     <a
-      class="we-blog-card-title-link"
-      class:u-url={enableMicroformats}
+      class={["we-blog-card-title-link", enableMicroformats && "u-url"]}
       href={resolvedHref}
     >
       {title}
@@ -119,7 +120,7 @@
   </h2>
 
   {#if excerpt}
-    <p class="we-blog-card-excerpt" class:p-summary={enableMicroformats}>
+    <p class={["we-blog-card-excerpt", enableMicroformats && "p-summary"]}>
       {excerpt}
     </p>
   {/if}
@@ -128,8 +129,7 @@
     <div class="we-blog-card-tags">
       {#each tags as tag (tag)}
         <a
-          class="chip small"
-          class:p-category={enableMicroformats}
+          class={["chip small", enableMicroformats && "p-category"]}
           href={buildLink(tagBasePath, tag, "/tags")}
         >
           #{tag}

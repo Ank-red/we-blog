@@ -133,24 +133,21 @@
   <nav class="tabs left-align">
     <button
       type="button"
-      class="transparent"
-      class:active={cms.activeTab === "articles"}
+      class={["transparent", cms.activeTab === "articles" && "active"]}
       onclick={() => cms.selectTab("articles")}
     >
       記事一覧 ({cms.articles.length})
     </button>
     <button
       type="button"
-      class="transparent"
-      class:active={cms.activeTab === "editor"}
+      class={["transparent", cms.activeTab === "editor" && "active"]}
       onclick={() => cms.selectTab("editor")}
     >
       {cms.isEditingExisting ? "エディタ（編集中）" : "エディタ（新規）"}
     </button>
     <button
       type="button"
-      class="transparent"
-      class:active={cms.activeTab === "settings"}
+      class={["transparent", cms.activeTab === "settings" && "active"]}
       onclick={() => cms.selectTab("settings")}
     >
       設定

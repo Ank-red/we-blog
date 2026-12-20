@@ -110,9 +110,9 @@
     "beercss": "^5.0.3"
   },
   "devDependencies": {
-    "@ankred/toolkit-dev": "^1.2.0",
-    "@types/bun": "^1.4.5",
-    "svelte": "^5.61.1",
+    "@ankred/toolkit-dev": "^1.3.0",
+    "@types/bun": "^1.5.0",
+    "svelte": "^5.62.0",
     "svelte-check": "^4.8.1",
     "typescript": "^6.0.3"
   },

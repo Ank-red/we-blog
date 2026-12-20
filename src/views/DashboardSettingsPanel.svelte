@@ -120,7 +120,10 @@
         placeholder=" "
         bind:value={cms.repoConfig.owner}
       />
-      <label for="wb-owner" class:active={cms.repoConfig.owner.length > 0}>
+      <label
+        for="wb-owner"
+        class={[cms.repoConfig.owner.length > 0 && "active"]}
+      >
         Owner
       </label>
     </div>
@@ -131,7 +134,7 @@
         placeholder=" "
         bind:value={cms.repoConfig.repo}
       />
-      <label for="wb-repo" class:active={cms.repoConfig.repo.length > 0}>
+      <label for="wb-repo" class={[cms.repoConfig.repo.length > 0 && "active"]}>
         Repository
       </label>
     </div>
@@ -144,7 +147,7 @@
       />
       <label
         for="wb-branch"
-        class:active={Boolean(cms.repoConfig.branch?.length)}
+        class={[Boolean(cms.repoConfig.branch?.length) && "active"]}
       >
         Branch
       </label>
@@ -158,7 +161,7 @@
       />
       <label
         for="wb-content-dir"
-        class:active={Boolean(cms.repoConfig.contentDir?.length)}
+        class={[Boolean(cms.repoConfig.contentDir?.length) && "active"]}
       >
         Content Directory
       </label>
