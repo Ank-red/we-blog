@@ -37,9 +37,9 @@
 
 ### 型・Svelte 5・ランタイム規約
 
-- `any` 型を使用しない（`unknown` と型ガードを用いる）。
+- 基本原則（`any` 禁止・外部 Linter 不使用等）は共通規約を参照する。
 - Svelte 5 の `$state` Proxy を `structuredClone()` やストレージ／外部境界へ直接渡さず、必ず `$state.snapshot()` でプレーン値へ変換してから渡す。
-- 検証コマンドの Svelte 検査は `bun --bun svelte-check --tsconfig ./tsconfig.json` で Bun ランタイムを固定し、CI では `bun run check` と `bun test` をエラー・警告ゼロで通過させる。
+- Svelte 検査は `bun --bun svelte-check --tsconfig ./tsconfig.json` で Bun ランタイムを固定し、CI では `bun run check` と `bun test` をエラー・警告ゼロで通過させる。
 - `alert()` / `confirm()` ではなく、画面内ステータス表示またはアクセシブルなダイアログ UI（`aria-modal`・Escape 閉じ対応）でフィードバックする。
 
 ### 汎用性・境界隔離
@@ -57,5 +57,5 @@
 
 ### ブランチ・Worktree 運用
 
-- `prime` ブランチへの直接コミット／push を行わず、必ず `1 変更 1 ブランチ 1 PR` で変更を提出する。
-- 並列作業時は `.worktrees/<branch>`（`.gitignore` 除外済み）を用いてファイル競合を防ぎ、コミットメッセージは `Add:` / `Change:` / `Fix:` / `Remove:` / `Dev:` の日本語 1 行形式で記録する。
+- `prime` ブランチへの直接コミット／push を行わず、`develop` ブランチへ統合・検証し、完成後に `develop` → `prime` の PR で提出する（共通規約準拠）。
+- 並列作業時は `.worktrees/<branch>`（`.gitignore` 除外済み）を用いてファイル競合を防ぐ。コミット規約は共通規約の 5 種接頭辞（`Add:` / `Change:` / `Fix:` / `Remove:` / `Dev:`）に従う。
