@@ -15,8 +15,8 @@ import {
   sanitizeHrefUrl,
   sanitizeImageUrl,
   sanitizePreviewUrl,
-  type RenderPreviewOptions,
 } from "./markdownHtml.js";
+import type { RenderPreviewOptions } from "./markdownHtml.js";
 export {
   buildArticleMarkdown,
   escapeYamlString,
@@ -48,9 +48,9 @@ export declare function estimateReadingTimeMinutes(markdown: string): number;
 export declare function insertMarkdownAtCursor(
   body: string,
   snippet: string,
-  selectionStart?: number,
-  selectionEnd?: number,
   options?: {
+    selectionStart?: number;
+    selectionEnd?: number;
     ensureNewlines?: boolean;
   },
 ): {

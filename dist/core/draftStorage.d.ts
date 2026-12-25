@@ -1,7 +1,4 @@
-/**
- * CMS エディタ下書きの `localStorage` 自動保存・復元・秘密情報マスク管理
- */
-import { type KeyValueStorage } from "./githubClient.js";
+import type { KeyValueStorage } from "./githubClient.js";
 import type { WeBlogCmsDraft } from "./types.js";
 /** エディタ下書き自動保存用の既定ストレージキー */
 export declare const DEFAULT_DRAFT_STORAGE_KEY = "we_blog_editor_draft";

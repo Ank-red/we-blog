@@ -19,60 +19,51 @@ import {
 } from "./themeEngine.js";
 export const DEFAULT_SITE_THEME_PATH = "content/site-theme.json";
 export const MAX_IMAGE_UPLOAD_BYTES = 10 * 1024 * 1024;
-export async function uploadImageOp(
-  repoConfig,
-  token,
-  fileName,
-  bytes,
-  defaults,
-  mediaDirOrOptions,
-  message,
-  fetchImpl = fetch,
-) {
-  const valid = validateGitHubCredentials(repoConfig, token);
-  if (!valid.ok) {
-    return {
-      ok: false,
-      path: "",
-      markdownPath: "",
-      message: valid.message,
-    };
+function prepareImageUpload(context) {
+  if (context.bytes.byteLength === 0) {
+    return { ok: false, message: "空の画像ファイルはアップロードできません" };
   }
-  if (bytes.byteLength === 0) {
+  if (context.bytes.byteLength > MAX_IMAGE_UPLOAD_BYTES) {
     return {
       ok: false,
-      path: "",
-      markdownPath: "",
-      message: "空の画像ファイルはアップロードできません",
-    };
-  }
-  if (bytes.byteLength > MAX_IMAGE_UPLOAD_BYTES) {
-    return {
-      ok: false,
-      path: "",
-      markdownPath: "",
       message: "画像ファイルサイズが上限（10 MB）を超えています",
     };
   }
-  const uploadOptions =
-    typeof mediaDirOrOptions === "object" && mediaDirOrOptions !== null
-      ? mediaDirOrOptions
-      : undefined;
-  const explicitDir =
-    typeof mediaDirOrOptions === "string"
-      ? mediaDirOrOptions
-      : uploadOptions?.mediaDir;
   const targetDir =
-    explicitDir ?? repoConfig.mediaDir ?? defaults.mediaDir ?? "public/images";
+    context.options?.mediaDir ??
+    context.repoConfig.mediaDir ??
+    context.options?.defaults?.mediaDir ??
+    "public/images";
   const targetPublicPath =
-    uploadOptions?.mediaPublicPath ??
-    repoConfig.mediaPublicPath ??
-    defaults.mediaPublicPath;
-  let filePath;
-  let publicMarkdownPath;
+    context.options?.mediaPublicPath ??
+    context.repoConfig.mediaPublicPath ??
+    context.options?.defaults?.mediaPublicPath;
+  const filePath = buildAssetFilePath(targetDir, context.fileName);
+  return {
+    ok: true,
+    filePath,
+    publicMarkdownPath: buildMediaPublicPath(filePath, targetPublicPath),
+    targetPublicPath,
+  };
+}
+export async function uploadImageOp(repoConfig, token, file, options) {
+  const fetchImpl = options?.fetchImpl ?? fetch;
+  const valid = validateGitHubCredentials(repoConfig, token);
+  if (!valid.ok) {
+    return { ok: false, path: "", markdownPath: "", message: valid.message };
+  }
+  let prepared;
   try {
-    filePath = buildAssetFilePath(targetDir, fileName);
-    publicMarkdownPath = buildMediaPublicPath(filePath, targetPublicPath);
+    const result = prepareImageUpload({
+      repoConfig,
+      fileName: file.fileName,
+      bytes: file.bytes,
+      options,
+    });
+    if (!result.ok) {
+      return { ok: false, path: "", markdownPath: "", message: result.message };
+    }
+    prepared = result;
   } catch (err) {
     return {
       ok: false,
@@ -81,17 +72,14 @@ export async function uploadImageOp(
       message: formatSafeErrorMessage(err, [valid.cleanToken]),
     };
   }
+  const { filePath, publicMarkdownPath, targetPublicPath } = prepared;
   const commitMsg =
-    uploadOptions?.message?.trim() ||
-    message?.trim() ||
-    `Add: 画像 (${fileName.trim()}) を追加`;
+    options?.message?.trim() || `Add: 画像 (${file.fileName.trim()}) を追加`;
   const payload = {
     message: commitMsg,
-    content: encodeBytesToBase64(bytes),
+    content: encodeBytesToBase64(file.bytes),
   };
-  if (repoConfig.branch?.trim()) {
-    payload.branch = repoConfig.branch.trim();
-  }
+  if (repoConfig.branch?.trim()) payload.branch = repoConfig.branch.trim();
   const url = `https://api.github.com/repos/${encodeURIComponent(valid.owner)}/${encodeURIComponent(valid.repo)}/contents/${encodeGitHubPath(filePath)}`;
   try {
     const response = await fetchImpl(url, {
@@ -244,8 +232,8 @@ export async function saveSiteThemeConfigOp(
   token,
   config,
   options,
-  fetchImpl = fetch,
 ) {
+  const fetchImpl = options?.fetchImpl ?? fetch;
   const targetPath = options?.path ?? DEFAULT_SITE_THEME_PATH;
   const valid = validateGitHubCredentials(repoConfig, token);
   if (!valid.ok) {

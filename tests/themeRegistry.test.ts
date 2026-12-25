@@ -5,12 +5,14 @@ import {
   resolveTheme,
   themeTokensToStyleString,
   WE_BLOG_THEME_SLOT_NAMES,
-  type WeBlogCompleteThemePackage,
-  type WeBlogThemePackage,
   WeBlogThemeRegistry,
-  type WeBlogThemeSlotName,
-  type WeBlogThemeSlotPropsMap,
-  type WeBlogThemeSlots,
+} from "../src/core/themeRegistry.ts";
+import type {
+  WeBlogCompleteThemePackage,
+  WeBlogThemePackage,
+  WeBlogThemeSlotName,
+  WeBlogThemeSlotPropsMap,
+  WeBlogThemeSlots,
 } from "../src/core/themeRegistry.ts";
 
 function createDummyComponent<K extends WeBlogThemeSlotName>(

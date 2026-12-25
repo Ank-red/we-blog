@@ -17,7 +17,7 @@
     "tests/**/*.test.ts"
   ],
   "project": ["src/**/*.{ts,svelte}", "scripts/**/*.ts", "tests/**/*.ts"],
-  "ignoreDependencies": ["beercss"],
+  "ignoreDependencies": ["beercss", "svelte-check"],
   "ignoreExportsUsedInFile": {
     "interface": true,
     "type": true

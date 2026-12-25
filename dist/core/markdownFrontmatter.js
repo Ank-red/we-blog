@@ -60,6 +60,7 @@ export function unescapeYamlString(value) {
       case "t":
         result += "\t";
         break;
+      case undefined:
       default:
         result += next ?? "";
         break;
@@ -425,6 +426,13 @@ function parseYamlMappingBlock(lines, startIndex, expectedIndent) {
   }
   return { value: result, nextIndex: i };
 }
+function stringifyFrontmatterScalar(value) {
+  if (typeof value === "string") return value;
+  if (typeof value === "number" || typeof value === "boolean") {
+    return String(value);
+  }
+  return value === null || value === undefined ? "" : JSON.stringify(value);
+}
 export function parseArticleMarkdown(raw) {
   const normalized = raw.replace(/^\uFEFF/, "").replace(
     /\r\n?/g,
@@ -463,12 +471,14 @@ export function parseArticleMarkdown(raw) {
       data.draft =
         typeof value === "boolean"
           ? value
-          : String(value).toLowerCase() === "true";
+          : stringifyFrontmatterScalar(value).toLowerCase() === "true";
     } else if (key === "tags") {
       if (Array.isArray(value)) {
-        data.tags = normalizeTags(value.map((item) => String(item)));
+        data.tags = normalizeTags(
+          value.map((item) => stringifyFrontmatterScalar(item)),
+        );
       } else if (value !== null && value !== undefined) {
-        const tagStr = String(value).trim();
+        const tagStr = stringifyFrontmatterScalar(value).trim();
         data.tags = tagStr ? [tagStr] : [];
       } else {
         data.tags = [];

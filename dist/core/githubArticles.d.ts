@@ -1,4 +1,4 @@
-import { type FetchLike } from "./githubHttp.js";
+import type { FetchLike } from "./githubHttp.js";
 import type {
   WeBlogConnectionResult,
   WeBlogDeleteResult,
@@ -50,7 +50,9 @@ export declare function deleteArticleOp(
   repoConfig: WeBlogRepoConfig,
   token: string,
   pathOrSlug: string,
-  sha: string,
-  message?: string,
-  fetchImpl?: FetchLike,
+  options: {
+    sha: string;
+    message?: string;
+    fetchImpl?: FetchLike;
+  },
 ): Promise<WeBlogDeleteResult>;

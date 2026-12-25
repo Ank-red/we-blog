@@ -29,9 +29,8 @@ import {
   safeStorageGet,
   safeStorageRemove,
   safeStorageSet,
-  type FetchLike,
-  type KeyValueStorage,
 } from "./githubHttp.ts";
+import type { FetchLike, KeyValueStorage } from "./githubHttp.ts";
 import {
   DEFAULT_SITE_THEME_PATH,
   getSiteThemeConfigOp,
@@ -382,18 +381,9 @@ export class WeBlogGithubClient {
     repoConfig: WeBlogRepoConfig,
     token: string,
     pathOrSlug: string,
-    sha: string,
-    message?: string,
-    fetchImpl: FetchLike = fetch,
+    options: { sha: string; message?: string; fetchImpl?: FetchLike },
   ): Promise<WeBlogDeleteResult> {
-    return deleteArticleOp(
-      repoConfig,
-      token,
-      pathOrSlug,
-      sha,
-      message,
-      fetchImpl,
-    );
+    return deleteArticleOp(repoConfig, token, pathOrSlug, options);
   }
 
   /**
@@ -402,25 +392,16 @@ export class WeBlogGithubClient {
   uploadImage(
     repoConfig: WeBlogRepoConfig,
     token: string,
-    fileName: string,
-    bytes: Uint8Array,
-    mediaDirOrOptions?: string | WeBlogUploadImageOptions,
-    message?: string,
-    fetchImpl: FetchLike = fetch,
+    file: { fileName: string; bytes: Uint8Array },
+    options?: WeBlogUploadImageOptions & { fetchImpl?: FetchLike },
   ): Promise<WeBlogUploadImageResult> {
-    return uploadImageOp(
-      repoConfig,
-      token,
-      fileName,
-      bytes,
-      {
+    return uploadImageOp(repoConfig, token, file, {
+      ...options,
+      defaults: {
         mediaDir: this.defaultMediaDir,
         mediaPublicPath: this.defaultMediaPublicPath,
       },
-      mediaDirOrOptions,
-      message,
-      fetchImpl,
-    );
+    });
   }
 
   /**
@@ -442,9 +423,8 @@ export class WeBlogGithubClient {
     repoConfig: WeBlogRepoConfig,
     token: string,
     config: WeBlogSiteThemeConfig,
-    options?: WeBlogSaveSiteThemeOptions,
-    fetchImpl: FetchLike = fetch,
+    options?: WeBlogSaveSiteThemeOptions & { fetchImpl?: FetchLike },
   ): Promise<WeBlogSaveSiteThemeResult> {
-    return saveSiteThemeConfigOp(repoConfig, token, config, options, fetchImpl);
+    return saveSiteThemeConfigOp(repoConfig, token, config, options);
   }
 }

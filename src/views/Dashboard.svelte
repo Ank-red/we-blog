@@ -8,10 +8,8 @@
     WeBlogCmsThemeConfig,
     WeBlogRepoConfig,
   } from "../core/types.ts";
-  import {
-    CmsDashboardState,
-    type CmsSiteThemeChoice,
-  } from "../states/cmsState.svelte.ts";
+  import { CmsDashboardState } from "../states/cmsState.svelte.ts";
+  import type { CmsSiteThemeChoice } from "../states/cmsState.svelte.ts";
   import DashboardArticleEditor from "./DashboardArticleEditor.svelte";
   import DashboardSettingsPanel from "./DashboardSettingsPanel.svelte";
 

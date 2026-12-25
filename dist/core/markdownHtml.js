@@ -240,6 +240,22 @@ function sanitizeSrcsetValue(raw) {
   }
   return safeParts.length > 0 ? safeParts.join(", ") : null;
 }
+function findTagEndIndex(input, startIdx) {
+  let idx = startIdx;
+  let quote = null;
+  while (idx < input.length) {
+    const ch = input[idx];
+    if (quote) {
+      if (ch === quote) quote = null;
+    } else if (ch === '"' || ch === "'") {
+      quote = ch;
+    } else if (ch === ">") {
+      return { nextIndex: idx + 1, selfClosing: input[idx - 1] === "/" };
+    }
+    idx += 1;
+  }
+  return { nextIndex: idx, selfClosing: false };
+}
 function stripDangerousHtmlBlocks(input) {
   let current = input;
   const openPattern =
@@ -253,22 +269,9 @@ function stripDangerousHtmlBlocks(input) {
     while (match !== null) {
       result += current.slice(cursor, match.index);
       const tagName = (match[1] ?? "").toLowerCase();
-      let idx = openPattern.lastIndex;
-      let quote = null;
-      let selfClosing = false;
-      while (idx < current.length) {
-        const ch = current[idx];
-        if (quote) {
-          if (ch === quote) quote = null;
-        } else if (ch === '"' || ch === "'") {
-          quote = ch;
-        } else if (ch === ">") {
-          selfClosing = current[idx - 1] === "/";
-          idx += 1;
-          break;
-        }
-        idx += 1;
-      }
+      const closeTagIdx = findTagEndIndex(current, openPattern.lastIndex);
+      const selfClosing = closeTagIdx.selfClosing;
+      let idx = closeTagIdx.nextIndex;
       if (!selfClosing && STRIP_CONTENT_HTML_TAGS.has(tagName)) {
         const closePattern = new RegExp(`</${tagName}\\s*>`, "gi");
         closePattern.lastIndex = idx;
@@ -287,6 +290,43 @@ function stripDangerousHtmlBlocks(input) {
   }
   return current;
 }
+const FORBIDDEN_RAW_ATTR_NAMES = new Set([
+  "style",
+  "srcdoc",
+  "formaction",
+  "xmlns",
+]);
+function applySanitizedAttribute(tagName, rawName, decodedVal, attrMap) {
+  if (tagName === "a" && rawName === "href") {
+    const safeHref = sanitizeHrefUrl(decodedVal, { allowMailto: true });
+    if (safeHref) attrMap.set("href", safeHref);
+    return "ok";
+  }
+  if (tagName === "a" && rawName === "target") {
+    const lowerTarget = decodedVal.trim().toLowerCase();
+    if (lowerTarget === "_blank" || lowerTarget === "_self") {
+      attrMap.set("target", lowerTarget);
+    }
+    return "ok";
+  }
+  if ((tagName === "img" || tagName === "source") && rawName === "src") {
+    const safeSrc = sanitizeImageUrl(decodedVal);
+    if (safeSrc) attrMap.set("src", safeSrc);
+    else if (tagName === "img") return "drop-tag";
+    return "ok";
+  }
+  if ((tagName === "img" || tagName === "source") && rawName === "srcset") {
+    const safeSrcset = sanitizeSrcsetValue(decodedVal);
+    if (safeSrcset) attrMap.set("srcset", safeSrcset);
+    return "ok";
+  }
+  if (rawName === "open" || rawName === "reversed") {
+    attrMap.set(rawName, "");
+    return "ok";
+  }
+  attrMap.set(rawName, decodedVal);
+  return "ok";
+}
 function sanitizeHtmlTagAttributes(tagName, rawAttrs) {
   const allowedForTag = TAG_ALLOWED_ATTRS[tagName];
   const attrMap = new Map();
@@ -297,12 +337,10 @@ function sanitizeHtmlTagAttributes(tagName, rawAttrs) {
     const rawName = (match[1] ?? "").toLowerCase();
     const rawVal = match[2] ?? match[3] ?? match[4] ?? "";
     match = attrPattern.exec(rawAttrs);
-    if (!rawName || rawName.startsWith("on")) continue;
     if (
-      rawName === "style" ||
-      rawName === "srcdoc" ||
-      rawName === "formaction" ||
-      rawName === "xmlns" ||
+      !rawName ||
+      rawName.startsWith("on") ||
+      FORBIDDEN_RAW_ATTR_NAMES.has(rawName) ||
       rawName.startsWith("xlink:")
     ) {
       continue;
@@ -314,41 +352,12 @@ function sanitizeHtmlTagAttributes(tagName, rawAttrs) {
       /[\u0000-\u001f\u007f]/g,
       "",
     );
-    if (tagName === "a" && rawName === "href") {
-      const safeHref = sanitizeHrefUrl(decodedVal, { allowMailto: true });
-      if (safeHref) {
-        attrMap.set("href", safeHref);
-      }
-      continue;
+    if (
+      applySanitizedAttribute(tagName, rawName, decodedVal, attrMap) ===
+      "drop-tag"
+    ) {
+      return { attrs: "", dropTag: true };
     }
-    if (tagName === "a" && rawName === "target") {
-      const lowerTarget = decodedVal.trim().toLowerCase();
-      if (lowerTarget === "_blank" || lowerTarget === "_self") {
-        attrMap.set("target", lowerTarget);
-      }
-      continue;
-    }
-    if ((tagName === "img" || tagName === "source") && rawName === "src") {
-      const safeSrc = sanitizeImageUrl(decodedVal);
-      if (safeSrc) {
-        attrMap.set("src", safeSrc);
-      } else if (tagName === "img") {
-        return { attrs: "", dropTag: true };
-      }
-      continue;
-    }
-    if ((tagName === "img" || tagName === "source") && rawName === "srcset") {
-      const safeSrcset = sanitizeSrcsetValue(decodedVal);
-      if (safeSrcset) {
-        attrMap.set("srcset", safeSrcset);
-      }
-      continue;
-    }
-    if (rawName === "open" || rawName === "reversed") {
-      attrMap.set(rawName, "");
-      continue;
-    }
-    attrMap.set(rawName, decodedVal);
   }
   if (tagName === "img" && !attrMap.has("src") && !attrMap.has("srcset")) {
     return { attrs: "", dropTag: true };

@@ -537,26 +537,21 @@ export class CmsDashboardState {
     await confirmDeleteArticleAction(this, this.getArticleDeps());
   }
   insertSnippetAtCursor(snippet, selectionStart, selectionEnd, options) {
-    const updated = insertMarkdownAtCursor(
-      this.body,
-      snippet,
+    const updated = insertMarkdownAtCursor(this.body, snippet, {
       selectionStart,
       selectionEnd,
-      options,
-    );
+      ensureNewlines: options?.ensureNewlines,
+    });
     this.body = updated.body;
     this.scheduleDraftAutoSave();
     return updated.cursor;
   }
   async attachOrUploadImageFile(file, selectionStart, selectionEnd, options) {
-    return attachOrUploadImageFileAction(
-      this,
-      this.getImageDeps(),
-      file,
+    return attachOrUploadImageFileAction(this, this.getImageDeps(), file, {
       selectionStart,
       selectionEnd,
-      options,
-    );
+      fromPaste: options?.fromPaste,
+    });
   }
   async uploadImageFile(file, selectionStart, selectionEnd) {
     return this.attachOrUploadImageFile(file, selectionStart, selectionEnd);

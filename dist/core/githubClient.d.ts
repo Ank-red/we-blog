@@ -13,7 +13,7 @@ import {
   sanitizeSecretFromText,
   sanitizeSiteThemePath,
 } from "./githubBase64.js";
-import { type FetchLike, type KeyValueStorage } from "./githubHttp.js";
+import type { FetchLike, KeyValueStorage } from "./githubHttp.js";
 import {
   DEFAULT_SITE_THEME_PATH,
   MAX_IMAGE_UPLOAD_BYTES,
@@ -149,9 +149,11 @@ export declare class WeBlogGithubClient {
     repoConfig: WeBlogRepoConfig,
     token: string,
     pathOrSlug: string,
-    sha: string,
-    message?: string,
-    fetchImpl?: FetchLike,
+    options: {
+      sha: string;
+      message?: string;
+      fetchImpl?: FetchLike;
+    },
   ): Promise<WeBlogDeleteResult>;
   /**
    * 画像バイナリを Base64 エンコードしてリポジトリの `mediaDir` へアップロードする
@@ -159,11 +161,13 @@ export declare class WeBlogGithubClient {
   uploadImage(
     repoConfig: WeBlogRepoConfig,
     token: string,
-    fileName: string,
-    bytes: Uint8Array,
-    mediaDirOrOptions?: string | WeBlogUploadImageOptions,
-    message?: string,
-    fetchImpl?: FetchLike,
+    file: {
+      fileName: string;
+      bytes: Uint8Array;
+    },
+    options?: WeBlogUploadImageOptions & {
+      fetchImpl?: FetchLike;
+    },
   ): Promise<WeBlogUploadImageResult>;
   /**
    * リポジトリ内の公開サイトテーマ設定 JSON（既定 `content/site-theme.json`）を取得する
@@ -181,7 +185,8 @@ export declare class WeBlogGithubClient {
     repoConfig: WeBlogRepoConfig,
     token: string,
     config: WeBlogSiteThemeConfig,
-    options?: WeBlogSaveSiteThemeOptions,
-    fetchImpl?: FetchLike,
+    options?: WeBlogSaveSiteThemeOptions & {
+      fetchImpl?: FetchLike;
+    },
   ): Promise<WeBlogSaveSiteThemeResult>;
 }

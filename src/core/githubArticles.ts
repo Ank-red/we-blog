@@ -15,10 +15,12 @@ import {
   formatSafeErrorMessage,
   readGitHubErrorMessage,
   validateGitHubCredentials,
-  type FetchLike,
-  type GitHubContentItem,
-  type GitHubRepoResponse,
-  type GitHubWriteResponse,
+} from "./githubHttp.ts";
+import type {
+  FetchLike,
+  GitHubContentItem,
+  GitHubRepoResponse,
+  GitHubWriteResponse,
 } from "./githubHttp.ts";
 import { buildArticleMarkdown, parseArticleMarkdown } from "./markdown.ts";
 import type {
@@ -322,6 +324,172 @@ export async function getArticleOp(
 }
 
 /**
+ * 記事公開対象のリポジトリ内ファイルパスを解決する
+ */
+function resolvePublishArticlePath(
+  repoConfig: WeBlogRepoConfig,
+  input: WeBlogPublishInput,
+): string {
+  const explicitPath = input.path?.trim();
+  if (!explicitPath) {
+    return buildArticleFilePath(
+      repoConfig.contentDir ?? "content/article",
+      input.slug,
+    );
+  }
+  const cleanExplicit = sanitizePathSegment(
+    explicitPath,
+    "有効な記事ファイルパス（path）を指定してください",
+  );
+  if (!/\.(md|mdx)$/i.test(cleanExplicit)) {
+    throw new Error(
+      "記事ファイルパス（path）は .md または .mdx 拡張子である必要があります",
+    );
+  }
+  return resolveArticlePath(repoConfig, cleanExplicit);
+}
+
+/**
+ * 新規作成時に同名ファイルが存在しないか事前確認する
+ */
+async function checkArticleCreateConflict(context: {
+  contentsUrl: string;
+  branch?: string;
+  token: string;
+  filePath: string;
+  fetchImpl: FetchLike;
+}): Promise<WeBlogPublishResult | null> {
+  const refQuery = context.branch
+    ? `?ref=${encodeURIComponent(context.branch)}`
+    : "";
+  try {
+    const checkResponse = await context.fetchImpl(
+      `${context.contentsUrl}${refQuery}`,
+      {
+        method: "GET",
+        headers: buildAuthHeaders(context.token),
+      },
+    );
+
+    if (checkResponse.ok) {
+      const existing = (await checkResponse
+        .json()
+        .catch(() => ({}))) as GitHubContentItem;
+      const existingSha =
+        typeof existing.sha === "string" ? existing.sha : undefined;
+      return {
+        ok: false,
+        path: context.filePath,
+        status: 409,
+        conflict: true,
+        existingSha,
+        message: `同名の記事ファイル (${context.filePath}) が既に存在するため新規作成を中止しました (409 Conflict)。上書きする場合は既存記事を開いて更新するか、別のファイル名 (slug) を指定してください`,
+      };
+    }
+
+    if (checkResponse.status !== 404) {
+      const apiMsg = await readGitHubErrorMessage(checkResponse, [
+        context.token,
+      ]);
+      return {
+        ok: false,
+        path: context.filePath,
+        status: checkResponse.status,
+        message: `記事 (${context.filePath}) の事前確認に失敗しました (${checkResponse.status}): ${apiMsg}`,
+      };
+    }
+    return null;
+  } catch (err) {
+    return {
+      ok: false,
+      path: context.filePath,
+      message: `通信エラーが発生しました: ${formatSafeErrorMessage(err, [context.token])}`,
+    };
+  }
+}
+
+/**
+ * GitHub Contents API へ記事本文を PUT 送信する
+ */
+async function putArticleContent(context: {
+  contentsUrl: string;
+  branch?: string;
+  token: string;
+  filePath: string;
+  input: WeBlogPublishInput;
+  sha?: string;
+  isUpdate: boolean;
+  fetchImpl: FetchLike;
+}): Promise<WeBlogPublishResult> {
+  const markdown = buildArticleMarkdown(context.input);
+  const encodedContent = encodeUtf8ToBase64(markdown);
+  const commitMessage =
+    context.input.commitMessage?.trim() ||
+    (context.isUpdate
+      ? `Change: 記事「${context.input.title.trim()}」を更新`
+      : `Add: 記事「${context.input.title.trim()}」を投稿`);
+
+  const payload: Record<string, string> = {
+    message: commitMessage,
+    content: encodedContent,
+  };
+  if (context.sha) payload.sha = context.sha;
+  if (context.branch) payload.branch = context.branch;
+
+  try {
+    const response = await context.fetchImpl(context.contentsUrl, {
+      method: "PUT",
+      headers: buildAuthHeaders(context.token, true),
+      body: JSON.stringify(payload),
+    });
+
+    if (response.ok) {
+      const resData = (await response
+        .json()
+        .catch(() => ({}))) as GitHubWriteResponse;
+      return {
+        ok: true,
+        path: resData.content?.path ?? context.filePath,
+        sha: resData.content?.sha,
+        status: response.status,
+        message: context.isUpdate
+          ? `記事 (${context.filePath}) を更新しました`
+          : `記事 (${context.filePath}) の送信に成功しました`,
+      };
+    }
+
+    if (
+      response.status === 409 ||
+      (!context.isUpdate && response.status === 422)
+    ) {
+      return {
+        ok: false,
+        path: context.filePath,
+        status: response.status,
+        conflict: true,
+        message: context.isUpdate
+          ? "記事の保存が競合しました (409 Conflict)。リモート側で更新されているため、最新の記事を再読み込みしてからやり直してください"
+          : `同名の記事ファイル (${context.filePath}) が既に存在するか競合しました (${response.status})。別のファイル名 (slug) を指定するか、既存記事を開いて更新してください`,
+      };
+    }
+
+    const apiMsg = await readGitHubErrorMessage(response, [context.token]);
+    return {
+      ok: false,
+      path: context.filePath,
+      status: response.status,
+      message: `GitHub API エラー (${response.status}): ${apiMsg}`,
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      path: context.filePath,
+      message: `通信エラーが発生しました: ${formatSafeErrorMessage(err, [context.token])}`,
+    };
+  }
+}
+
+/**
  * 指定リポジトリへ Markdown 記事を作成（または `sha` 指定で上書き更新）する
  * （新規作成時は既存ファイルの事前確認を行い、意図しない上書きを防止する）
  */
@@ -333,33 +501,12 @@ export async function publishArticleOp(
 ): Promise<WeBlogPublishResult> {
   const valid = validateGitHubCredentials(repoConfig, token);
   if (!valid.ok) {
-    return {
-      ok: false,
-      path: "",
-      message: valid.message,
-    };
+    return { ok: false, path: "", message: valid.message };
   }
 
   let filePath: string;
   try {
-    const explicitPath = input.path?.trim();
-    if (explicitPath) {
-      const cleanExplicit = sanitizePathSegment(
-        explicitPath,
-        "有効な記事ファイルパス（path）を指定してください",
-      );
-      if (!/\.(md|mdx)$/i.test(cleanExplicit)) {
-        throw new Error(
-          "記事ファイルパス（path）は .md または .mdx 拡張子である必要があります",
-        );
-      }
-      filePath = resolveArticlePath(repoConfig, cleanExplicit);
-    } else {
-      filePath = buildArticleFilePath(
-        repoConfig.contentDir ?? "content/article",
-        input.slug,
-      );
-    }
+    filePath = resolvePublishArticlePath(repoConfig, input);
   } catch (err) {
     return {
       ok: false,
@@ -370,7 +517,6 @@ export async function publishArticleOp(
 
   const sha = input.sha?.trim();
   const mode = input.mode ?? (sha ? "update" : "create");
-
   if (mode === "update" && !sha) {
     return {
       ok: false,
@@ -382,119 +528,27 @@ export async function publishArticleOp(
 
   const branch = repoConfig.branch?.trim();
   const contentsUrl = `https://api.github.com/repos/${encodeURIComponent(valid.owner)}/${encodeURIComponent(valid.repo)}/contents/${encodeGitHubPath(filePath)}`;
-
   if (mode === "create") {
-    const refQuery = branch ? `?ref=${encodeURIComponent(branch)}` : "";
-    try {
-      const checkResponse = await fetchImpl(`${contentsUrl}${refQuery}`, {
-        method: "GET",
-        headers: buildAuthHeaders(valid.cleanToken),
-      });
-
-      if (checkResponse.ok) {
-        const existing = (await checkResponse
-          .json()
-          .catch(() => ({}))) as GitHubContentItem;
-        const existingSha =
-          typeof existing.sha === "string" ? existing.sha : undefined;
-        return {
-          ok: false,
-          path: filePath,
-          status: 409,
-          conflict: true,
-          existingSha,
-          message: `同名の記事ファイル (${filePath}) が既に存在するため新規作成を中止しました (409 Conflict)。上書きする場合は既存記事を開いて更新するか、別のファイル名 (slug) を指定してください`,
-        };
-      }
-
-      if (checkResponse.status !== 404) {
-        const apiMsg = await readGitHubErrorMessage(checkResponse, [
-          valid.cleanToken,
-        ]);
-        return {
-          ok: false,
-          path: filePath,
-          status: checkResponse.status,
-          message: `記事 (${filePath}) の事前確認に失敗しました (${checkResponse.status}): ${apiMsg}`,
-        };
-      }
-    } catch (err) {
-      return {
-        ok: false,
-        path: filePath,
-        message: `通信エラーが発生しました: ${formatSafeErrorMessage(err, [valid.cleanToken])}`,
-      };
-    }
-  }
-
-  const markdown = buildArticleMarkdown(input);
-  const encodedContent = encodeUtf8ToBase64(markdown);
-  const isUpdate = mode === "update";
-  const commitMessage =
-    input.commitMessage?.trim() ||
-    (isUpdate
-      ? `Change: 記事「${input.title.trim()}」を更新`
-      : `Add: 記事「${input.title.trim()}」を投稿`);
-
-  const payload: Record<string, string> = {
-    message: commitMessage,
-    content: encodedContent,
-  };
-  if (sha) {
-    payload.sha = sha;
-  }
-  if (branch) {
-    payload.branch = branch;
-  }
-
-  try {
-    const response = await fetchImpl(contentsUrl, {
-      method: "PUT",
-      headers: buildAuthHeaders(valid.cleanToken, true),
-      body: JSON.stringify(payload),
+    const conflict = await checkArticleCreateConflict({
+      contentsUrl,
+      branch,
+      token: valid.cleanToken,
+      filePath,
+      fetchImpl,
     });
-
-    if (response.ok) {
-      const resData = (await response
-        .json()
-        .catch(() => ({}))) as GitHubWriteResponse;
-      return {
-        ok: true,
-        path: resData.content?.path ?? filePath,
-        sha: resData.content?.sha,
-        status: response.status,
-        message: isUpdate
-          ? `記事 (${filePath}) を更新しました`
-          : `記事 (${filePath}) の送信に成功しました`,
-      };
-    }
-
-    if (response.status === 409 || (!isUpdate && response.status === 422)) {
-      return {
-        ok: false,
-        path: filePath,
-        status: response.status,
-        conflict: true,
-        message: isUpdate
-          ? "記事の保存が競合しました (409 Conflict)。リモート側で更新されているため、最新の記事を再読み込みしてからやり直してください"
-          : `同名の記事ファイル (${filePath}) が既に存在するか競合しました (${response.status})。別のファイル名 (slug) を指定するか、既存記事を開いて更新してください`,
-      };
-    }
-
-    const apiMsg = await readGitHubErrorMessage(response, [valid.cleanToken]);
-    return {
-      ok: false,
-      path: filePath,
-      status: response.status,
-      message: `GitHub API エラー (${response.status}): ${apiMsg}`,
-    };
-  } catch (err) {
-    return {
-      ok: false,
-      path: filePath,
-      message: `通信エラーが発生しました: ${formatSafeErrorMessage(err, [valid.cleanToken])}`,
-    };
+    if (conflict) return conflict;
   }
+
+  return putArticleContent({
+    contentsUrl,
+    branch,
+    token: valid.cleanToken,
+    filePath,
+    input,
+    sha,
+    isUpdate: mode === "update",
+    fetchImpl,
+  });
 }
 
 /**
@@ -504,16 +558,15 @@ export async function deleteArticleOp(
   repoConfig: WeBlogRepoConfig,
   token: string,
   pathOrSlug: string,
-  sha: string,
-  message?: string,
-  fetchImpl: FetchLike = fetch,
+  options: { sha: string; message?: string; fetchImpl?: FetchLike },
 ): Promise<WeBlogDeleteResult> {
+  const fetchImpl = options.fetchImpl ?? fetch;
   const valid = validateGitHubCredentials(repoConfig, token);
   if (!valid.ok) {
     return { ok: false, path: "", message: valid.message };
   }
 
-  const cleanSha = sha.trim();
+  const cleanSha = options.sha.trim();
   if (!cleanSha) {
     return {
       ok: false,
@@ -534,7 +587,7 @@ export async function deleteArticleOp(
   }
 
   const payload: Record<string, string> = {
-    message: message?.trim() || `Remove: 記事 (${filePath}) を削除`,
+    message: options.message?.trim() || `Remove: 記事 (${filePath}) を削除`,
     sha: cleanSha,
   };
   if (repoConfig.branch?.trim()) {

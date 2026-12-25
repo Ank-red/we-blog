@@ -77,6 +77,7 @@ export function unescapeYamlString(value: string): string {
       case "t":
         result += "\t";
         break;
+      case undefined:
       default:
         result += next ?? "";
         break;
@@ -511,6 +512,18 @@ function parseYamlMappingBlock(
 }
 
 /**
+/**
+ * frontmatter 値を YAML 文字列比較用にテキスト化する
+ */
+function stringifyFrontmatterScalar(value: unknown): string {
+  if (typeof value === "string") return value;
+  if (typeof value === "number" || typeof value === "boolean") {
+    return String(value);
+  }
+  return value === null || value === undefined ? "" : JSON.stringify(value);
+}
+
+/**
  * frontmatter 付き Markdown 記事文字列をパースし、メタデータと本文に分離する
  */
 export function parseArticleMarkdown(raw: string): WeBlogParsedArticle {
@@ -551,12 +564,14 @@ export function parseArticleMarkdown(raw: string): WeBlogParsedArticle {
       data.draft =
         typeof value === "boolean"
           ? value
-          : String(value).toLowerCase() === "true";
+          : stringifyFrontmatterScalar(value).toLowerCase() === "true";
     } else if (key === "tags") {
       if (Array.isArray(value)) {
-        data.tags = normalizeTags(value.map((item) => String(item)));
+        data.tags = normalizeTags(
+          value.map((item) => stringifyFrontmatterScalar(item)),
+        );
       } else if (value !== null && value !== undefined) {
-        const tagStr = String(value).trim();
+        const tagStr = stringifyFrontmatterScalar(value).trim();
         data.tags = tagStr ? [tagStr] : [];
       } else {
         data.tags = [];

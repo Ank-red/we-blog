@@ -149,9 +149,9 @@ export declare function attachOrUploadImageFileAction(
   state: CmsImageState,
   deps: CmsImageDeps,
   file: File,
-  selectionStart?: number,
-  selectionEnd?: number,
   options?: {
+    selectionStart?: number;
+    selectionEnd?: number;
     fromPaste?: boolean;
   },
 ): Promise<number | null>;

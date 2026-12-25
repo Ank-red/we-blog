@@ -52,9 +52,8 @@ import {
   mapDraftToFormFields,
   parseExtraFrontmatterText,
   parseTagsInput,
-  type CmsSiteThemeChoice,
-  type CmsTabId,
 } from "../core/cmsEditorModel.ts";
+import type { CmsSiteThemeChoice, CmsTabId } from "../core/cmsEditorModel.ts";
 
 export { type CmsSiteThemeChoice, type CmsTabId };
 
@@ -729,13 +728,11 @@ export class CmsDashboardState {
     selectionEnd?: number,
     options?: { ensureNewlines?: boolean },
   ): number {
-    const updated = insertMarkdownAtCursor(
-      this.body,
-      snippet,
+    const updated = insertMarkdownAtCursor(this.body, snippet, {
       selectionStart,
       selectionEnd,
-      options,
-    );
+      ensureNewlines: options?.ensureNewlines,
+    });
     this.body = updated.body;
     this.scheduleDraftAutoSave();
     return updated.cursor;
@@ -748,14 +745,11 @@ export class CmsDashboardState {
     selectionEnd?: number,
     options?: { fromPaste?: boolean },
   ): Promise<number | null> {
-    return attachOrUploadImageFileAction(
-      this,
-      this.getImageDeps(),
-      file,
+    return attachOrUploadImageFileAction(this, this.getImageDeps(), file, {
       selectionStart,
       selectionEnd,
-      options,
-    );
+      fromPaste: options?.fromPaste,
+    });
   }
 
   /** 後方互換: ファイル選択ボタンからの画像アップロード／添付 */

@@ -299,7 +299,7 @@ export async function confirmDeleteArticleAction(
       deps.getRepoConfig(),
       state.token,
       target.path,
-      target.sha,
+      { sha: target.sha },
     );
     deps.setStatus(result.message, result.ok ? "success" : "error");
     if (result.ok) {
@@ -375,10 +375,14 @@ export async function attachOrUploadImageFileAction(
   state: CmsImageState,
   deps: CmsImageDeps,
   file: File,
-  selectionStart?: number,
-  selectionEnd?: number,
-  options?: { fromPaste?: boolean },
+  options?: {
+    selectionStart?: number;
+    selectionEnd?: number;
+    fromPaste?: boolean;
+  },
 ): Promise<number | null> {
+  const selectionStart = options?.selectionStart;
+  const selectionEnd = options?.selectionEnd;
   const counter = deps.nextPasteCounter();
   const loaded = await readValidatedImageFile(
     file,
@@ -400,8 +404,7 @@ export async function attachOrUploadImageFileAction(
       const result = await deps.client.uploadImage(
         deps.getRepoConfig(),
         state.token,
-        loaded.fileName,
-        loaded.bytes,
+        { fileName: loaded.fileName, bytes: loaded.bytes },
       );
       deps.setStatus(result.message, result.ok ? "success" : "error");
       if (result.ok) {
@@ -461,8 +464,7 @@ export async function uploadLocalDraftImagesAction(
       const result = await deps.client.uploadImage(
         deps.getRepoConfig(),
         state.token,
-        item.fileName,
-        item.bytes,
+        { fileName: item.fileName, bytes: item.bytes },
       );
       if (result.ok) {
         uploadedCount += 1;

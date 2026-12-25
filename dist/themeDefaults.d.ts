@@ -2,10 +2,10 @@
  * 内蔵デフォルト閲覧テーマ（BeerCSS Default）のコンポーネント束と登録ヘルパー
  */
 import ArticleCard from "./components/CardArticle.svelte";
-import {
-  type WeBlogCompleteThemePackage,
-  WeBlogThemeRegistry,
-  type WeBlogThemeSlots,
+import { WeBlogThemeRegistry } from "./core/themeRegistry.js";
+import type {
+  WeBlogCompleteThemePackage,
+  WeBlogThemeSlots,
 } from "./core/themeRegistry.js";
 import ArticleDetailView from "./views/ArticleDetail.svelte";
 import ArticleListView from "./views/ArticleList.svelte";

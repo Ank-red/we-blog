@@ -49,7 +49,9 @@ function formatYamlScalar(value) {
       ? `"${escapeYamlString(value.toISOString())}"`
       : '""';
   }
-  return `"${escapeYamlString(String(value))}"`;
+  const text =
+    typeof value === "string" ? value : (JSON.stringify(value) ?? "");
+  return `"${escapeYamlString(text)}"`;
 }
 function isYamlScalar(value) {
   return (
