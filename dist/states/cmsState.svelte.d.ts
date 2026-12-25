@@ -18,7 +18,7 @@ import type {
 import {
   type CmsSiteThemeChoice,
   type CmsTabId,
-} from "../core/cmsStateHelpers.js";
+} from "../core/cmsEditorModel.js";
 export { type CmsSiteThemeChoice, type CmsTabId };
 /**
  * We-Blog 軽量ブラウザ CMS のリアクティブ状態管理クラス

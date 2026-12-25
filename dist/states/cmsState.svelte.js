@@ -37,7 +37,7 @@ import {
   mapDraftToFormFields,
   parseExtraFrontmatterText,
   parseTagsInput,
-} from "../core/cmsStateHelpers.js";
+} from "../core/cmsEditorModel.js";
 
 export class CmsDashboardState {
   activeTab = $state("articles");

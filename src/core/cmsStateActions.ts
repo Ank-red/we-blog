@@ -13,7 +13,7 @@ import type {
 import {
   createLocalDraftImage,
   readValidatedImageFile,
-} from "./cmsStateHelpers.ts";
+} from "./cmsEditorModel.ts";
 
 /** ステータス通知コールバック */
 export type CmsStatusFn = (

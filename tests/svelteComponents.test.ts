@@ -118,7 +118,7 @@ plugin({
   },
 });
 
-async function loadSsrSlotComponent<K extends WeBlogThemeSlotName>(
+async function importSsrSlotComponent<K extends WeBlogThemeSlotName>(
   relFromTestDir: string,
 ): Promise<Component<WeBlogThemeSlotPropsMap[K]>> {
   const mod = (await import(`${relFromTestDir}?ssr`)) as {
@@ -127,7 +127,7 @@ async function loadSsrSlotComponent<K extends WeBlogThemeSlotName>(
   return mod.default;
 }
 
-async function loadSsrEmptyPropsComponent(
+async function importSsrEmptyPropsComponent(
   relFromTestDir: string,
 ): Promise<Component<Record<string, never>>> {
   const mod = (await import(`${relFromTestDir}?ssr`)) as {
@@ -178,19 +178,19 @@ describe("we-blog: 全 13 Svelte コンポーネントコンパイル・SSR セ�
   });
 
   test("SiteHeader / SiteFooter / ArticleCard / ArticleDetailView / SiteShell が危険 URL・bodyHtml XSS・CSS トークン注入を完全遮断する", async () => {
-    const SiteHeader = await loadSsrSlotComponent<"SiteHeader">(
+    const SiteHeader = await importSsrSlotComponent<"SiteHeader">(
       "../src/components/BarSiteHeader.svelte",
     );
-    const SiteFooter = await loadSsrSlotComponent<"SiteFooter">(
+    const SiteFooter = await importSsrSlotComponent<"SiteFooter">(
       "../src/components/BarSiteFooter.svelte",
     );
-    const ArticleCard = await loadSsrSlotComponent<"ArticleCard">(
+    const ArticleCard = await importSsrSlotComponent<"ArticleCard">(
       "../src/components/CardArticle.svelte",
     );
-    const ArticleDetailView = await loadSsrSlotComponent<"ArticleDetailView">(
+    const ArticleDetailView = await importSsrSlotComponent<"ArticleDetailView">(
       "../src/views/ArticleDetail.svelte",
     );
-    const SiteShell = await loadSsrSlotComponent<"SiteShell">(
+    const SiteShell = await importSsrSlotComponent<"SiteShell">(
       "../src/components/BarSiteShell.svelte",
     );
 
@@ -292,10 +292,10 @@ describe("we-blog: 全 13 Svelte コンポーネントコンパイル・SSR セ�
   });
 
   test("PaginationNav が大量ページで省略記号を表示し、Dashboard が検索ラベルとモーダル ARIA 属性を出力する", async () => {
-    const PaginationNav = await loadSsrSlotComponent<"PaginationNav">(
+    const PaginationNav = await importSsrSlotComponent<"PaginationNav">(
       "../src/components/NavPagination.svelte",
     );
-    const Dashboard = await loadSsrEmptyPropsComponent(
+    const Dashboard = await importSsrEmptyPropsComponent(
       "../src/views/Dashboard.svelte",
     );
 
@@ -322,9 +322,9 @@ describe("we-blog: 全 13 Svelte コンポーネントコンパイル・SSR セ�
     });
     expect(unsafePagRendered.body).not.toContain("javascript:");
 
-    // Dashboard.svelte のソース構造検証（#wb-list-search ラベル & 削除 dialog ARIA）
+    // 公開成果物 dist/views/Dashboard.svelte の構造検証（#wb-list-search ラベル & 削除 dialog ARIA）
     const dashboardSource = readFileSync(
-      join(REPO_ROOT, "src/views/Dashboard.svelte"),
+      join(REPO_ROOT, "dist/views/Dashboard.svelte"),
       "utf8",
     );
     expect(dashboardSource).toContain('for="wb-list-search"');
@@ -339,9 +339,9 @@ describe("we-blog: 全 13 Svelte コンポーネントコンパイル・SSR セ�
 
   test("全グリッド定義が minmax(min(100%, ...), 1fr) を採用し 390px モバイル横溢れを防止している", () => {
     for (const rel of [
-      "src/views/ArticleList.svelte",
-      "src/views/ArticleDetail.svelte",
-      "src/views/DashboardArticleEditor.svelte",
+      "dist/views/ArticleList.svelte",
+      "dist/views/ArticleDetail.svelte",
+      "dist/views/DashboardArticleEditor.svelte",
     ]) {
       const source = readFileSync(join(REPO_ROOT, rel), "utf8");
       expect(source).not.toMatch(/minmax\(\s*\d+px\s*,/);

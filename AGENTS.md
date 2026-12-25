@@ -5,10 +5,10 @@
 本リポジトリでは、ワークスペース先頭の共通フォルダ `ankred-handler-one`（ローカル並列配置時のみ参照）の以下ルールを適用する。
 ※個別ルールと競合する場合は、本ファイルおよび本リポジトリ内の仕様書を優先する。
 
-- 行動・運用ルール: `../ankred-handler-one/COMMON_AGENTS.md`（ローカル並列配置時のみ参照）
-- 共通コーディング規約: `../ankred-handler-one/standards/common.md`（ローカル並列配置時のみ参照）
+- 行動・運用ルール: `../ankred-handler-one/README/agents.md`（ローカル並列配置時のみ参照）
+- 共通コーディング規約: `../ankred-handler-one/README/common.md`（ローカル並列配置時のみ参照）
 - 適用スタック規約:
-  - `../ankred-handler-one/standards/stack-svelte-ts.md`（ローカル並列配置時のみ参照）
+  - `../ankred-handler-one/README/web-svelte.md`（ローカル並列配置時のみ参照）
 
 ※単体リポジトリのみを開いており `../ankred-handler-one/` が存在しない場合は、本ファイルと [`README/CODING_STANDARDS.md`](./README/CODING_STANDARDS.md)・[`README/DEVELOPMENT.md`](./README/DEVELOPMENT.md) に従って作業すること。
 
@@ -25,7 +25,7 @@
 - **公開成果物 `dist/` の同期維持**: `src/` 配下を変更したら `bun run build:exports`（`bun run check` に内包）で `dist/` を最新化し、`tests/exportsSync.test.ts` を通過させること。
 - **Bun ランタイム固定 (`bun --bun`)**: CI 環境での Node.js 混在トラブルを防ぐため、Svelte 検査スクリプトには `bun --bun svelte-check` を標準使用する。
 - **外部 Linter / Formatter 禁止**: ESLint / Prettier / Biome 等を導入せず、Bun 内蔵（`bun check` / `bun fmt` / `bun test`）と `svelte-check` のみを使用する。
-- **コミット規約**: 共通規約の 5 種接頭辞（`Add:` / `Change:` / `Fix:` / `Remove:` / `Dev:`）のみを使用する。`Add:` / `Change:` / `Fix:` / `Remove:` の 1 行目には関数名・ファイル名・技術用語を書かず平易な日本語で記述し、裏方変更は `Dev:` とする（詳細は `../ankred-handler-one/standards/common.md` §5（ローカル並列配置時のみ参照））。
+- **コミット規約**: 共通規約の 5 種接頭辞（`Add:` / `Change:` / `Fix:` / `Remove:` / `Dev:`）のみを使用する。`Add:` / `Change:` / `Fix:` / `Remove:` の 1 行目には関数名・ファイル名・技術用語を書かず平易な日本語で記述し、裏方変更は `Dev:` とする（詳細は `../ankred-handler-one/README/common.md`（ローカル並列配置時のみ参照））。
 
 ## 3. リポジトリ固有の境界制約・セキュリティ不変条件
 

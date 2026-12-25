@@ -54,7 +54,7 @@ import {
   parseTagsInput,
   type CmsSiteThemeChoice,
   type CmsTabId,
-} from "../core/cmsStateHelpers.ts";
+} from "../core/cmsEditorModel.ts";
 
 export { type CmsSiteThemeChoice, type CmsTabId };
 

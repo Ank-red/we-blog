@@ -6,9 +6,9 @@
 
 共通の運用ルールおよび Svelte 5 / TypeScript の基本原則は、以下を参照してください（いずれもリポジトリルート基準・ローカル並列配置時のみ参照）：
 
-- 行動・運用ルール: `../ankred-handler-one/COMMON_AGENTS.md`（ローカル並列配置時のみ参照）
-- 全プロジェクト共通規約: `../ankred-handler-one/standards/common.md`（ローカル並列配置時のみ参照）
-- Svelte 5 / TypeScript 規約: `../ankred-handler-one/standards/stack-svelte-ts.md`（ローカル並列配置時のみ参照）
+- 行動・運用ルール: `../ankred-handler-one/README/agents.md`（ローカル並列配置時のみ参照）
+- 全プロジェクト共通規約: `../ankred-handler-one/README/common.md`（ローカル並列配置時のみ参照）
+- Svelte 5 / TypeScript 規約: `../ankred-handler-one/README/web-svelte.md`（ローカル並列配置時のみ参照）
 
 ---
 
