@@ -15,9 +15,11 @@ import {
   formatSafeErrorMessage,
   readGitHubErrorMessage,
   validateGitHubCredentials,
-  type FetchLike,
-  type GitHubContentItem,
-  type GitHubWriteResponse,
+} from "./githubHttp.ts";
+import type {
+  FetchLike,
+  GitHubContentItem,
+  GitHubWriteResponse,
 } from "./githubHttp.ts";
 import {
   createDefaultSiteThemeConfig,
@@ -39,67 +41,83 @@ export const DEFAULT_SITE_THEME_PATH = "content/site-theme.json";
 /** 画像アップロードの最大許容サイズ（10 MB） */
 export const MAX_IMAGE_UPLOAD_BYTES = 10 * 1024 * 1024;
 
+/** 画像アップロード操作の追加オプション */
+export interface UploadImageOpOptions extends WeBlogUploadImageOptions {
+  defaults?: { mediaDir?: string; mediaPublicPath?: string };
+  fetchImpl?: FetchLike;
+}
+
+/**
+ * 画像バイナリの検証とリポジトリ内／公開用パスの解決を行う
+ */
+function prepareImageUpload(context: {
+  repoConfig: WeBlogRepoConfig;
+  fileName: string;
+  bytes: Uint8Array;
+  options?: UploadImageOpOptions;
+}):
+  | {
+      ok: true;
+      filePath: string;
+      publicMarkdownPath: string;
+      targetPublicPath?: string;
+    }
+  | { ok: false; message: string } {
+  if (context.bytes.byteLength === 0) {
+    return { ok: false, message: "空の画像ファイルはアップロードできません" };
+  }
+  if (context.bytes.byteLength > MAX_IMAGE_UPLOAD_BYTES) {
+    return {
+      ok: false,
+      message: "画像ファイルサイズが上限（10 MB）を超えています",
+    };
+  }
+
+  const targetDir =
+    context.options?.mediaDir ??
+    context.repoConfig.mediaDir ??
+    context.options?.defaults?.mediaDir ??
+    "public/images";
+  const targetPublicPath =
+    context.options?.mediaPublicPath ??
+    context.repoConfig.mediaPublicPath ??
+    context.options?.defaults?.mediaPublicPath;
+  const filePath = buildAssetFilePath(targetDir, context.fileName);
+  return {
+    ok: true,
+    filePath,
+    publicMarkdownPath: buildMediaPublicPath(filePath, targetPublicPath),
+    targetPublicPath,
+  };
+}
+
 /**
  * 画像バイナリを Base64 エンコードしてリポジトリの `mediaDir` へアップロードする
  */
 export async function uploadImageOp(
   repoConfig: WeBlogRepoConfig,
   token: string,
-  fileName: string,
-  bytes: Uint8Array,
-  defaults: { mediaDir?: string; mediaPublicPath?: string },
-  mediaDirOrOptions?: string | WeBlogUploadImageOptions,
-  message?: string,
-  fetchImpl: FetchLike = fetch,
+  file: { fileName: string; bytes: Uint8Array },
+  options?: UploadImageOpOptions,
 ): Promise<WeBlogUploadImageResult> {
+  const fetchImpl = options?.fetchImpl ?? fetch;
   const valid = validateGitHubCredentials(repoConfig, token);
   if (!valid.ok) {
-    return {
-      ok: false,
-      path: "",
-      markdownPath: "",
-      message: valid.message,
-    };
+    return { ok: false, path: "", markdownPath: "", message: valid.message };
   }
 
-  if (bytes.byteLength === 0) {
-    return {
-      ok: false,
-      path: "",
-      markdownPath: "",
-      message: "空の画像ファイルはアップロードできません",
-    };
-  }
-  if (bytes.byteLength > MAX_IMAGE_UPLOAD_BYTES) {
-    return {
-      ok: false,
-      path: "",
-      markdownPath: "",
-      message: "画像ファイルサイズが上限（10 MB）を超えています",
-    };
-  }
-
-  const uploadOptions =
-    typeof mediaDirOrOptions === "object" && mediaDirOrOptions !== null
-      ? mediaDirOrOptions
-      : undefined;
-  const explicitDir =
-    typeof mediaDirOrOptions === "string"
-      ? mediaDirOrOptions
-      : uploadOptions?.mediaDir;
-
-  const targetDir =
-    explicitDir ?? repoConfig.mediaDir ?? defaults.mediaDir ?? "public/images";
-  const targetPublicPath =
-    uploadOptions?.mediaPublicPath ??
-    repoConfig.mediaPublicPath ??
-    defaults.mediaPublicPath;
-
-  let filePath: string;
-  let publicMarkdownPath: string;
+  let prepared: Extract<ReturnType<typeof prepareImageUpload>, { ok: true }>;
   try {
-    filePath = buildAssetFilePath(targetDir, fileName);
-    publicMarkdownPath = buildMediaPublicPath(filePath, targetPublicPath);
+    const result = prepareImageUpload({
+      repoConfig,
+      fileName: file.fileName,
+      bytes: file.bytes,
+      options,
+    });
+    if (!result.ok) {
+      return { ok: false, path: "", markdownPath: "", message: result.message };
+    }
+    prepared = result;
   } catch (err) {
     return {
       ok: false,
@@ -109,18 +127,15 @@ export async function uploadImageOp(
     };
   }
 
+  const { filePath, publicMarkdownPath, targetPublicPath } = prepared;
   const commitMsg =
-    uploadOptions?.message?.trim() ||
-    message?.trim() ||
-    `Add: 画像 (${fileName.trim()}) を追加`;
+    options?.message?.trim() || `Add: 画像 (${file.fileName.trim()}) を追加`;
 
   const payload: Record<string, string> = {
     message: commitMsg,
-    content: encodeBytesToBase64(bytes),
+    content: encodeBytesToBase64(file.bytes),
   };
-  if (repoConfig.branch?.trim()) {
-    payload.branch = repoConfig.branch.trim();
-  }
+  if (repoConfig.branch?.trim()) payload.branch = repoConfig.branch.trim();
 
   const url = `https://api.github.com/repos/${encodeURIComponent(valid.owner)}/${encodeURIComponent(valid.repo)}/contents/${encodeGitHubPath(filePath)}`;
 
@@ -299,9 +314,9 @@ export async function saveSiteThemeConfigOp(
   repoConfig: WeBlogRepoConfig,
   token: string,
   config: WeBlogSiteThemeConfig,
-  options?: WeBlogSaveSiteThemeOptions,
-  fetchImpl: FetchLike = fetch,
+  options?: WeBlogSaveSiteThemeOptions & { fetchImpl?: FetchLike },
 ): Promise<WeBlogSaveSiteThemeResult> {
+  const fetchImpl = options?.fetchImpl ?? fetch;
   const targetPath = options?.path ?? DEFAULT_SITE_THEME_PATH;
   const valid = validateGitHubCredentials(repoConfig, token);
   if (!valid.ok) {

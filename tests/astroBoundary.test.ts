@@ -120,7 +120,7 @@ describe("we-blog: Astro 境界完全分離", () => {
     ];
 
     let capturedCollection = "";
-    mock.module("astro:content", () => ({
+    await mock.module("astro:content", () => ({
       getCollection: async (name: string) => {
         capturedCollection = name;
         return mockArticles;

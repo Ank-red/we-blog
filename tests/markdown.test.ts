@@ -292,21 +292,23 @@ describe("we-blog: markdown & frontmatter core", () => {
   });
 
   test("insertMarkdownAtCursor が指定位置へ挿入・置換と改行整形を行える", () => {
-    const mid = insertMarkdownAtCursor("HelloWorld", " ", 5, 5);
+    const mid = insertMarkdownAtCursor("HelloWorld", " ", {
+      selectionStart: 5,
+      selectionEnd: 5,
+    });
     expect(mid).toEqual({ body: "Hello World", cursor: 6 });
 
-    const replaced = insertMarkdownAtCursor("Hello Old World", "New", 6, 9);
+    const replaced = insertMarkdownAtCursor("Hello Old World", "New", {
+      selectionStart: 6,
+      selectionEnd: 9,
+    });
     expect(replaced).toEqual({ body: "Hello New World", cursor: 9 });
 
-    const block = insertMarkdownAtCursor(
-      "見出し\n本文",
-      "![alt](/img/a.png)",
-      3,
-      3,
-      {
-        ensureNewlines: true,
-      },
-    );
+    const block = insertMarkdownAtCursor("見出し\n本文", "![alt](/img/a.png)", {
+      selectionStart: 3,
+      selectionEnd: 3,
+      ensureNewlines: true,
+    });
     expect(block.body).toBe("見出し\n\n![alt](/img/a.png)\n\n本文");
   });
 

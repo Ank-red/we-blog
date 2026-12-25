@@ -12,9 +12,11 @@ import NavPagination from "./components/NavPagination.svelte";
 import { DEFAULT_SITE_THEME_ID } from "./core/themeEngine.ts";
 import {
   DEFAULT_BEERCSS_THEME_TOKENS,
-  type WeBlogCompleteThemePackage,
   WeBlogThemeRegistry,
-  type WeBlogThemeSlots,
+} from "./core/themeRegistry.ts";
+import type {
+  WeBlogCompleteThemePackage,
+  WeBlogThemeSlots,
 } from "./core/themeRegistry.ts";
 import ArticleDetailView from "./views/ArticleDetail.svelte";
 import ArticleListView from "./views/ArticleList.svelte";

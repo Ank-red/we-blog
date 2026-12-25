@@ -75,13 +75,9 @@ export function estimateReadingTimeMinutes(markdown) {
   }
   return Math.max(1, Math.ceil(totalMinutes));
 }
-export function insertMarkdownAtCursor(
-  body,
-  snippet,
-  selectionStart,
-  selectionEnd,
-  options,
-) {
+export function insertMarkdownAtCursor(body, snippet, options) {
+  const selectionStart = options?.selectionStart;
+  const selectionEnd = options?.selectionEnd;
   const start =
     typeof selectionStart === "number" && Number.isFinite(selectionStart)
       ? Math.min(Math.max(0, Math.floor(selectionStart)), body.length)

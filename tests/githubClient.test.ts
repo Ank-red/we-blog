@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { createMemoryStorage } from "@ankred/toolkit-dev/testing";
 import {
   buildArticleFilePath,
   buildArticleMarkdown,
@@ -7,31 +8,17 @@ import {
   decodeBase64ToUtf8,
   encodeGitHubPath,
   encodeUtf8ToBase64,
-  type FetchLike,
   isValidGitBranchName,
   isValidGitHubOwner,
   isValidGitHubRepo,
-  type KeyValueStorage,
   MAX_IMAGE_UPLOAD_BYTES,
   normalizeMediaPublicPath,
   sanitizeSecretFromText,
   sanitizeSiteThemePath,
   WeBlogGithubClient,
 } from "../src/core/githubClient.ts";
+import type { FetchLike, KeyValueStorage } from "../src/core/githubClient.ts";
 import type { WeBlogRepoConfig } from "../src/core/types.ts";
-
-function createMemoryStorage(): KeyValueStorage {
-  const map = new Map<string, string>();
-  return {
-    getItem: (key) => map.get(key) ?? null,
-    setItem: (key, value) => {
-      map.set(key, value);
-    },
-    removeItem: (key) => {
-      map.delete(key);
-    },
-  };
-}
 
 const TEST_REPO: WeBlogRepoConfig = {
   owner: "Ank-red",
@@ -346,9 +333,7 @@ describe("we-blog: githubClient API operations", () => {
       TEST_REPO,
       "token",
       "content/article/old-post.md",
-      "sha-delete-1",
-      undefined,
-      mockDelete,
+      { sha: "sha-delete-1", fetchImpl: mockDelete },
     );
     expect(deleted.ok).toBe(true);
     expect(capturedMethod).toBe("DELETE");
@@ -383,11 +368,8 @@ describe("we-blog: githubClient API operations", () => {
     const uploaded = await client.uploadImage(
       TEST_REPO,
       "token",
-      "スクリーンショット 1.png",
-      pngBytes,
-      "public/images",
-      undefined,
-      mockUpload,
+      { fileName: "スクリーンショット 1.png", bytes: pngBytes },
+      { mediaDir: "public/images", fetchImpl: mockUpload },
     );
 
     expect(uploaded.ok).toBe(true);
@@ -506,8 +488,11 @@ describe("we-blog: githubClient API operations", () => {
           postsPerPage: 12,
         },
       },
-      { sha: "theme-sha-1", commitMessage: "Change: サイトテーマ更新" },
-      mockSaveOk,
+      {
+        sha: "theme-sha-1",
+        commitMessage: "Change: サイトテーマ更新",
+        fetchImpl: mockSaveOk,
+      },
     );
 
     expect(saved.ok).toBe(true);
@@ -538,8 +523,7 @@ describe("we-blog: githubClient API operations", () => {
         allowReaderToggle: true,
         layout: {},
       },
-      { sha: "stale-sha" },
-      mockConflict,
+      { sha: "stale-sha", fetchImpl: mockConflict },
     );
     expect(conflict.ok).toBe(false);
     expect(conflict.status).toBe(409);
@@ -687,11 +671,8 @@ describe("we-blog: githubClient API operations", () => {
     const uploaded = await client.uploadImage(
       customRepo,
       "ghp_token_value",
-      "photo.webp",
-      new Uint8Array([1, 2, 3]),
-      undefined,
-      undefined,
-      mockUpload,
+      { fileName: "photo.webp", bytes: new Uint8Array([1, 2, 3]) },
+      { fetchImpl: mockUpload },
     );
     expect(uploaded.ok).toBe(true);
     expect(uploaded.path).toBe("static/uploads/photo.webp");
@@ -702,22 +683,16 @@ describe("we-blog: githubClient API operations", () => {
     const badDir = await client.uploadImage(
       customRepo,
       "ghp_token_value",
-      "photo.webp",
-      new Uint8Array([1, 2, 3]),
-      { mediaDir: "static/../../outside" },
-      undefined,
-      mockUpload,
+      { fileName: "photo.webp", bytes: new Uint8Array([1, 2, 3]) },
+      { mediaDir: "static/../../outside", fetchImpl: mockUpload },
     );
     expect(badDir.ok).toBe(false);
 
     const badPublic = await client.uploadImage(
       customRepo,
       "ghp_token_value",
-      "photo.webp",
-      new Uint8Array([1, 2, 3]),
-      { mediaPublicPath: "//evil.com/assets" },
-      undefined,
-      mockUpload,
+      { fileName: "photo.webp", bytes: new Uint8Array([1, 2, 3]) },
+      { mediaPublicPath: "//evil.com/assets", fetchImpl: mockUpload },
     );
     expect(badPublic.ok).toBe(false);
   });
@@ -832,8 +807,7 @@ describe("we-blog: githubClient API operations", () => {
         allowReaderToggle: true,
         layout: {},
       },
-      { path: ".github/workflows/ci.yml" },
-      guardFetch,
+      { path: ".github/workflows/ci.yml", fetchImpl: guardFetch },
     );
     expect(badThemeSave.ok).toBe(false);
     expect(fetchCalled).toBe(false);
@@ -890,11 +864,8 @@ describe("we-blog: githubClient API operations", () => {
     const overRes = await client.uploadImage(
       TEST_REPO,
       "ghp_valid1234",
-      "huge.png",
-      oversized,
-      undefined,
-      undefined,
-      guardFetch,
+      { fileName: "huge.png", bytes: oversized },
+      { fetchImpl: guardFetch },
     );
     expect(overRes.ok).toBe(false);
     expect(overRes.message).toContain("10 MB");

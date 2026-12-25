@@ -16,8 +16,8 @@ import {
   sanitizeHrefUrl,
   sanitizeImageUrl,
   sanitizePreviewUrl,
-  type RenderPreviewOptions,
 } from "./markdownHtml.ts";
+import type { RenderPreviewOptions } from "./markdownHtml.ts";
 
 export {
   buildArticleMarkdown,
@@ -103,10 +103,14 @@ export function estimateReadingTimeMinutes(markdown: string): number {
 export function insertMarkdownAtCursor(
   body: string,
   snippet: string,
-  selectionStart?: number,
-  selectionEnd?: number,
-  options?: { ensureNewlines?: boolean },
+  options?: {
+    selectionStart?: number;
+    selectionEnd?: number;
+    ensureNewlines?: boolean;
+  },
 ): { body: string; cursor: number } {
+  const selectionStart = options?.selectionStart;
+  const selectionEnd = options?.selectionEnd;
   const start =
     typeof selectionStart === "number" && Number.isFinite(selectionStart)
       ? Math.min(Math.max(0, Math.floor(selectionStart)), body.length)

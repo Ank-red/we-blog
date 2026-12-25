@@ -5,7 +5,7 @@ import type {
   WeBlogCmsThemeConfig,
   WeBlogLocalDraftImage,
   WeBlogRepoConfig,
-} from "../core/types.js";
+} from "./types.js";
 /** CMS 管理画面のタブ識別子 */
 export type CmsTabId = "articles" | "editor" | "settings";
 /** CMS 設定画面で選択候補として表示する公開サイトテーマ項目 */
@@ -22,26 +22,8 @@ export declare const DEFAULT_REPO_CONFIG: WeBlogRepoConfig;
 /** 未アップロード仮画像のプレースホルダパスプレフィックス */
 export declare const DRAFT_IMAGE_PLACEHOLDER_PREFIX =
   "/__we-blog-draft-image__/";
-/** 安全にローカルプレビュー可能な画像 MIME タイプ集合（SVG は XSS 防止のため除外） */
-export declare const SAFE_PREVIEW_IMAGE_MIMES: Set<string>;
 /** 今日の UTC 日付を YYYY-MM-DD 形式で返す */
 export declare function getTodayIsoDate(): string;
-/** frontmatter の日付フィールド（文字列または Date）を YYYY-MM-DD 文字列へ正規化する */
-export declare function formatDateField(
-  value: string | Date | undefined,
-): string;
-/** MIME タイプと元ファイル名から拡張子を推定する */
-export declare function inferImageExtension(
-  mimeType: string,
-  rawName: string,
-): string;
-/** アップロード・下書き添付用の画像ファイル名を正規化する */
-export declare function normalizeImageFileName(
-  rawName: string,
-  mimeType: string,
-  fromPaste: boolean,
-  counter: number,
-): string;
 /** カンマ／読点区切りのタグ入力文字列から重複除去済み配列を生成する */
 export declare function parseTagsInput(tagsInput: string): string[];
 /** 検索クエリで CMS 記事サマリー一覧を絞り込む */

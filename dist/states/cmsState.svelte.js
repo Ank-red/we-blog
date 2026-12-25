@@ -24,7 +24,7 @@ import {
   submitArticleAction,
   testConnectionAction,
   uploadLocalDraftImagesAction,
-} from "./cmsStateActions.js";
+} from "../core/cmsStateActions.js";
 import {
   createEmptyEditorFields,
   DEFAULT_CMS_THEME,
@@ -37,9 +37,7 @@ import {
   mapDraftToFormFields,
   parseExtraFrontmatterText,
   parseTagsInput,
-} from "./cmsStateHelpers.js";
-
-export { DRAFT_IMAGE_PLACEHOLDER_PREFIX };
+} from "../core/cmsEditorModel.js";
 
 export class CmsDashboardState {
   activeTab = $state("articles");
@@ -539,26 +537,21 @@ export class CmsDashboardState {
     await confirmDeleteArticleAction(this, this.getArticleDeps());
   }
   insertSnippetAtCursor(snippet, selectionStart, selectionEnd, options) {
-    const updated = insertMarkdownAtCursor(
-      this.body,
-      snippet,
+    const updated = insertMarkdownAtCursor(this.body, snippet, {
       selectionStart,
       selectionEnd,
-      options,
-    );
+      ensureNewlines: options?.ensureNewlines,
+    });
     this.body = updated.body;
     this.scheduleDraftAutoSave();
     return updated.cursor;
   }
   async attachOrUploadImageFile(file, selectionStart, selectionEnd, options) {
-    return attachOrUploadImageFileAction(
-      this,
-      this.getImageDeps(),
-      file,
+    return attachOrUploadImageFileAction(this, this.getImageDeps(), file, {
       selectionStart,
       selectionEnd,
-      options,
-    );
+      fromPaste: options?.fromPaste,
+    });
   }
   async uploadImageFile(file, selectionStart, selectionEnd) {
     return this.attachOrUploadImageFile(file, selectionStart, selectionEnd);

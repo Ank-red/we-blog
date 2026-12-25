@@ -1,14 +1,14 @@
 /**
  * We-Blog CMS 状態管理の公開サイトテーマ同期・記事通信・画像添付アクション群
  */
-import type { WeBlogGithubClient } from "../core/githubClient.js";
+import type { WeBlogGithubClient } from "./githubClient.js";
 import type {
   WeBlogCmsArticleDetail,
   WeBlogCmsArticleSummary,
   WeBlogLocalDraftImage,
   WeBlogRepoConfig,
   WeBlogSiteThemeConfig,
-} from "../core/types.js";
+} from "./types.js";
 /** ステータス通知コールバック */
 export type CmsStatusFn = (
   message: string,
@@ -149,9 +149,9 @@ export declare function attachOrUploadImageFileAction(
   state: CmsImageState,
   deps: CmsImageDeps,
   file: File,
-  selectionStart?: number,
-  selectionEnd?: number,
   options?: {
+    selectionStart?: number;
+    selectionEnd?: number;
     fromPaste?: boolean;
   },
 ): Promise<number | null>;

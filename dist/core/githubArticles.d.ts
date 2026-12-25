@@ -1,4 +1,4 @@
-import { type FetchLike } from "./githubHttp.js";
+import type { FetchLike } from "./githubHttp.js";
 import type {
   WeBlogConnectionResult,
   WeBlogDeleteResult,
@@ -8,13 +8,6 @@ import type {
   WeBlogPublishResult,
   WeBlogRepoConfig,
 } from "./types.js";
-/**
- * 記事のスラグまたはフルパスをリポジトリ内パスへ解決する
- */
-export declare function resolveArticlePath(
-  repoConfig: WeBlogRepoConfig,
-  slugOrPath: string,
-): string;
 /**
  * 対象リポジトリへの接続・認証および書き込み権限を確認する
  */
@@ -57,7 +50,9 @@ export declare function deleteArticleOp(
   repoConfig: WeBlogRepoConfig,
   token: string,
   pathOrSlug: string,
-  sha: string,
-  message?: string,
-  fetchImpl?: FetchLike,
+  options: {
+    sha: string;
+    message?: string;
+    fetchImpl?: FetchLike;
+  },
 ): Promise<WeBlogDeleteResult>;

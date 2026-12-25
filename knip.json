@@ -1,0 +1,25 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "entry": [
+    "src/index.ts",
+    "src/astro.ts",
+    "src/themeDefaults.ts",
+    "src/core/index.ts",
+    "src/core/types.ts",
+    "src/core/markdown.ts",
+    "src/core/blogArticle.ts",
+    "src/core/feedSeo.ts",
+    "src/core/githubClient.ts",
+    "src/core/themeEngine.ts",
+    "src/core/themeRegistry.ts",
+    "src/views/Dashboard.svelte",
+    "scripts/*.ts",
+    "tests/**/*.test.ts"
+  ],
+  "project": ["src/**/*.{ts,svelte}", "scripts/**/*.ts", "tests/**/*.ts"],
+  "ignoreDependencies": ["beercss", "svelte-check"],
+  "ignoreExportsUsedInFile": {
+    "interface": true,
+    "type": true
+  }
+}

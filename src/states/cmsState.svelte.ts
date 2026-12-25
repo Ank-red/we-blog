@@ -39,7 +39,7 @@ import {
   submitArticleAction,
   testConnectionAction,
   uploadLocalDraftImagesAction,
-} from "./cmsStateActions.ts";
+} from "../core/cmsStateActions.ts";
 import {
   createEmptyEditorFields,
   DEFAULT_CMS_THEME,
@@ -52,15 +52,10 @@ import {
   mapDraftToFormFields,
   parseExtraFrontmatterText,
   parseTagsInput,
-  type CmsSiteThemeChoice,
-  type CmsTabId,
-} from "./cmsStateHelpers.ts";
+} from "../core/cmsEditorModel.ts";
+import type { CmsSiteThemeChoice, CmsTabId } from "../core/cmsEditorModel.ts";
 
-export {
-  DRAFT_IMAGE_PLACEHOLDER_PREFIX,
-  type CmsSiteThemeChoice,
-  type CmsTabId,
-};
+export { type CmsSiteThemeChoice, type CmsTabId };
 
 /**
  * We-Blog 軽量ブラウザ CMS のリアクティブ状態管理クラス
@@ -733,13 +728,11 @@ export class CmsDashboardState {
     selectionEnd?: number,
     options?: { ensureNewlines?: boolean },
   ): number {
-    const updated = insertMarkdownAtCursor(
-      this.body,
-      snippet,
+    const updated = insertMarkdownAtCursor(this.body, snippet, {
       selectionStart,
       selectionEnd,
-      options,
-    );
+      ensureNewlines: options?.ensureNewlines,
+    });
     this.body = updated.body;
     this.scheduleDraftAutoSave();
     return updated.cursor;
@@ -752,14 +745,11 @@ export class CmsDashboardState {
     selectionEnd?: number,
     options?: { fromPaste?: boolean },
   ): Promise<number | null> {
-    return attachOrUploadImageFileAction(
-      this,
-      this.getImageDeps(),
-      file,
+    return attachOrUploadImageFileAction(this, this.getImageDeps(), file, {
       selectionStart,
       selectionEnd,
-      options,
-    );
+      fromPaste: options?.fromPaste,
+    });
   }
 
   /** 後方互換: ファイル選択ボタンからの画像アップロード／添付 */

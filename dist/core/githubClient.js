@@ -266,45 +266,17 @@ export class WeBlogGithubClient {
   publishArticle(repoConfig, token, input, fetchImpl = fetch) {
     return publishArticleOp(repoConfig, token, input, fetchImpl);
   }
-  deleteArticle(
-    repoConfig,
-    token,
-    pathOrSlug,
-    sha,
-    message,
-    fetchImpl = fetch,
-  ) {
-    return deleteArticleOp(
-      repoConfig,
-      token,
-      pathOrSlug,
-      sha,
-      message,
-      fetchImpl,
-    );
+  deleteArticle(repoConfig, token, pathOrSlug, options) {
+    return deleteArticleOp(repoConfig, token, pathOrSlug, options);
   }
-  uploadImage(
-    repoConfig,
-    token,
-    fileName,
-    bytes,
-    mediaDirOrOptions,
-    message,
-    fetchImpl = fetch,
-  ) {
-    return uploadImageOp(
-      repoConfig,
-      token,
-      fileName,
-      bytes,
-      {
+  uploadImage(repoConfig, token, file, options) {
+    return uploadImageOp(repoConfig, token, file, {
+      ...options,
+      defaults: {
         mediaDir: this.defaultMediaDir,
         mediaPublicPath: this.defaultMediaPublicPath,
       },
-      mediaDirOrOptions,
-      message,
-      fetchImpl,
-    );
+    });
   }
   getSiteThemeConfig(
     repoConfig,
@@ -314,7 +286,7 @@ export class WeBlogGithubClient {
   ) {
     return getSiteThemeConfigOp(repoConfig, token, path, fetchImpl);
   }
-  saveSiteThemeConfig(repoConfig, token, config, options, fetchImpl = fetch) {
-    return saveSiteThemeConfigOp(repoConfig, token, config, options, fetchImpl);
+  saveSiteThemeConfig(repoConfig, token, config, options) {
+    return saveSiteThemeConfigOp(repoConfig, token, config, options);
   }
 }

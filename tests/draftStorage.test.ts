@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { createMemoryStorage } from "@ankred/toolkit-dev/testing";
 import {
   buildSafeCmsDraft,
   DEFAULT_DRAFT_STORAGE_KEY,
@@ -6,19 +7,6 @@ import {
   WeBlogDraftStorage,
 } from "../src/core/draftStorage.ts";
 import type { KeyValueStorage } from "../src/core/githubClient.ts";
-
-function createMemoryStorage(): KeyValueStorage {
-  const map = new Map<string, string>();
-  return {
-    getItem: (key) => map.get(key) ?? null,
-    setItem: (key, value) => {
-      map.set(key, value);
-    },
-    removeItem: (key) => {
-      map.delete(key);
-    },
-  };
-}
 
 describe("we-blog: draftStorage", () => {
   test("下書きの保存・復元・破棄ができ未知 frontmatter も保持される", () => {

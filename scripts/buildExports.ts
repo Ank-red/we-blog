@@ -213,14 +213,14 @@ function stripTsFromSvelteComponent(source: string, fileName: string): string {
       generate: "client",
     });
   } catch (err) {
-    const detail =
+    const frame =
       err && typeof err === "object" && "frame" in err
-        ? `${err instanceof Error ? err.message : String(err)}\n${String((err as { frame?: unknown }).frame ?? "")}`
-        : err instanceof Error
-          ? err.message
-          : String(err);
+        ? (err as { frame?: unknown }).frame
+        : undefined;
+    const frameText = typeof frame === "string" ? `\n${frame}` : "";
+    const message = err instanceof Error ? err.message : "unknown error";
     throw new Error(
-      `${fileName} の Svelte コンパイルに失敗しました:\n${detail}`,
+      `${fileName} の Svelte コンパイルに失敗しました:\n${message}${frameText}`,
     );
   }
 
@@ -268,13 +268,14 @@ function collectAllFilesRecursive(
 /**
  * ローカル `tsc` CLI（TypeScript 6 / TypeScript 7 ネイティブ両対応）で `.d.ts` を生成する
  */
-function emitDeclarationFiles(
-  rootDir: string,
-  srcDir: string,
-  tsRelPaths: readonly string[],
-  stageDir: string,
-  outDir: string,
-): void {
+function emitDeclarationFiles(params: {
+  readonly rootDir: string;
+  readonly srcDir: string;
+  readonly tsRelPaths: readonly string[];
+  readonly stageDir: string;
+  readonly outDir: string;
+}): void {
+  const { rootDir, srcDir, tsRelPaths, stageDir, outDir } = params;
   const dtsSrcDir = path.join(stageDir, "src-dts");
   const dtsOutDir = path.join(stageDir, "dts-out");
   mkdirSync(dtsSrcDir, { recursive: true });
@@ -424,7 +425,13 @@ export async function buildWeBlogExports(
       }
     }
 
-    emitDeclarationFiles(root, srcDir, tsFiles, stageDir, outDir);
+    emitDeclarationFiles({
+      rootDir: root,
+      srcDir,
+      tsRelPaths: tsFiles,
+      stageDir,
+      outDir,
+    });
 
     // 全 13 Svelte コンポーネントの型定義（.svelte.d.ts + .d.svelte.ts）を出力
     for (const spec of SVELTE_COMPONENT_DTS_SPECS) {
