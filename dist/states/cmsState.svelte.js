@@ -24,7 +24,7 @@ import {
   submitArticleAction,
   testConnectionAction,
   uploadLocalDraftImagesAction,
-} from "./cmsStateActions.js";
+} from "../core/cmsStateActions.js";
 import {
   createEmptyEditorFields,
   DEFAULT_CMS_THEME,
@@ -37,9 +37,7 @@ import {
   mapDraftToFormFields,
   parseExtraFrontmatterText,
   parseTagsInput,
-} from "./cmsStateHelpers.js";
-
-export { DRAFT_IMAGE_PLACEHOLDER_PREFIX };
+} from "../core/cmsStateHelpers.js";
 
 export class CmsDashboardState {
   activeTab = $state("articles");

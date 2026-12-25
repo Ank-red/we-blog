@@ -5,7 +5,7 @@
 ## 1. 戦区サマリー & レイヤー別モジュール一覧
 
 - 解析対象モジュール数: **27**
-- 総行数: **9,249** 行
+- 総行数: **8,790** 行
 - 800 行超ファイル数: **0**
 - doc 未記載の公開要素数: **0**
 
@@ -15,6 +15,8 @@
 | `scripts`    | `scripts/buildExports.ts`                  |  491 | `@ankred/we-blog` 公開用 ESM・Svelte・型定義パッケージビルダー (`dist/`)                 |
 | `src`        | `src/astro.ts`                             |  112 | Astro Content Collections（`astro:content`）専用の記事取得アダプタ                       |
 | `src/core`   | `src/core/blogArticle.ts`                  |  437 | 記事の公開判定・一覧絞り込み・ページネーション・検索インデックス生成ロジック             |
+| `src/core`   | `src/core/cmsStateActions.ts`              |  492 | We-Blog CMS 状態管理の公開サイトテーマ同期・記事通信・画像添付アクション群               |
+| `src/core`   | `src/core/cmsStateHelpers.ts`              |  338 | We-Blog CMS 状態管理（`cmsState.svelte.ts`）向けの純粋ヘルパー・定数・型定義             |
 | `src/core`   | `src/core/draftStorage.ts`                 |  253 | CMS エディタ下書きの `localStorage` 自動保存・復元・秘密情報マスク管理                   |
 | `src/core`   | `src/core/feedSeo.ts`                      |  383 | RSS XML / サイトマップ / SEO メタタグ・JSON-LD・FOUC 防止スクリプト生成                  |
 | `src/core`   | `src/core/githubArticles.ts`               |  587 | GitHub Contents API を介したリポジトリ接続確認および記事 CRUD 操作                       |
@@ -27,15 +29,13 @@
 | `src/core`   | `src/core/markdownFrontmatter.ts`          |  609 | YAML frontmatter の非破壊パーサおよび Markdown 記事入出力ユーティリティ                  |
 | `src/core`   | `src/core/markdownFrontmatterSerialize.ts` |  256 | YAML frontmatter シリアライザおよび Markdown 記事文字列ビルダー                          |
 | `src/core`   | `src/core/markdownHtml.ts`                 |  730 | URL / HTML サニタイザおよび XSS 安全な Markdown プレビューレンダラ                       |
-| `src/core`   | `src/core/themeCssSanitizer.ts`            |  475 | カスタム CSS および HTML `<script>` 埋込 JSON のサニタイズ・トークン検証ユーティリティ   |
+| `src/core`   | `src/core/themeCssSanitizer.ts`            |   26 | カスタム CSS および HTML `<script>` 埋込 JSON のサニタイズ・トークン検証ユーティリティ   |
 | `src/core`   | `src/core/themeEngine.ts`                  |  584 | We-Blog テーマ設定の正規化・M3 カラーパレット生成・DOM 適用エンジン                      |
 | `src/core`   | `src/core/themeRegistry.ts`                |  465 | 公開サイトテーマ登録レジストリと 3 層オーバーライド解決（template > theme > default）    |
 | `src/core`   | `src/core/types.ts`                        |  398 | 記事を保存する対象 GitHub リポジトリ設定（外部注入）                                     |
 | `src`        | `src/env.d.ts`                             |   23 | —                                                                                        |
 | `src`        | `src/index.ts`                             |   23 | `@ankred/we-blog` ライブラリ公開エントリポイント（CMS・コア・デフォルトテーマ）          |
-| `src/states` | `src/states/cmsState.svelte.ts`            |  791 | We-Blog 軽量ブラウザ CMS のリアクティブ状態管理（Svelte 5 Runes）                        |
-| `src/states` | `src/states/cmsStateActions.ts`            |  492 | We-Blog CMS 状態管理の公開サイトテーマ同期・記事通信・画像添付アクション群               |
-| `src/states` | `src/states/cmsStateHelpers.ts`            |  344 | We-Blog CMS 状態管理（`cmsState.svelte.ts`）向けの純粋ヘルパー・定数・型定義             |
+| `src/states` | `src/states/cmsState.svelte.ts`            |  787 | We-Blog 軽量ブラウザ CMS のリアクティブ状態管理（Svelte 5 Runes）                        |
 | `src`        | `src/themeDefaults.ts`                     |   81 | 内蔵デフォルト閲覧テーマ（BeerCSS Default）のコンポーネント束と登録ヘルパー              |
 | `root`       | `svelte.config.js`                         |    6 | —                                                                                        |
 
@@ -49,6 +49,8 @@ flowchart LR
   n_scripts_buildExports_ts["scripts/buildExports.ts"]
   n_src_astro_ts["src/astro.ts"]
   n_src_core_blogArticle_ts["src/core/blogArticle.ts"]
+  n_src_core_cmsStateActions_ts["src/core/cmsStateActions.ts"]
+  n_src_core_cmsStateHelpers_ts["src/core/cmsStateHelpers.ts"]
   n_src_core_draftStorage_ts["src/core/draftStorage.ts"]
   n_src_core_feedSeo_ts["src/core/feedSeo.ts"]
   n_src_core_githubArticles_ts["src/core/githubArticles.ts"]
@@ -68,14 +70,20 @@ flowchart LR
   n_src_env_d_ts["src/env.d.ts"]
   n_src_index_ts["src/index.ts"]
   n_src_states_cmsState_svelte_ts["src/states/cmsState.svelte.ts"]
-  n_src_states_cmsStateActions_ts["src/states/cmsStateActions.ts"]
-  n_src_states_cmsStateHelpers_ts["src/states/cmsStateHelpers.ts"]
   n_src_themeDefaults_ts["src/themeDefaults.ts"]
   n_svelte_config_js["svelte.config.js"]
   n_src_astro_ts --> n_src_core_blogArticle_ts
   n_src_astro_ts --> n_src_core_types_ts
   n_src_core_blogArticle_ts --> n_src_core_markdown_ts
   n_src_core_blogArticle_ts --> n_src_core_types_ts
+  n_src_core_cmsStateActions_ts --> n_src_core_cmsStateHelpers_ts
+  n_src_core_cmsStateActions_ts --> n_src_core_githubClient_ts
+  n_src_core_cmsStateActions_ts --> n_src_core_types_ts
+  n_src_core_cmsStateHelpers_ts --> n_src_core_blogArticle_ts
+  n_src_core_cmsStateHelpers_ts --> n_src_core_githubClient_ts
+  n_src_core_cmsStateHelpers_ts --> n_src_core_markdown_ts
+  n_src_core_cmsStateHelpers_ts --> n_src_core_themeEngine_ts
+  n_src_core_cmsStateHelpers_ts --> n_src_core_types_ts
   n_src_core_draftStorage_ts --> n_src_core_githubClient_ts
   n_src_core_draftStorage_ts --> n_src_core_markdown_ts
   n_src_core_draftStorage_ts --> n_src_core_types_ts
@@ -118,109 +126,101 @@ flowchart LR
   n_src_core_themeRegistry_ts --> n_src_core_types_ts
   n_src_index_ts --> n_src_core_index_ts
   n_src_index_ts --> n_src_themeDefaults_ts
-  n_src_states_cmsStateActions_ts --> n_src_core_githubClient_ts
-  n_src_states_cmsStateActions_ts --> n_src_core_types_ts
-  n_src_states_cmsStateActions_ts --> n_src_states_cmsStateHelpers_ts
-  n_src_states_cmsStateHelpers_ts --> n_src_core_blogArticle_ts
-  n_src_states_cmsStateHelpers_ts --> n_src_core_githubClient_ts
-  n_src_states_cmsStateHelpers_ts --> n_src_core_markdown_ts
-  n_src_states_cmsStateHelpers_ts --> n_src_core_themeEngine_ts
-  n_src_states_cmsStateHelpers_ts --> n_src_core_types_ts
+  n_src_states_cmsState_svelte_ts --> n_src_core_cmsStateActions_ts
+  n_src_states_cmsState_svelte_ts --> n_src_core_cmsStateHelpers_ts
   n_src_states_cmsState_svelte_ts --> n_src_core_draftStorage_ts
   n_src_states_cmsState_svelte_ts --> n_src_core_githubClient_ts
   n_src_states_cmsState_svelte_ts --> n_src_core_markdown_ts
   n_src_states_cmsState_svelte_ts --> n_src_core_themeEngine_ts
   n_src_states_cmsState_svelte_ts --> n_src_core_types_ts
-  n_src_states_cmsState_svelte_ts --> n_src_states_cmsStateActions_ts
-  n_src_states_cmsState_svelte_ts --> n_src_states_cmsStateHelpers_ts
   n_src_themeDefaults_ts --> n_src_core_themeEngine_ts
   n_src_themeDefaults_ts --> n_src_core_themeRegistry_ts
 ```
 
 ## 3. 公開型・Discriminated Union・Rust 型カタログ
 
-| 種別                  | 型名                           | ファイル                        | 説明                                                                                         |
-| :-------------------- | :----------------------------- | :------------------------------ | :------------------------------------------------------------------------------------------- |
-| `interface`           | `BuildExportsOptions`          | `scripts/buildExports.ts`       | `buildWeBlogExports` のオプション                                                            |
-| `interface`           | `WeBlogDashboardProps`         | `scripts/buildExports.ts`       | Dashboard コンポーネントが受け取る Props                                                     |
-| `type`                | `WeBlogAstroCollectionName`    | `src/astro.ts`                  | 利用側 Astro の `getCollection` 第一引数型（`keyof DataEntryMap`）に整合するコレクション名型 |
-| `interface`           | `WeBlogAstroCollectionOptions` | `src/astro.ts`                  | Astro Content Collections 取得用のオプション                                                 |
-| `discriminated-union` | `WeBlogPaginationItem`         | `src/core/blogArticle.ts`       | ページネーション描画用アイテム（ページ番号または省略記号）                                   |
-| `interface`           | `WeBlogPageHeadContext`        | `src/core/feedSeo.ts`           | 公開ページ共通 `<head>` 生成に必要な計算済みコンテキスト                                     |
-| `type`                | `FetchLike`                    | `src/core/githubHttp.ts`        | fetch 互換の関数型（標準 fetch およびテスト用モック対応）                                    |
-| `interface`           | `KeyValueStorage`              | `src/core/githubHttp.ts`        | Storage 抽象（ブラウザ `localStorage` / `sessionStorage` およびテスト用モック対応）          |
-| `interface`           | `GitHubErrorPayload`           | `src/core/githubHttp.ts`        | GitHub API エラーレスポンスの部分型                                                          |
-| `interface`           | `GitHubContentItem`            | `src/core/githubHttp.ts`        | GitHub Contents API の単一アイテムレスポンス部分型                                           |
-| `interface`           | `GitHubWriteResponse`          | `src/core/githubHttp.ts`        | GitHub Contents PUT レスポンス部分型                                                         |
-| `interface`           | `GitHubRepoResponse`           | `src/core/githubHttp.ts`        | GitHub Repo メタデータ部分型                                                                 |
-| `interface`           | `RenderPreviewOptions`         | `src/core/markdownHtml.ts`      | プレビューレンダリング時の追加オプション                                                     |
-| `type`                | `WeBlogThemeSlotName`          | `src/core/themeRegistry.ts`     | 閲覧側テーマが提供する 10 標準スロット名                                                     |
-| `type`                | `WeBlogThemeSourceFormat`      | `src/core/themeRegistry.ts`     | テーマパッケージの出典形式                                                                   |
-| `type`                | `WeBlogThemeLayer`             | `src/core/themeRegistry.ts`     | WordPress 式階層解決の解決元レイヤー                                                         |
-| `interface`           | `WeBlogThemeTokens`            | `src/core/themeRegistry.ts`     | 閲覧側テーマの CSS 変数トークンマップ                                                        |
-| `interface`           | `WeBlogReaderThemeToggleProps` | `src/core/themeRegistry.ts`     | `ReaderThemeToggle` スロットの Props                                                         |
-| `interface`           | `WeBlogSiteHeaderProps`        | `src/core/themeRegistry.ts`     | `SiteHeader` スロットの Props                                                                |
-| `interface`           | `WeBlogSiteFooterProps`        | `src/core/themeRegistry.ts`     | `SiteFooter` スロットの Props                                                                |
-| `interface`           | `WeBlogSiteShellProps`         | `src/core/themeRegistry.ts`     | `SiteShell` スロットの Props                                                                 |
-| `interface`           | `WeBlogTagListProps`           | `src/core/themeRegistry.ts`     | `TagList` スロットの Props                                                                   |
-| `interface`           | `WeBlogArticleCardProps`       | `src/core/themeRegistry.ts`     | `ArticleCard` スロットの Props                                                               |
-| `interface`           | `WeBlogArticleListViewProps`   | `src/core/themeRegistry.ts`     | `ArticleListView` スロットの Props                                                           |
-| `interface`           | `WeBlogArticleDetailViewProps` | `src/core/themeRegistry.ts`     | `ArticleDetailView` スロットの Props                                                         |
-| `interface`           | `WeBlogPaginationNavProps`     | `src/core/themeRegistry.ts`     | `PaginationNav` スロットの Props                                                             |
-| `interface`           | `WeBlogSearchBoxProps`         | `src/core/themeRegistry.ts`     | `SearchBox` スロットの Props                                                                 |
-| `interface`           | `WeBlogThemeSlotPropsMap`      | `src/core/themeRegistry.ts`     | スロット名と Props 型の対応マップ                                                            |
-| `type`                | `WeBlogThemeSlots`             | `src/core/themeRegistry.ts`     | 閲覧側 UI の全 10 スロットコンポーネントマップ                                               |
-| `interface`           | `WeBlogThemePackage`           | `src/core/themeRegistry.ts`     | 閲覧側テーマパッケージ定義（部分オーバーライド可能）                                         |
-| `interface`           | `WeBlogCompleteThemePackage`   | `src/core/themeRegistry.ts`     | 全 10 スロットを完備した親テーマ（既定テーマ）パッケージ型                                   |
-| `interface`           | `WeBlogTemplateOverrides`      | `src/core/themeRegistry.ts`     | 利用側テンプレートから渡す最優先オーバーライド設定                                           |
-| `interface`           | `WeBlogResolvedTheme`          | `src/core/themeRegistry.ts`     | `resolveTheme` が返却する最終解決済みテーマと診断メタデータ                                  |
-| `interface`           | `ResolveThemeOptions`          | `src/core/themeRegistry.ts`     | `resolveTheme` 関数への入力オプション                                                        |
-| `interface`           | `WeBlogRepoConfig`             | `src/core/types.ts`             | 記事を保存する対象 GitHub リポジトリ設定（外部注入）                                         |
-| `type`                | `WeBlogStorageMode`            | `src/core/types.ts`             | 認証トークン等の保存先ストレージ種別                                                         |
-| `type`                | `WeBlogThemeMode`              | `src/core/types.ts`             | 管理画面・公開サイト共通のカラーモード                                                       |
-| `type`                | `WeBlogThemePreset`            | `src/core/types.ts`             | 管理画面の UI テーマプリセット                                                               |
-| `interface`           | `WeBlogCmsThemeConfig`         | `src/core/types.ts`             | 管理画面専用テーマ設定（編集者個人のブラウザストレージに保存）                               |
-| `interface`           | `WeBlogSiteThemeLayoutConfig`  | `src/core/types.ts`             | 公開サイトのレイアウト表示設定                                                               |
-| `interface`           | `WeBlogSiteThemeConfig`        | `src/core/types.ts`             | 公開サイト閲覧側専用テーマ設定（リポジトリ内 JSON ファイルに保存）                           |
-| `interface`           | `WeBlogNavLink`                | `src/core/types.ts`             | 閲覧側ナビゲーションリンク項目                                                               |
-| `type`                | `WeBlogGetSiteThemeResult`     | `src/core/types.ts`             | 公開サイトテーマ設定取得結果                                                                 |
-| `interface`           | `WeBlogSaveSiteThemeOptions`   | `src/core/types.ts`             | 公開サイトテーマ設定保存オプション                                                           |
-| `type`                | `WeBlogSaveSiteThemeResult`    | `src/core/types.ts`             | 公開サイトテーマ設定保存結果                                                                 |
-| `interface`           | `WeBlogArticleData`            | `src/core/types.ts`             | Astro Content Collections 側の標準記事データ契約                                             |
-| `interface`           | `WeBlogArticleEntry`           | `src/core/types.ts`             | Astro Content Collections の記事エントリ型                                                   |
-| `interface`           | `WeBlogParsedArticle`          | `src/core/types.ts`             | frontmatter 解析済みの Markdown 記事データ                                                   |
-| `interface`           | `WeBlogPublishInput`           | `src/core/types.ts`             | 記事投稿・更新入力データ                                                                     |
-| `type`                | `WeBlogPublishResult`          | `src/core/types.ts`             | 記事投稿・更新結果                                                                           |
-| `type`                | `WeBlogConnectionResult`       | `src/core/types.ts`             | GitHub リポジトリ接続確認結果                                                                |
-| `interface`           | `WeBlogCmsArticleSummary`      | `src/core/types.ts`             | CMS 記事一覧に表示する記事サマリー                                                           |
-| `interface`           | `WeBlogCmsArticleDetail`       | `src/core/types.ts`             | CMS で編集用に取得した記事詳細（SHA 含む）                                                   |
-| `type`                | `WeBlogListArticlesResult`     | `src/core/types.ts`             | CMS 記事一覧取得結果                                                                         |
-| `type`                | `WeBlogGetArticleResult`       | `src/core/types.ts`             | CMS 個別記事取得結果                                                                         |
-| `type`                | `WeBlogDeleteResult`           | `src/core/types.ts`             | 記事削除結果                                                                                 |
-| `type`                | `WeBlogUploadImageResult`      | `src/core/types.ts`             | 画像アップロード結果                                                                         |
-| `interface`           | `WeBlogUploadImageOptions`     | `src/core/types.ts`             | 画像アップロードオプション                                                                   |
-| `interface`           | `WeBlogCmsDraft`               | `src/core/types.ts`             | CMS ブラウザ下書き自動保存データ（PAT 等の秘密情報は絶対に含めない）                         |
-| `interface`           | `WeBlogLocalDraftImage`        | `src/core/types.ts`             | CMS 未アップロード画像のローカル下書きプレビュー項目                                         |
-| `interface`           | `WeBlogArticleListOptions`     | `src/core/types.ts`             | 記事一覧フィルタリングオプション                                                             |
-| `type`                | `WeBlogTagCount`               | `src/core/types.ts`             | タグと記事数の集計結果                                                                       |
-| `type`                | `WeBlogCategoryCount`          | `src/core/types.ts`             | カテゴリと記事数の集計結果                                                                   |
-| `interface`           | `WeBlogPaginatedResult`        | `src/core/types.ts`             | ページネーション計算結果                                                                     |
-| `interface`           | `WeBlogAdjacentArticles`       | `src/core/types.ts`             | 前後記事の参照ペア（時系列基準）                                                             |
-| `interface`           | `WeBlogSearchIndexItem`        | `src/core/types.ts`             | 軽量クライアント検索用の記事インデックス項目                                                 |
-| `interface`           | `WeBlogSiteMeta`               | `src/core/types.ts`             | RSS / SEO 生成用のサイト共通メタ情報                                                         |
-| `interface`           | `WeBlogSeoMeta`                | `src/core/types.ts`             | HTML ヘッドおよび JSON-LD 出力用の SEO メタデータ                                            |
-| `interface`           | `AstroCollectionEntry`         | `src/env.d.ts`                  | Astro コンテンツコレクションの単一エントリ契約                                               |
-| `type`                | `DataEntryMap`                 | `src/env.d.ts`                  | コレクション名ごとのエントリマップ型                                                         |
-| `type`                | `CmsStatusFn`                  | `src/states/cmsStateActions.ts` | ステータス通知コールバック                                                                   |
-| `interface`           | `CmsSiteThemeState`            | `src/states/cmsStateActions.ts` | 公開サイトテーマ同期アクションが必要とする状態・依存                                         |
-| `interface`           | `CmsSiteThemeDeps`             | `src/states/cmsStateActions.ts` | 公開サイトテーマ同期アクションの外部操作コンテキスト                                         |
-| `interface`           | `CmsImageState`                | `src/states/cmsStateActions.ts` | 画像添付・一括アップロードアクションが必要とする状態                                         |
-| `interface`           | `CmsImageDeps`                 | `src/states/cmsStateActions.ts` | 画像添付・一括アップロードアクションの外部操作コンテキスト                                   |
-| `interface`           | `CmsArticleActionState`        | `src/states/cmsStateActions.ts` | 記事一覧・接続確認・送信・削除アクションが必要とする状態                                     |
-| `interface`           | `CmsArticleActionDeps`         | `src/states/cmsStateActions.ts` | 記事アクションの外部操作コンテキスト                                                         |
-| `type`                | `CmsTabId`                     | `src/states/cmsStateHelpers.ts` | CMS 管理画面のタブ識別子                                                                     |
-| `interface`           | `CmsSiteThemeChoice`           | `src/states/cmsStateHelpers.ts` | CMS 設定画面で選択候補として表示する公開サイトテーマ項目                                     |
-| `interface`           | `CmsEditorFormFields`          | `src/states/cmsStateHelpers.ts` | エディタフォームへ反映する記事フィールド構造                                                 |
+| 種別                  | 型名                           | ファイル                      | 説明                                                                                         |
+| :-------------------- | :----------------------------- | :---------------------------- | :------------------------------------------------------------------------------------------- |
+| `interface`           | `BuildExportsOptions`          | `scripts/buildExports.ts`     | `buildWeBlogExports` のオプション                                                            |
+| `interface`           | `WeBlogDashboardProps`         | `scripts/buildExports.ts`     | Dashboard コンポーネントが受け取る Props                                                     |
+| `type`                | `WeBlogAstroCollectionName`    | `src/astro.ts`                | 利用側 Astro の `getCollection` 第一引数型（`keyof DataEntryMap`）に整合するコレクション名型 |
+| `interface`           | `WeBlogAstroCollectionOptions` | `src/astro.ts`                | Astro Content Collections 取得用のオプション                                                 |
+| `discriminated-union` | `WeBlogPaginationItem`         | `src/core/blogArticle.ts`     | ページネーション描画用アイテム（ページ番号または省略記号）                                   |
+| `type`                | `CmsStatusFn`                  | `src/core/cmsStateActions.ts` | ステータス通知コールバック                                                                   |
+| `interface`           | `CmsSiteThemeState`            | `src/core/cmsStateActions.ts` | 公開サイトテーマ同期アクションが必要とする状態・依存                                         |
+| `interface`           | `CmsSiteThemeDeps`             | `src/core/cmsStateActions.ts` | 公開サイトテーマ同期アクションの外部操作コンテキスト                                         |
+| `interface`           | `CmsImageState`                | `src/core/cmsStateActions.ts` | 画像添付・一括アップロードアクションが必要とする状態                                         |
+| `interface`           | `CmsImageDeps`                 | `src/core/cmsStateActions.ts` | 画像添付・一括アップロードアクションの外部操作コンテキスト                                   |
+| `interface`           | `CmsArticleActionState`        | `src/core/cmsStateActions.ts` | 記事一覧・接続確認・送信・削除アクションが必要とする状態                                     |
+| `interface`           | `CmsArticleActionDeps`         | `src/core/cmsStateActions.ts` | 記事アクションの外部操作コンテキスト                                                         |
+| `type`                | `CmsTabId`                     | `src/core/cmsStateHelpers.ts` | CMS 管理画面のタブ識別子                                                                     |
+| `interface`           | `CmsSiteThemeChoice`           | `src/core/cmsStateHelpers.ts` | CMS 設定画面で選択候補として表示する公開サイトテーマ項目                                     |
+| `interface`           | `CmsEditorFormFields`          | `src/core/cmsStateHelpers.ts` | エディタフォームへ反映する記事フィールド構造                                                 |
+| `interface`           | `WeBlogPageHeadContext`        | `src/core/feedSeo.ts`         | 公開ページ共通 `<head>` 生成に必要な計算済みコンテキスト                                     |
+| `type`                | `FetchLike`                    | `src/core/githubHttp.ts`      | fetch 互換の関数型（標準 fetch およびテスト用モック対応）                                    |
+| `interface`           | `KeyValueStorage`              | `src/core/githubHttp.ts`      | Storage 抽象（ブラウザ `localStorage` / `sessionStorage` およびテスト用モック対応）          |
+| `interface`           | `GitHubErrorPayload`           | `src/core/githubHttp.ts`      | GitHub API エラーレスポンスの部分型                                                          |
+| `interface`           | `GitHubContentItem`            | `src/core/githubHttp.ts`      | GitHub Contents API の単一アイテムレスポンス部分型                                           |
+| `interface`           | `GitHubWriteResponse`          | `src/core/githubHttp.ts`      | GitHub Contents PUT レスポンス部分型                                                         |
+| `interface`           | `GitHubRepoResponse`           | `src/core/githubHttp.ts`      | GitHub Repo メタデータ部分型                                                                 |
+| `interface`           | `RenderPreviewOptions`         | `src/core/markdownHtml.ts`    | プレビューレンダリング時の追加オプション                                                     |
+| `type`                | `WeBlogThemeSlotName`          | `src/core/themeRegistry.ts`   | 閲覧側テーマが提供する 10 標準スロット名                                                     |
+| `type`                | `WeBlogThemeSourceFormat`      | `src/core/themeRegistry.ts`   | テーマパッケージの出典形式                                                                   |
+| `type`                | `WeBlogThemeLayer`             | `src/core/themeRegistry.ts`   | WordPress 式階層解決の解決元レイヤー                                                         |
+| `interface`           | `WeBlogThemeTokens`            | `src/core/themeRegistry.ts`   | 閲覧側テーマの CSS 変数トークンマップ                                                        |
+| `interface`           | `WeBlogReaderThemeToggleProps` | `src/core/themeRegistry.ts`   | `ReaderThemeToggle` スロットの Props                                                         |
+| `interface`           | `WeBlogSiteHeaderProps`        | `src/core/themeRegistry.ts`   | `SiteHeader` スロットの Props                                                                |
+| `interface`           | `WeBlogSiteFooterProps`        | `src/core/themeRegistry.ts`   | `SiteFooter` スロットの Props                                                                |
+| `interface`           | `WeBlogSiteShellProps`         | `src/core/themeRegistry.ts`   | `SiteShell` スロットの Props                                                                 |
+| `interface`           | `WeBlogTagListProps`           | `src/core/themeRegistry.ts`   | `TagList` スロットの Props                                                                   |
+| `interface`           | `WeBlogArticleCardProps`       | `src/core/themeRegistry.ts`   | `ArticleCard` スロットの Props                                                               |
+| `interface`           | `WeBlogArticleListViewProps`   | `src/core/themeRegistry.ts`   | `ArticleListView` スロットの Props                                                           |
+| `interface`           | `WeBlogArticleDetailViewProps` | `src/core/themeRegistry.ts`   | `ArticleDetailView` スロットの Props                                                         |
+| `interface`           | `WeBlogPaginationNavProps`     | `src/core/themeRegistry.ts`   | `PaginationNav` スロットの Props                                                             |
+| `interface`           | `WeBlogSearchBoxProps`         | `src/core/themeRegistry.ts`   | `SearchBox` スロットの Props                                                                 |
+| `interface`           | `WeBlogThemeSlotPropsMap`      | `src/core/themeRegistry.ts`   | スロット名と Props 型の対応マップ                                                            |
+| `type`                | `WeBlogThemeSlots`             | `src/core/themeRegistry.ts`   | 閲覧側 UI の全 10 スロットコンポーネントマップ                                               |
+| `interface`           | `WeBlogThemePackage`           | `src/core/themeRegistry.ts`   | 閲覧側テーマパッケージ定義（部分オーバーライド可能）                                         |
+| `interface`           | `WeBlogCompleteThemePackage`   | `src/core/themeRegistry.ts`   | 全 10 スロットを完備した親テーマ（既定テーマ）パッケージ型                                   |
+| `interface`           | `WeBlogTemplateOverrides`      | `src/core/themeRegistry.ts`   | 利用側テンプレートから渡す最優先オーバーライド設定                                           |
+| `interface`           | `WeBlogResolvedTheme`          | `src/core/themeRegistry.ts`   | `resolveTheme` が返却する最終解決済みテーマと診断メタデータ                                  |
+| `interface`           | `ResolveThemeOptions`          | `src/core/themeRegistry.ts`   | `resolveTheme` 関数への入力オプション                                                        |
+| `interface`           | `WeBlogRepoConfig`             | `src/core/types.ts`           | 記事を保存する対象 GitHub リポジトリ設定（外部注入）                                         |
+| `type`                | `WeBlogStorageMode`            | `src/core/types.ts`           | 認証トークン等の保存先ストレージ種別                                                         |
+| `type`                | `WeBlogThemeMode`              | `src/core/types.ts`           | 管理画面・公開サイト共通のカラーモード                                                       |
+| `type`                | `WeBlogThemePreset`            | `src/core/types.ts`           | 管理画面の UI テーマプリセット                                                               |
+| `interface`           | `WeBlogCmsThemeConfig`         | `src/core/types.ts`           | 管理画面専用テーマ設定（編集者個人のブラウザストレージに保存）                               |
+| `interface`           | `WeBlogSiteThemeLayoutConfig`  | `src/core/types.ts`           | 公開サイトのレイアウト表示設定                                                               |
+| `interface`           | `WeBlogSiteThemeConfig`        | `src/core/types.ts`           | 公開サイト閲覧側専用テーマ設定（リポジトリ内 JSON ファイルに保存）                           |
+| `interface`           | `WeBlogNavLink`                | `src/core/types.ts`           | 閲覧側ナビゲーションリンク項目                                                               |
+| `type`                | `WeBlogGetSiteThemeResult`     | `src/core/types.ts`           | 公開サイトテーマ設定取得結果                                                                 |
+| `interface`           | `WeBlogSaveSiteThemeOptions`   | `src/core/types.ts`           | 公開サイトテーマ設定保存オプション                                                           |
+| `type`                | `WeBlogSaveSiteThemeResult`    | `src/core/types.ts`           | 公開サイトテーマ設定保存結果                                                                 |
+| `interface`           | `WeBlogArticleData`            | `src/core/types.ts`           | Astro Content Collections 側の標準記事データ契約                                             |
+| `interface`           | `WeBlogArticleEntry`           | `src/core/types.ts`           | Astro Content Collections の記事エントリ型                                                   |
+| `interface`           | `WeBlogParsedArticle`          | `src/core/types.ts`           | frontmatter 解析済みの Markdown 記事データ                                                   |
+| `interface`           | `WeBlogPublishInput`           | `src/core/types.ts`           | 記事投稿・更新入力データ                                                                     |
+| `type`                | `WeBlogPublishResult`          | `src/core/types.ts`           | 記事投稿・更新結果                                                                           |
+| `type`                | `WeBlogConnectionResult`       | `src/core/types.ts`           | GitHub リポジトリ接続確認結果                                                                |
+| `interface`           | `WeBlogCmsArticleSummary`      | `src/core/types.ts`           | CMS 記事一覧に表示する記事サマリー                                                           |
+| `interface`           | `WeBlogCmsArticleDetail`       | `src/core/types.ts`           | CMS で編集用に取得した記事詳細（SHA 含む）                                                   |
+| `type`                | `WeBlogListArticlesResult`     | `src/core/types.ts`           | CMS 記事一覧取得結果                                                                         |
+| `type`                | `WeBlogGetArticleResult`       | `src/core/types.ts`           | CMS 個別記事取得結果                                                                         |
+| `type`                | `WeBlogDeleteResult`           | `src/core/types.ts`           | 記事削除結果                                                                                 |
+| `type`                | `WeBlogUploadImageResult`      | `src/core/types.ts`           | 画像アップロード結果                                                                         |
+| `interface`           | `WeBlogUploadImageOptions`     | `src/core/types.ts`           | 画像アップロードオプション                                                                   |
+| `interface`           | `WeBlogCmsDraft`               | `src/core/types.ts`           | CMS ブラウザ下書き自動保存データ（PAT 等の秘密情報は絶対に含めない）                         |
+| `interface`           | `WeBlogLocalDraftImage`        | `src/core/types.ts`           | CMS 未アップロード画像のローカル下書きプレビュー項目                                         |
+| `interface`           | `WeBlogArticleListOptions`     | `src/core/types.ts`           | 記事一覧フィルタリングオプション                                                             |
+| `type`                | `WeBlogTagCount`               | `src/core/types.ts`           | タグと記事数の集計結果                                                                       |
+| `type`                | `WeBlogCategoryCount`          | `src/core/types.ts`           | カテゴリと記事数の集計結果                                                                   |
+| `interface`           | `WeBlogPaginatedResult`        | `src/core/types.ts`           | ページネーション計算結果                                                                     |
+| `interface`           | `WeBlogAdjacentArticles`       | `src/core/types.ts`           | 前後記事の参照ペア（時系列基準）                                                             |
+| `interface`           | `WeBlogSearchIndexItem`        | `src/core/types.ts`           | 軽量クライアント検索用の記事インデックス項目                                                 |
+| `interface`           | `WeBlogSiteMeta`               | `src/core/types.ts`           | RSS / SEO 生成用のサイト共通メタ情報                                                         |
+| `interface`           | `WeBlogSeoMeta`                | `src/core/types.ts`           | HTML ヘッドおよび JSON-LD 出力用の SEO メタデータ                                            |
+| `interface`           | `AstroCollectionEntry`         | `src/env.d.ts`                | Astro コンテンツコレクションの単一エントリ契約                                               |
+| `type`                | `DataEntryMap`                 | `src/env.d.ts`                | コレクション名ごとのエントリマップ型                                                         |
 
 ## 4. 公開関数・Tauri コマンド仕様一覧
 
@@ -242,6 +242,24 @@ flowchart LR
 | `function` | `export function getRelatedArticles( articles: readonly WeBlogArticleEntry[], targetSlug: string, limit = 4, options?: WeBlogArticleListOptions,`                               | `src/core/blogArticle.ts`                  | タグとカテゴリの類似度に基づいて関連記事を抽出する                                                               |
 | `function` | `export function buildSearchIndex( articles: readonly WeBlogArticleEntry[], options?: WeBlogArticleListOptions, ): WeBlogSearchIndexItem[]`                                     | `src/core/blogArticle.ts`                  | 記事配列からクライアント側軽量検索用のインデックスを構築する                                                     |
 | `function` | `export function searchArticles( index: readonly WeBlogSearchIndexItem[], query: string, tag?: string, ): WeBlogSearchIndexItem[]`                                              | `src/core/blogArticle.ts`                  | 検索インデックスからクエリ（空白区切り AND 検索）および任意タグで記事を絞り込む                                  |
+| `function` | `export async function fetchSiteThemeConfigAction( state: CmsSiteThemeState, deps: CmsSiteThemeDeps, ): Promise<void>`                                                          | `src/core/cmsStateActions.ts`              | リポジトリから公開サイトテーマ設定 JSON を読み込む                                                               |
+| `function` | `export async function saveSiteThemeConfigAction( state: CmsSiteThemeState, deps: CmsSiteThemeDeps, ): Promise<void>`                                                           | `src/core/cmsStateActions.ts`              | 公開サイトテーマ設定 JSON をリポジトリへ保存する                                                                 |
+| `function` | `export async function testConnectionAction( state: CmsArticleActionState, deps: CmsArticleActionDeps, ): Promise<void>`                                                        | `src/core/cmsStateActions.ts`              | 対象リポジトリへの接続・認証テストを実行する                                                                     |
+| `function` | `export async function fetchArticleListAction( state: CmsArticleActionState, deps: CmsArticleActionDeps, ): Promise<void>`                                                      | `src/core/cmsStateActions.ts`              | リポジトリの記事一覧を取得する                                                                                   |
+| `function` | `export async function openArticleAction( state: CmsArticleActionState, deps: CmsArticleActionDeps, summary: WeBlogCmsArticleSummary, ): Promise<boolean>`                      | `src/core/cmsStateActions.ts`              | 既存記事を読み込んで編集状態へ反映する                                                                           |
+| `function` | `export async function confirmDeleteArticleAction( state: CmsArticleActionState, deps: CmsArticleActionDeps, ): Promise<void>`                                                  | `src/core/cmsStateActions.ts`              | 選択中の記事を削除する                                                                                           |
+| `function` | `export async function submitArticleAction( state: CmsArticleActionState, deps: CmsArticleActionDeps, ): Promise<void>`                                                         | `src/core/cmsStateActions.ts`              | GitHub Contents API へ記事を作成（または SHA 指定で上書き更新）する                                              |
+| `function` | `export async function attachOrUploadImageFileAction( state: CmsImageState, deps: CmsImageDeps, file: File, selectionStart?: number,`                                           | `src/core/cmsStateActions.ts`              | 画像ファイルをカーソル位置へ添付する（認証済み時は即アップロード、未認証時はローカル下書き保持）                 |
+| `function` | `export async function uploadLocalDraftImagesAction( state: CmsImageState, deps: CmsImageDeps, ): Promise<void>`                                                                | `src/core/cmsStateActions.ts`              | 認証設定後に未アップロードのローカル下書き画像を GitHub へ一括アップロードし本文パスを置換する                   |
+| `function` | `export function getTodayIsoDate(): string`                                                                                                                                     | `src/core/cmsStateHelpers.ts`              | 今日の UTC 日付を YYYY-MM-DD 形式で返す                                                                          |
+| `function` | `export function parseTagsInput(tagsInput: string): string[]`                                                                                                                   | `src/core/cmsStateHelpers.ts`              | カンマ／読点区切りのタグ入力文字列から重複除去済み配列を生成する                                                 |
+| `function` | `export function filterCmsArticles( articles: readonly WeBlogCmsArticleSummary[], rawQuery: string, ): WeBlogCmsArticleSummary[]`                                               | `src/core/cmsStateHelpers.ts`              | 検索クエリで CMS 記事サマリー一覧を絞り込む                                                                      |
+| `function` | `export function createLocalDraftImage( fileName: string, mimeType: string, bytes: Uint8Array, counter: number,`                                                                | `src/core/cmsStateHelpers.ts`              | ローカル下書き画像項目を生成する                                                                                 |
+| `function` | `export async function readValidatedImageFile( file: File, fromPaste: boolean, counter: number, ): Promise<`                                                                    | `src/core/cmsStateHelpers.ts`              | 添付画像ファイルのサイズを検証しつつバイト列と正規化ファイル名を取り出す                                         |
+| `function` | `export function mapArticleToFormFields( article: WeBlogCmsArticleDetail, ): CmsEditorFormFields`                                                                               | `src/core/cmsStateHelpers.ts`              | GitHub から取得した記事詳細をエディタフォーム値へ変換する                                                        |
+| `function` | `export function createEmptyEditorFields()`                                                                                                                                     | `src/core/cmsStateHelpers.ts`              | 新規記事エディタの初期フォームフィールド群を生成する                                                             |
+| `function` | `export function mapDraftToFormFields(pending: WeBlogCmsDraft)`                                                                                                                 | `src/core/cmsStateHelpers.ts`              | 保存済み下書きをエディタフォーム用のフィールド群へ変換する                                                       |
+| `function` | `export function parseExtraFrontmatterText( rawText: string, slug: string, ): \|`                                                                                               | `src/core/cmsStateHelpers.ts`              | 拡張 frontmatter JSON テキストを検証・パースする                                                                 |
 | `function` | `export function hasMeaningfulDraftContent( draft: Partial<WeBlogCmsDraft> \| null \| undefined, ): boolean`                                                                    | `src/core/draftStorage.ts`                 | 下書き入力に保存する価値のある編集内容が含まれているか判定する                                                   |
 | `function` | `export function buildSafeCmsDraft( input: Omit<WeBlogCmsDraft, "version" \| "savedAt"> &`                                                                                      | `src/core/draftStorage.ts`                 | 任意入力から PAT を一切含まない安全な `WeBlogCmsDraft` を構築する                                                |
 | `function` | `export function escapeXml(value: string): string`                                                                                                                              | `src/core/feedSeo.ts`                      | XML 1.0 禁止制御文字を除去し、XML 特殊文字を実体参照へエスケープする                                             |
@@ -251,7 +269,6 @@ flowchart LR
 | `function` | `export function generateRssXml( siteMeta: WeBlogSiteMeta, articles: readonly WeBlogArticleEntry[], options?:`                                                                  | `src/core/feedSeo.ts`                      | XML エスケープ済みの RSS 2.0 フィード XML 文字列を生成する                                                       |
 | `function` | `export function buildSeoMeta( siteMeta: WeBlogSiteMeta, article?: WeBlogArticleEntry, ): WeBlogSeoMeta`                                                                        | `src/core/feedSeo.ts`                      | サイトまたは記事ページ向けの OGP / Twitter Card / Canonical / JSON-LD メタデータを生成する                       |
 | `function` | `export function resolvePageHeadContext(options:`                                                                                                                               | `src/core/feedSeo.ts`                      | サイトメタ・任意の記事・公開サイトテーマ設定から Astro レイアウト共通の `<head>` 情報を組み立てる                |
-| `function` | `export function resolveArticlePath( repoConfig: WeBlogRepoConfig, slugOrPath: string, ): string`                                                                               | `src/core/githubArticles.ts`               | 記事のスラグまたはフルパスをリポジトリ内パスへ解決する                                                           |
 | `function` | `export async function verifyConnectionOp( repoConfig: WeBlogRepoConfig, token: string, fetchImpl: FetchLike = fetch, ): Promise<WeBlogConnectionResult>`                       | `src/core/githubArticles.ts`               | 対象リポジトリへの接続・認証および書き込み権限を確認する                                                         |
 | `function` | `export async function listArticlesOp( repoConfig: WeBlogRepoConfig, token: string, fetchImpl: FetchLike = fetch, ): Promise<WeBlogListArticlesResult>`                         | `src/core/githubArticles.ts`               | 指定ディレクトリの Markdown 記事一覧を取得する                                                                   |
 | `function` | `export async function getArticleOp( repoConfig: WeBlogRepoConfig, token: string, slugOrPath: string, fetchImpl: FetchLike = fetch,`                                            | `src/core/githubArticles.ts`               | 個別記事の本文・frontmatter・SHA を取得する                                                                      |
@@ -294,15 +311,11 @@ flowchart LR
 | `function` | `export function escapeYamlString(value: string): string`                                                                                                                       | `src/core/markdownFrontmatterSerialize.ts` | YAML ダブルクォート文字列として安全にエスケープする                                                              |
 | `function` | `export function normalizeTags(tags: readonly string[] \| undefined): string[]`                                                                                                 | `src/core/markdownFrontmatterSerialize.ts` | タグ配列から空白・重複を除去して正規化する                                                                       |
 | `function` | `export function buildArticleMarkdown(input: WeBlogPublishInput): string`                                                                                                       | `src/core/markdownFrontmatterSerialize.ts` | frontmatter 付きの Markdown 記事文字列を組み立てる                                                               |
-| `function` | `export function escapeHtml(text: string): string`                                                                                                                              | `src/core/markdownHtml.ts`                 | HTML 特殊文字をエスケープする                                                                                    |
 | `function` | `export function sanitizeHrefUrl( rawUrl: string \| undefined, options?:`                                                                                                       | `src/core/markdownHtml.ts`                 | XSS 防止のため安全なリンク URL スキームのみを許可する                                                            |
 | `function` | `export function sanitizeImageUrl(rawUrl: string \| undefined): string \| null`                                                                                                 | `src/core/markdownHtml.ts`                 | XSS 防止のため安全な画像 URL（相対パスまたは `http:` / `https:`）のみを許可する                                  |
 | `function` | `export function sanitizePreviewUrl(rawUrl: string): string \| null`                                                                                                            | `src/core/markdownHtml.ts`                 | XSS 防止のため安全な URL スキームのみを許可する                                                                  |
 | `function` | `export function sanitizeArticleHtml(rawHtml: string \| undefined): string`                                                                                                     | `src/core/markdownHtml.ts`                 | 外部から渡された記事本文 HTML（`bodyHtml` 等）から危険タグ・イベント属性・危険スキームを完全除去する             |
 | `function` | `export function renderSafeMarkdownPreview( markdown: string, options?: RenderPreviewOptions, ): string`                                                                        | `src/core/markdownHtml.ts`                 | CMS プレビュー用の軽量かつ XSS 安全な Markdown → HTML 変換を行う                                                 |
-| `function` | `export function serializeJsonForHtmlScript(value: unknown): string`                                                                                                            | `src/core/themeCssSanitizer.ts`            | HTML `<script>` 要素内へ埋め込む JSON 文字列の `<` / `>` / `&` / `\u2028` / `\u2029` を安全にエスケープする      |
-| `function` | `export function isValidCssTokenName(name: string): boolean`                                                                                                                    | `src/core/themeCssSanitizer.ts`            | CSS カスタムプロパティ名が安全な形式（`--[a-zA-Z0-9_-]{1,64}`）か検証する                                        |
-| `function` | `export function sanitizeCssTokenValue( rawValue: string \| undefined, ): string \| null`                                                                                       | `src/core/themeCssSanitizer.ts`            | CSS 変数トークン値から CSS インジェクション（`;` / `{` / `}` / `url(` / 制御文字等）を遮断して検証する           |
 | `function` | `export function sanitizeCustomCss(rawCss: string \| undefined): string`                                                                                                        | `src/core/themeCssSanitizer.ts`            | カスタム CSS（管理画面・公開サイト共通）から危険な構文（外部読み込み・style タグ脱出・スクリプト実行）を除去する |
 | `function` | `export function createDefaultSiteThemeConfig(): WeBlogSiteThemeConfig`                                                                                                         | `src/core/themeEngine.ts`                  | 公開サイトテーマ設定の既定オブジェクトを生成する                                                                 |
 | `function` | `export function normalizeSiteThemeConfig( raw?: Partial<WeBlogSiteThemeConfig> \| null, ): WeBlogSiteThemeConfig`                                                              | `src/core/themeEngine.ts`                  | 任意の入力から公開サイトテーマ設定を安全な構造へ正規化する                                                       |
@@ -316,27 +329,6 @@ flowchart LR
 | `function` | `export function themeTokensToStyleString( tokens: WeBlogThemeTokens \| undefined, ): string`                                                                                   | `src/core/themeRegistry.ts`                | テーマトークンオブジェクトを `style` 属性用の安全な CSS 宣言文字列へ変換する                                     |
 | `function` | `export function resolveTheme( options: ResolveThemeOptions, ): WeBlogResolvedTheme`                                                                                            | `src/core/themeRegistry.ts`                | WordPress 子テーマ／テンプレート階層方式で最終的なコンポーネントとトークンを解決する純粋関数                     |
 | `function` | `export function getCollection<C extends keyof DataEntryMap = string>( collection: C, filter?: (entry: AstroCollectionEntry) => unknown, ): Promise<AstroCollectionEntry[]>; }` | `src/env.d.ts`                             | 指定コレクションの全エントリ（またはフィルタ通過エントリ）を取得する                                             |
-| `function` | `export async function fetchSiteThemeConfigAction( state: CmsSiteThemeState, deps: CmsSiteThemeDeps, ): Promise<void>`                                                          | `src/states/cmsStateActions.ts`            | リポジトリから公開サイトテーマ設定 JSON を読み込む                                                               |
-| `function` | `export async function saveSiteThemeConfigAction( state: CmsSiteThemeState, deps: CmsSiteThemeDeps, ): Promise<void>`                                                           | `src/states/cmsStateActions.ts`            | 公開サイトテーマ設定 JSON をリポジトリへ保存する                                                                 |
-| `function` | `export async function testConnectionAction( state: CmsArticleActionState, deps: CmsArticleActionDeps, ): Promise<void>`                                                        | `src/states/cmsStateActions.ts`            | 対象リポジトリへの接続・認証テストを実行する                                                                     |
-| `function` | `export async function fetchArticleListAction( state: CmsArticleActionState, deps: CmsArticleActionDeps, ): Promise<void>`                                                      | `src/states/cmsStateActions.ts`            | リポジトリの記事一覧を取得する                                                                                   |
-| `function` | `export async function openArticleAction( state: CmsArticleActionState, deps: CmsArticleActionDeps, summary: WeBlogCmsArticleSummary, ): Promise<boolean>`                      | `src/states/cmsStateActions.ts`            | 既存記事を読み込んで編集状態へ反映する                                                                           |
-| `function` | `export async function confirmDeleteArticleAction( state: CmsArticleActionState, deps: CmsArticleActionDeps, ): Promise<void>`                                                  | `src/states/cmsStateActions.ts`            | 選択中の記事を削除する                                                                                           |
-| `function` | `export async function submitArticleAction( state: CmsArticleActionState, deps: CmsArticleActionDeps, ): Promise<void>`                                                         | `src/states/cmsStateActions.ts`            | GitHub Contents API へ記事を作成（または SHA 指定で上書き更新）する                                              |
-| `function` | `export async function attachOrUploadImageFileAction( state: CmsImageState, deps: CmsImageDeps, file: File, selectionStart?: number,`                                           | `src/states/cmsStateActions.ts`            | 画像ファイルをカーソル位置へ添付する（認証済み時は即アップロード、未認証時はローカル下書き保持）                 |
-| `function` | `export async function uploadLocalDraftImagesAction( state: CmsImageState, deps: CmsImageDeps, ): Promise<void>`                                                                | `src/states/cmsStateActions.ts`            | 認証設定後に未アップロードのローカル下書き画像を GitHub へ一括アップロードし本文パスを置換する                   |
-| `function` | `export function getTodayIsoDate(): string`                                                                                                                                     | `src/states/cmsStateHelpers.ts`            | 今日の UTC 日付を YYYY-MM-DD 形式で返す                                                                          |
-| `function` | `export function formatDateField(value: string \| Date \| undefined): string`                                                                                                   | `src/states/cmsStateHelpers.ts`            | frontmatter の日付フィールド（文字列または Date）を YYYY-MM-DD 文字列へ正規化する                                |
-| `function` | `export function inferImageExtension(mimeType: string, rawName: string): string`                                                                                                | `src/states/cmsStateHelpers.ts`            | MIME タイプと元ファイル名から拡張子を推定する                                                                    |
-| `function` | `export function normalizeImageFileName( rawName: string, mimeType: string, fromPaste: boolean, counter: number,`                                                               | `src/states/cmsStateHelpers.ts`            | アップロード・下書き添付用の画像ファイル名を正規化する                                                           |
-| `function` | `export function parseTagsInput(tagsInput: string): string[]`                                                                                                                   | `src/states/cmsStateHelpers.ts`            | カンマ／読点区切りのタグ入力文字列から重複除去済み配列を生成する                                                 |
-| `function` | `export function filterCmsArticles( articles: readonly WeBlogCmsArticleSummary[], rawQuery: string, ): WeBlogCmsArticleSummary[]`                                               | `src/states/cmsStateHelpers.ts`            | 検索クエリで CMS 記事サマリー一覧を絞り込む                                                                      |
-| `function` | `export function createLocalDraftImage( fileName: string, mimeType: string, bytes: Uint8Array, counter: number,`                                                                | `src/states/cmsStateHelpers.ts`            | ローカル下書き画像項目を生成する                                                                                 |
-| `function` | `export async function readValidatedImageFile( file: File, fromPaste: boolean, counter: number, ): Promise<`                                                                    | `src/states/cmsStateHelpers.ts`            | 添付画像ファイルのサイズを検証しつつバイト列と正規化ファイル名を取り出す                                         |
-| `function` | `export function mapArticleToFormFields( article: WeBlogCmsArticleDetail, ): CmsEditorFormFields`                                                                               | `src/states/cmsStateHelpers.ts`            | GitHub から取得した記事詳細をエディタフォーム値へ変換する                                                        |
-| `function` | `export function createEmptyEditorFields()`                                                                                                                                     | `src/states/cmsStateHelpers.ts`            | 新規記事エディタの初期フォームフィールド群を生成する                                                             |
-| `function` | `export function mapDraftToFormFields(pending: WeBlogCmsDraft)`                                                                                                                 | `src/states/cmsStateHelpers.ts`            | 保存済み下書きをエディタフォーム用のフィールド群へ変換する                                                       |
-| `function` | `export function parseExtraFrontmatterText( rawText: string, slug: string, ): \|`                                                                                               | `src/states/cmsStateHelpers.ts`            | 拡張 frontmatter JSON テキストを検証・パースする                                                                 |
 | `function` | `export function createDefaultThemeRegistry(): WeBlogThemeRegistry`                                                                                                             | `src/themeDefaults.ts`                     | 内蔵デフォルトテーマ（`beercss-default`）を登録済みの新規テーマレジストリを生成する                              |
 
 ## 5. 品質メトリクス

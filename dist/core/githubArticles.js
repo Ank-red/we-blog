@@ -14,7 +14,7 @@ import {
   validateGitHubCredentials,
 } from "./githubHttp.js";
 import { buildArticleMarkdown, parseArticleMarkdown } from "./markdown.js";
-export function resolveArticlePath(repoConfig, slugOrPath) {
+function resolveArticlePath(repoConfig, slugOrPath) {
   const contentDir = sanitizeDirectoryPath(
     repoConfig.contentDir,
     "content/article",

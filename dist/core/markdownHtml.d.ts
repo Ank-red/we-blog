@@ -2,10 +2,6 @@
  * URL / HTML サニタイザおよび XSS 安全な Markdown プレビューレンダラ
  */
 /**
- * HTML 特殊文字をエスケープする
- */
-export declare function escapeHtml(text: string): string;
-/**
  * XSS 防止のため安全なリンク URL スキームのみを許可する
  * （プロトコル相対 URL `//evil.com`・バックスラッシュ・`javascript:`・`vbscript:`・`data:` はすべて遮断）
  */

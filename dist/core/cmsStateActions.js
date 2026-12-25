@@ -1,4 +1,4 @@
-import { sanitizeSecretFromText } from "../core/githubClient.js";
+import { sanitizeSecretFromText } from "./githubClient.js";
 import {
   createLocalDraftImage,
   readValidatedImageFile,

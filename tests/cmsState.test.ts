@@ -1,54 +1,20 @@
 import { describe, expect, test } from "bun:test";
-import { plugin } from "bun";
+import { createMemoryStorage } from "@ankred/toolkit-dev/testing";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { compile, compileModule } from "svelte/compiler";
+import { compile } from "svelte/compiler";
 import {
   DEFAULT_DRAFT_STORAGE_KEY,
   WeBlogDraftStorage,
 } from "../src/core/draftStorage.ts";
 import {
   encodeUtf8ToBase64,
-  type KeyValueStorage,
   MAX_IMAGE_UPLOAD_BYTES,
   WeBlogGithubClient,
 } from "../src/core/githubClient.ts";
 import { buildArticleMarkdown } from "../src/core/markdown.ts";
 import { createDefaultSiteThemeConfig } from "../src/core/themeEngine.ts";
 import type { WeBlogRepoConfig } from "../src/core/types.ts";
-
-const transpiler = new Bun.Transpiler({ loader: "ts" });
-
-plugin({
-  name: "svelte-runes-test-loader",
-  setup(build) {
-    build.onLoad({ filter: /\.svelte\.ts$/ }, (args) => {
-      const tsSource = readFileSync(args.path, "utf8");
-      const jsSource = transpiler.transformSync(tsSource);
-      const compiled = compileModule(jsSource, {
-        filename: args.path,
-        generate: "client",
-      });
-      return {
-        contents: compiled.js.code,
-        loader: "js",
-      };
-    });
-  },
-});
-
-function createMemoryStorage(): KeyValueStorage {
-  const map = new Map<string, string>();
-  return {
-    getItem: (key) => map.get(key) ?? null,
-    setItem: (key, value) => {
-      map.set(key, value);
-    },
-    removeItem: (key) => {
-      map.delete(key);
-    },
-  };
-}
 
 const TEST_REPO: WeBlogRepoConfig = {
   owner: "Ank-red",

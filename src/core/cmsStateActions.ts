@@ -1,15 +1,15 @@
 /**
  * We-Blog CMS 状態管理の公開サイトテーマ同期・記事通信・画像添付アクション群
  */
-import type { WeBlogGithubClient } from "../core/githubClient.ts";
-import { sanitizeSecretFromText } from "../core/githubClient.ts";
+import type { WeBlogGithubClient } from "./githubClient.ts";
+import { sanitizeSecretFromText } from "./githubClient.ts";
 import type {
   WeBlogCmsArticleDetail,
   WeBlogCmsArticleSummary,
   WeBlogLocalDraftImage,
   WeBlogRepoConfig,
   WeBlogSiteThemeConfig,
-} from "../core/types.ts";
+} from "./types.ts";
 import {
   createLocalDraftImage,
   readValidatedImageFile,

@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { createMemoryStorage } from "@ankred/toolkit-dev/testing";
 import {
   buildArticleFilePath,
   buildArticleMarkdown,
@@ -19,19 +20,6 @@ import {
   WeBlogGithubClient,
 } from "../src/core/githubClient.ts";
 import type { WeBlogRepoConfig } from "../src/core/types.ts";
-
-function createMemoryStorage(): KeyValueStorage {
-  const map = new Map<string, string>();
-  return {
-    getItem: (key) => map.get(key) ?? null,
-    setItem: (key, value) => {
-      map.set(key, value);
-    },
-    removeItem: (key) => {
-      map.delete(key);
-    },
-  };
-}
 
 const TEST_REPO: WeBlogRepoConfig = {
   owner: "Ank-red",

@@ -35,7 +35,7 @@ import type {
 /**
  * 記事のスラグまたはフルパスをリポジトリ内パスへ解決する
  */
-export function resolveArticlePath(
+function resolveArticlePath(
   repoConfig: WeBlogRepoConfig,
   slugOrPath: string,
 ): string {

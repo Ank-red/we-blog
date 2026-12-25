@@ -16,15 +16,10 @@ import type {
   WeBlogThemePreset,
 } from "../core/types.js";
 import {
-  DRAFT_IMAGE_PLACEHOLDER_PREFIX,
   type CmsSiteThemeChoice,
   type CmsTabId,
-} from "./cmsStateHelpers.js";
-export {
-  DRAFT_IMAGE_PLACEHOLDER_PREFIX,
-  type CmsSiteThemeChoice,
-  type CmsTabId,
-};
+} from "../core/cmsStateHelpers.js";
+export { type CmsSiteThemeChoice, type CmsTabId };
 /**
  * We-Blog 軽量ブラウザ CMS のリアクティブ状態管理クラス
  */

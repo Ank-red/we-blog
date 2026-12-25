@@ -93,7 +93,7 @@
     "build:exports": "bun run ./scripts/buildExports.ts",
     "prepublishOnly": "bun run build:exports && bunx @ankred/toolkit-dev@latest assert-stable",
     "preview": "bun --bun astro preview",
-    "check": "bun run build:exports && bun --bun svelte-check --tsconfig ./tsconfig.json && bun check --no-script && bun fmt",
+    "check": "bun run build:exports && bun --bun svelte-check --tsconfig ./tsconfig.json --fail-on-warnings && bun check --no-script && bunx knip && bun fmt && ank-verify",
     "test": "bun test",
     "changelog": "ank-changelog",
     "release": "ank-release"
@@ -107,19 +107,20 @@
     }
   },
   "dependencies": {
-    "beercss": "^5.0.3"
+    "beercss": "^5.0.4"
   },
   "devDependencies": {
-    "@ankred/toolkit-dev": "^1.3.0",
+    "@ankred/toolkit-dev": "^1.4.1",
     "@types/bun": "^1.5.0",
-    "svelte": "^5.62.0",
-    "svelte-check": "^4.8.1",
+    "knip": "^6.58.0",
+    "svelte": "^5.63.0",
+    "svelte-check": "^4.8.2",
     "typescript": "^6.0.3"
   },
   "peerDependencies": {
     "typescript": "^6.0.3",
     "@astrojs/svelte": "^9.1.6",
-    "astro": "^7.5.2",
+    "astro": "^7.5.3",
     "svelte": "^5.61.1"
   }
 }

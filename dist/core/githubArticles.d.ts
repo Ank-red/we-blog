@@ -9,13 +9,6 @@ import type {
   WeBlogRepoConfig,
 } from "./types.js";
 /**
- * 記事のスラグまたはフルパスをリポジトリ内パスへ解決する
- */
-export declare function resolveArticlePath(
-  repoConfig: WeBlogRepoConfig,
-  slugOrPath: string,
-): string;
-/**
  * 対象リポジトリへの接続・認証および書き込み権限を確認する
  */
 export declare function verifyConnectionOp(

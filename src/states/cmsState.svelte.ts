@@ -39,7 +39,7 @@ import {
   submitArticleAction,
   testConnectionAction,
   uploadLocalDraftImagesAction,
-} from "./cmsStateActions.ts";
+} from "../core/cmsStateActions.ts";
 import {
   createEmptyEditorFields,
   DEFAULT_CMS_THEME,
@@ -54,13 +54,9 @@ import {
   parseTagsInput,
   type CmsSiteThemeChoice,
   type CmsTabId,
-} from "./cmsStateHelpers.ts";
+} from "../core/cmsStateHelpers.ts";
 
-export {
-  DRAFT_IMAGE_PLACEHOLDER_PREFIX,
-  type CmsSiteThemeChoice,
-  type CmsTabId,
-};
+export { type CmsSiteThemeChoice, type CmsTabId };
 
 /**
  * We-Blog 軽量ブラウザ CMS のリアクティブ状態管理クラス
