@@ -156,60 +156,72 @@ export function generateRssXml(siteMeta, articles, options) {
 `)}
 `;
 }
-export function buildSeoMeta(siteMeta, article) {
-  const siteUrl = normalizeSiteUrl(siteMeta.siteUrl);
-  const twitterCard = siteMeta.twitterCard ?? "summary_large_image";
-  const defaultImage = siteMeta.defaultImage
-    ? resolveSiteUrl(siteUrl, siteMeta.defaultImage) || undefined
-    : undefined;
-  if (!article) {
-    const canonicalUrl = siteUrl ? `${siteUrl}/` : "";
-    const jsonLd = {
-      "@context": "https://schema.org",
-      "@type": "WebSite",
-      name: siteMeta.title,
-      description: siteMeta.description,
-      url: canonicalUrl,
-      inLanguage: siteMeta.language?.trim() || "ja",
-    };
-    return {
-      title: siteMeta.title,
-      description: siteMeta.description,
-      canonicalUrl,
-      ogType: "website",
-      ogTitle: siteMeta.title,
-      ogDescription: siteMeta.description,
-      ogUrl: canonicalUrl,
-      ogSiteName: siteMeta.title,
-      ogImage: defaultImage,
-      twitterCard,
-      twitterTitle: siteMeta.title,
-      twitterDescription: siteMeta.description,
-      twitterImage: defaultImage,
-      twitterSite: siteMeta.twitterSite,
-      jsonLd,
-      jsonLdJson: serializeJsonLd(jsonLd),
-    };
+function buildWebsiteSeoMeta(siteMeta, siteUrl, twitterCard, defaultImage) {
+  const canonicalUrl = siteUrl ? `${siteUrl}/` : "";
+  const jsonLd = {
+    "@context": "https://schema.org",
+    "@type": "WebSite",
+    name: siteMeta.title,
+    description: siteMeta.description,
+    url: canonicalUrl,
+    inLanguage: siteMeta.language?.trim() || "ja",
+  };
+  return {
+    title: siteMeta.title,
+    description: siteMeta.description,
+    canonicalUrl,
+    ogType: "website",
+    ogTitle: siteMeta.title,
+    ogDescription: siteMeta.description,
+    ogUrl: canonicalUrl,
+    ogSiteName: siteMeta.title,
+    ogImage: defaultImage,
+    twitterCard,
+    twitterTitle: siteMeta.title,
+    twitterDescription: siteMeta.description,
+    twitterImage: defaultImage,
+    twitterSite: siteMeta.twitterSite,
+    jsonLd,
+    jsonLdJson: serializeJsonLd(jsonLd),
+  };
+}
+function buildBlogPostingJsonLd(params) {
+  const jsonLd = {
+    "@context": "https://schema.org",
+    "@type": "BlogPosting",
+    headline: params.articleTitle,
+    description: params.description,
+    url: params.canonicalUrl,
+    mainEntityOfPage: {
+      "@type": "WebPage",
+      "@id": params.canonicalUrl,
+    },
+    inLanguage: params.inLanguage,
+  };
+  if (params.publishedTime) jsonLd.datePublished = params.publishedTime;
+  if (params.modifiedTime) jsonLd.dateModified = params.modifiedTime;
+  if (params.resolvedImage) jsonLd.image = [params.resolvedImage];
+  if (params.authorName) {
+    jsonLd.author = { "@type": "Person", name: params.authorName };
   }
+  if (params.tags.length > 0) jsonLd.keywords = params.tags.join(", ");
+  return jsonLd;
+}
+function resolveArticleSeoFields(article, siteMeta, siteUrl, defaultImage) {
   const articleTitle =
     typeof article.data.title === "string" && article.data.title.trim()
       ? article.data.title.trim()
       : article.id;
-  const pageTitle = `${articleTitle} | ${siteMeta.title}`;
   const description =
     (typeof article.data.description === "string" &&
       article.data.description.trim()) ||
     extractExcerpt(article.body ?? "", 160) ||
     siteMeta.description;
-  const canonicalUrl = resolveArticleUrl(siteMeta, article.id);
   const rawCover =
     typeof article.data.cover === "string" ? article.data.cover.trim() : "";
   const resolvedCover = rawCover
     ? resolveSiteUrl(siteUrl, rawCover) || undefined
     : undefined;
-  const resolvedImage = resolvedCover ?? defaultImage;
-  const publishedTime = toIsoDateString(article.data.date);
-  const modifiedTime = toIsoDateString(article.data.updatedAt) ?? publishedTime;
   const authorName =
     (typeof article.data.author === "string" && article.data.author.trim()) ||
     siteMeta.author?.trim();
@@ -218,36 +230,40 @@ export function buildSeoMeta(siteMeta, article) {
         .map((tag) => String(tag).trim())
         .filter((tag) => tag.length > 0)
     : [];
-  const jsonLd = {
-    "@context": "https://schema.org",
-    "@type": "BlogPosting",
-    headline: articleTitle,
+  return {
+    articleTitle,
     description,
-    url: canonicalUrl,
-    mainEntityOfPage: {
-      "@type": "WebPage",
-      "@id": canonicalUrl,
-    },
-    inLanguage: siteMeta.language?.trim() || "ja",
+    resolvedImage: resolvedCover ?? defaultImage,
+    authorName,
+    tags,
   };
-  if (publishedTime) {
-    jsonLd.datePublished = publishedTime;
+}
+export function buildSeoMeta(siteMeta, article) {
+  const siteUrl = normalizeSiteUrl(siteMeta.siteUrl);
+  const twitterCard = siteMeta.twitterCard ?? "summary_large_image";
+  const defaultImage = siteMeta.defaultImage
+    ? resolveSiteUrl(siteUrl, siteMeta.defaultImage) || undefined
+    : undefined;
+  if (!article) {
+    return buildWebsiteSeoMeta(siteMeta, siteUrl, twitterCard, defaultImage);
   }
-  if (modifiedTime) {
-    jsonLd.dateModified = modifiedTime;
-  }
-  if (resolvedImage) {
-    jsonLd.image = [resolvedImage];
-  }
-  if (authorName) {
-    jsonLd.author = {
-      "@type": "Person",
-      name: authorName,
-    };
-  }
-  if (tags.length > 0) {
-    jsonLd.keywords = tags.join(", ");
-  }
+  const { articleTitle, description, resolvedImage, authorName, tags } =
+    resolveArticleSeoFields(article, siteMeta, siteUrl, defaultImage);
+  const pageTitle = `${articleTitle} | ${siteMeta.title}`;
+  const canonicalUrl = resolveArticleUrl(siteMeta, article.id);
+  const publishedTime = toIsoDateString(article.data.date);
+  const modifiedTime = toIsoDateString(article.data.updatedAt) ?? publishedTime;
+  const jsonLd = buildBlogPostingJsonLd({
+    articleTitle,
+    description,
+    canonicalUrl,
+    inLanguage: siteMeta.language?.trim() || "ja",
+    publishedTime,
+    modifiedTime,
+    resolvedImage,
+    authorName,
+    tags,
+  });
   return {
     title: pageTitle,
     description,

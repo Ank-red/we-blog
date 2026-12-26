@@ -327,6 +327,28 @@ function applySanitizedAttribute(tagName, rawName, decodedVal, attrMap) {
   attrMap.set(rawName, decodedVal);
   return "ok";
 }
+function ensureBlankTargetSafeRel(attrMap) {
+  const tokens = new Set(
+    (attrMap.get("rel") ?? "")
+      .split(/\s+/)
+      .map((t) => t.trim().toLowerCase())
+      .filter(Boolean),
+  );
+  tokens.add("noopener");
+  tokens.add("noreferrer");
+  attrMap.set("rel", Array.from(tokens).join(" "));
+}
+function serializeSanitizedAttributes(attrMap) {
+  const serialized = [];
+  for (const [name, val] of attrMap.entries()) {
+    if ((name === "open" || name === "reversed") && val === "") {
+      serialized.push(name);
+    } else {
+      serialized.push(`${name}="${escapeHtml(val)}"`);
+    }
+  }
+  return serialized.length > 0 ? ` ${serialized.join(" ")}` : "";
+}
 function sanitizeHtmlTagAttributes(tagName, rawAttrs) {
   const allowedForTag = TAG_ALLOWED_ATTRS[tagName];
   const attrMap = new Map();
@@ -363,27 +385,27 @@ function sanitizeHtmlTagAttributes(tagName, rawAttrs) {
     return { attrs: "", dropTag: true };
   }
   if (tagName === "a" && attrMap.get("target") === "_blank") {
-    const tokens = new Set(
-      (attrMap.get("rel") ?? "")
-        .split(/\s+/)
-        .map((t) => t.trim().toLowerCase())
-        .filter(Boolean),
-    );
-    tokens.add("noopener");
-    tokens.add("noreferrer");
-    attrMap.set("rel", Array.from(tokens).join(" "));
-  }
-  const serialized = [];
-  for (const [name, val] of attrMap.entries()) {
-    if ((name === "open" || name === "reversed") && val === "") {
-      serialized.push(name);
-    } else {
-      serialized.push(`${name}="${escapeHtml(val)}"`);
-    }
+    ensureBlankTargetSafeRel(attrMap);
   }
   return {
-    attrs: serialized.length > 0 ? ` ${serialized.join(" ")}` : "",
+    attrs: serializeSanitizedAttributes(attrMap),
   };
+}
+function findHtmlTagCloseIndex(working, startAfterLt) {
+  let gt = startAfterLt;
+  let quote = null;
+  while (gt < working.length) {
+    const ch = working[gt];
+    if (quote) {
+      if (ch === quote) quote = null;
+    } else if (ch === '"' || ch === "'") {
+      quote = ch;
+    } else if (ch === ">") {
+      return gt;
+    }
+    gt += 1;
+  }
+  return -1;
 }
 export function sanitizeArticleHtml(rawHtml) {
   if (!rawHtml || typeof rawHtml !== "string") return "";
@@ -399,22 +421,8 @@ export function sanitizeArticleHtml(rawHtml) {
       break;
     }
     output += working.slice(i, lt);
-    let gt = lt + 1;
-    let quote = null;
-    let foundClose = false;
-    while (gt < working.length) {
-      const ch = working[gt];
-      if (quote) {
-        if (ch === quote) quote = null;
-      } else if (ch === '"' || ch === "'") {
-        quote = ch;
-      } else if (ch === ">") {
-        foundClose = true;
-        break;
-      }
-      gt += 1;
-    }
-    if (!foundClose) {
+    const gt = findHtmlTagCloseIndex(working, lt + 1);
+    if (gt === -1) {
       output += "&lt;";
       i = lt + 1;
       continue;
@@ -443,10 +451,9 @@ export function sanitizeArticleHtml(rawHtml) {
       rawAttrs = rawAttrs.slice(0, -1).trim();
     }
     const { attrs, dropTag } = sanitizeHtmlTagAttributes(tagName, rawAttrs);
-    if (dropTag) {
-      continue;
+    if (!dropTag) {
+      output += `<${tagName}${attrs}>`;
     }
-    output += `<${tagName}${attrs}>`;
   }
   return output;
 }
@@ -518,6 +525,42 @@ function renderInlineMarkdown(raw, options) {
     return codeSlots[Number(idx)] ?? "";
   });
 }
+function isMarkdownSpecialBlockStart(trimmed) {
+  return (
+    !trimmed ||
+    trimmed.startsWith("```") ||
+    /^(#{1,6})\s+/.test(trimmed) ||
+    /^(?:---+|\*\*\*+|___+)$/.test(trimmed) ||
+    /^>\s?/.test(trimmed) ||
+    /^[-*+]\s+/.test(trimmed) ||
+    /^\d+\.\s+/.test(trimmed)
+  );
+}
+function consumePrefixedLines(lines, startIndex, prefixPattern) {
+  const items = [];
+  let i = startIndex;
+  while (i < lines.length && prefixPattern.test((lines[i] ?? "").trim())) {
+    items.push((lines[i] ?? "").trim().replace(prefixPattern, ""));
+    i += 1;
+  }
+  return { items, nextIndex: i };
+}
+function consumeFencedCodeLines(lines, startAfterFence) {
+  const codeLines = [];
+  let i = startAfterFence;
+  while (i < lines.length && !lines[i]?.trim().startsWith("```")) {
+    codeLines.push(lines[i] ?? "");
+    i += 1;
+  }
+  if (i < lines.length) i += 1;
+  return {
+    html: `<pre><code>${escapeHtml(
+      codeLines.join(`
+`),
+    )}</code></pre>`,
+    nextIndex: i,
+  };
+}
 export function renderSafeMarkdownPreview(markdown, options) {
   const normalized = markdown
     .replace(
@@ -532,26 +575,15 @@ export function renderSafeMarkdownPreview(markdown, options) {
   const blocks = [];
   let i = 0;
   while (i < lines.length) {
-    const line = lines[i] ?? "";
-    const trimmed = line.trim();
+    const trimmed = (lines[i] ?? "").trim();
     if (!trimmed) {
       i += 1;
       continue;
     }
     if (trimmed.startsWith("```")) {
-      const codeLines = [];
-      i += 1;
-      while (i < lines.length && !lines[i]?.trim().startsWith("```")) {
-        codeLines.push(lines[i] ?? "");
-        i += 1;
-      }
-      if (i < lines.length) i += 1;
-      blocks.push(
-        `<pre><code>${escapeHtml(
-          codeLines.join(`
-`),
-        )}</code></pre>`,
-      );
+      const fenced = consumeFencedCodeLines(lines, i + 1);
+      blocks.push(fenced.html);
+      i = fenced.nextIndex;
       continue;
     }
     const headingMatch = /^(#{1,6})\s+(.+)$/.exec(trimmed);
@@ -570,54 +602,35 @@ export function renderSafeMarkdownPreview(markdown, options) {
       continue;
     }
     if (/^>\s?/.test(trimmed)) {
-      const quoteLines = [];
-      while (i < lines.length && /^>\s?/.test((lines[i] ?? "").trim())) {
-        quoteLines.push((lines[i] ?? "").trim().replace(/^>\s?/, ""));
-        i += 1;
-      }
+      const quoted = consumePrefixedLines(lines, i, /^>\s?/);
       blocks.push(
-        `<blockquote><p>${quoteLines.map((q) => renderInlineMarkdown(q, options)).join("<br>")}</p></blockquote>`,
+        `<blockquote><p>${quoted.items.map((q) => renderInlineMarkdown(q, options)).join("<br>")}</p></blockquote>`,
       );
+      i = quoted.nextIndex;
       continue;
     }
     if (/^[-*+]\s+/.test(trimmed)) {
-      const items = [];
-      while (i < lines.length && /^[-*+]\s+/.test((lines[i] ?? "").trim())) {
-        items.push((lines[i] ?? "").trim().replace(/^[-*+]\s+/, ""));
-        i += 1;
-      }
+      const list = consumePrefixedLines(lines, i, /^[-*+]\s+/);
       blocks.push(
-        `<ul>${items.map((item) => `<li>${renderInlineMarkdown(item, options)}</li>`).join("")}</ul>`,
+        `<ul>${list.items.map((item) => `<li>${renderInlineMarkdown(item, options)}</li>`).join("")}</ul>`,
       );
+      i = list.nextIndex;
       continue;
     }
     if (/^\d+\.\s+/.test(trimmed)) {
-      const items = [];
-      while (i < lines.length && /^\d+\.\s+/.test((lines[i] ?? "").trim())) {
-        items.push((lines[i] ?? "").trim().replace(/^\d+\.\s+/, ""));
-        i += 1;
-      }
+      const list = consumePrefixedLines(lines, i, /^\d+\.\s+/);
       blocks.push(
-        `<ol>${items.map((item) => `<li>${renderInlineMarkdown(item, options)}</li>`).join("")}</ol>`,
+        `<ol>${list.items.map((item) => `<li>${renderInlineMarkdown(item, options)}</li>`).join("")}</ol>`,
       );
+      i = list.nextIndex;
       continue;
     }
     const paragraphLines = [];
-    while (i < lines.length) {
-      const current = lines[i] ?? "";
-      const currentTrimmed = current.trim();
-      if (
-        !currentTrimmed ||
-        currentTrimmed.startsWith("```") ||
-        /^(#{1,6})\s+/.test(currentTrimmed) ||
-        /^(?:---+|\*\*\*+|___+)$/.test(currentTrimmed) ||
-        /^>\s?/.test(currentTrimmed) ||
-        /^[-*+]\s+/.test(currentTrimmed) ||
-        /^\d+\.\s+/.test(currentTrimmed)
-      ) {
-        break;
-      }
-      paragraphLines.push(currentTrimmed);
+    while (
+      i < lines.length &&
+      !isMarkdownSpecialBlockStart((lines[i] ?? "").trim())
+    ) {
+      paragraphLines.push((lines[i] ?? "").trim());
       i += 1;
     }
     blocks.push(

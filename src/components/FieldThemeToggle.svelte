@@ -19,14 +19,24 @@
   let prefersDark = $state(false);
   let initialized = $state(false);
 
+  function formatThemeModeLabel(
+    current: WeBlogThemeMode,
+    resolved: "light" | "dark",
+  ): string {
+    if (current === "auto") {
+      return `自動 (${resolved === "dark" ? "ダーク" : "ライト"})`;
+    }
+    return current === "dark" ? "ダーク" : "ライト";
+  }
+
+  const NEXT_THEME_MODE: Record<WeBlogThemeMode, WeBlogThemeMode> = {
+    auto: "light",
+    light: "dark",
+    dark: "auto",
+  };
+
   const resolvedMode = $derived(resolveThemeMode(mode, prefersDark));
-  const modeLabel = $derived(
-    mode === "auto"
-      ? `自動 (${resolvedMode === "dark" ? "ダーク" : "ライト"})`
-      : mode === "dark"
-        ? "ダーク"
-        : "ライト",
-  );
+  const modeLabel = $derived(formatThemeModeLabel(mode, resolvedMode));
 
   function applyToTarget(
     nextMode: WeBlogThemeMode,
@@ -73,8 +83,7 @@
   });
 
   function cycleMode(): void {
-    const next: WeBlogThemeMode =
-      mode === "auto" ? "light" : mode === "light" ? "dark" : "auto";
+    const next = NEXT_THEME_MODE[mode];
     mode = next;
     try {
       globalThis.localStorage?.setItem(storageKey, next);

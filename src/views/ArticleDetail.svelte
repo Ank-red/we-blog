@@ -69,13 +69,17 @@
   const readingTime = $derived(
     showReadingTime ? estimateReadingTimeMinutes(article.body ?? "") : 0,
   );
-  const fallbackHtml = $derived(
-    children
-      ? ""
-      : bodyHtml !== undefined
-        ? sanitizeArticleHtml(bodyHtml)
-        : renderSafeMarkdownPreview(article.body ?? ""),
-  );
+  function computeFallbackHtml(): string {
+    if (children) {
+      return "";
+    }
+    if (bodyHtml !== undefined) {
+      return sanitizeArticleHtml(bodyHtml);
+    }
+    return renderSafeMarkdownPreview(article.body ?? "");
+  }
+
+  const fallbackHtml = $derived(computeFallbackHtml());
 
   function buildArticleHref(id: string): string {
     const safeBase = sanitizeHrefUrl(articleBasePath) ?? "/article";

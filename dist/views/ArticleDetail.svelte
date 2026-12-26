@@ -65,13 +65,16 @@
   const readingTime = $derived(
     showReadingTime ? estimateReadingTimeMinutes(article.body ?? "") : 0,
   );
-  const fallbackHtml = $derived(
-    children
-      ? ""
-      : bodyHtml !== undefined
-        ? sanitizeArticleHtml(bodyHtml)
-        : renderSafeMarkdownPreview(article.body ?? ""),
-  );
+  function computeFallbackHtml() {
+    if (children) {
+      return "";
+    }
+    if (bodyHtml !== undefined) {
+      return sanitizeArticleHtml(bodyHtml);
+    }
+    return renderSafeMarkdownPreview(article.body ?? "");
+  }
+  const fallbackHtml = $derived(computeFallbackHtml());
   function buildArticleHref(id) {
     const safeBase = sanitizeHrefUrl(articleBasePath) ?? "/article";
     const clean = safeBase.replace(/\/+$/, "");

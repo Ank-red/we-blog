@@ -145,6 +145,34 @@ function parseYamlScalar(raw: string): string | number | boolean | null {
   return trimmed;
 }
 
+function adjustFlowNestingDepth(
+  ch: string,
+  bracketDepth: number,
+  braceDepth: number,
+): { matched: boolean; bracketDepth: number; braceDepth: number } {
+  if (ch === "[") {
+    return { matched: true, bracketDepth: bracketDepth + 1, braceDepth };
+  }
+  if (ch === "]") {
+    return {
+      matched: true,
+      bracketDepth: Math.max(0, bracketDepth - 1),
+      braceDepth,
+    };
+  }
+  if (ch === "{") {
+    return { matched: true, bracketDepth, braceDepth: braceDepth + 1 };
+  }
+  if (ch === "}") {
+    return {
+      matched: true,
+      bracketDepth,
+      braceDepth: Math.max(0, braceDepth - 1),
+    };
+  }
+  return { matched: false, bracketDepth, braceDepth };
+}
+
 /**
  * クォート・ネスト括弧を考慮してトップレベルのカンマ区切り要素を分割する
  */
@@ -185,23 +213,10 @@ function splitFlowItems(inner: string): string[] {
       current += ch;
       continue;
     }
-    if (ch === "[") {
-      bracketDepth += 1;
-      current += ch;
-      continue;
-    }
-    if (ch === "]") {
-      bracketDepth = Math.max(0, bracketDepth - 1);
-      current += ch;
-      continue;
-    }
-    if (ch === "{") {
-      braceDepth += 1;
-      current += ch;
-      continue;
-    }
-    if (ch === "}") {
-      braceDepth = Math.max(0, braceDepth - 1);
+    const nesting = adjustFlowNestingDepth(ch, bracketDepth, braceDepth);
+    if (nesting.matched) {
+      bracketDepth = nesting.bracketDepth;
+      braceDepth = nesting.braceDepth;
       current += ch;
       continue;
     }

@@ -197,7 +197,7 @@ describe("we-blog: themeRegistry & resolveTheme", () => {
       "--we-blog-accent": "red; background: url(https://evil.example/leak)",
       "--we-blog-font-sans": '"Noto Sans JP", sans-serif',
       "--bad;prop": "#fff",
-    } as Record<`--${string}`, string>);
+    });
     expect(style).toBe(
       '--we-blog-primary: #123456; --we-blog-radius-card: 1rem; --we-blog-font-sans: "Noto Sans JP", sans-serif',
     );

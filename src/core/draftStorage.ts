@@ -42,17 +42,23 @@ export function hasMeaningfulDraftContent(
   draft: Partial<WeBlogCmsDraft> | null | undefined,
 ): boolean {
   if (!draft) return false;
-  if (draft.editingSha || draft.editingPath) return true;
-  if (draft.title?.trim()) return true;
-  if (draft.body?.trim()) return true;
-  if (draft.description?.trim()) return true;
-  if (draft.category?.trim()) return true;
-  if (draft.tagsInput?.trim()) return true;
-  if (draft.cover?.trim()) return true;
-  if (draft.author?.trim()) return true;
-  if (draft.updatedAt?.trim()) return true;
-  if (draft.commitMessage?.trim()) return true;
-  if (draft.draft === true) return true;
+  if (draft.editingSha || draft.editingPath || draft.draft === true) {
+    return true;
+  }
+  const textFields = [
+    draft.title,
+    draft.body,
+    draft.description,
+    draft.category,
+    draft.tagsInput,
+    draft.cover,
+    draft.author,
+    draft.updatedAt,
+    draft.commitMessage,
+  ];
+  if (textFields.some((field) => Boolean(field?.trim()))) {
+    return true;
+  }
   if (
     draft.extraFrontmatter &&
     Object.keys(draft.extraFrontmatter).length > 0
@@ -151,6 +157,48 @@ export function buildSafeCmsDraft(
   return draft;
 }
 
+function readOptionalString(value: unknown): string | undefined {
+  return typeof value === "string" ? value : undefined;
+}
+
+function readStringOr(value: unknown, fallback = ""): string {
+  return typeof value === "string" ? value : fallback;
+}
+
+function parseStoredCmsDraftJson(raw: string): WeBlogCmsDraft | null {
+  const parsed = JSON.parse(raw) as Partial<WeBlogCmsDraft> | null;
+  if (!parsed || typeof parsed !== "object" || parsed.version !== 1) {
+    return null;
+  }
+  const extraFrontmatter =
+    parsed.extraFrontmatter &&
+    typeof parsed.extraFrontmatter === "object" &&
+    !Array.isArray(parsed.extraFrontmatter)
+      ? parsed.extraFrontmatter
+      : undefined;
+  const savedAt = readStringOr(parsed.savedAt);
+
+  const restored = buildSafeCmsDraft({
+    savedAt: savedAt || new Date().toISOString(),
+    editingSha: readOptionalString(parsed.editingSha),
+    editingPath: readOptionalString(parsed.editingPath),
+    slug: readStringOr(parsed.slug, "new-article"),
+    title: readStringOr(parsed.title),
+    date: readStringOr(parsed.date),
+    updatedAt: readStringOr(parsed.updatedAt),
+    description: readStringOr(parsed.description),
+    category: readStringOr(parsed.category),
+    tagsInput: readStringOr(parsed.tagsInput),
+    draft: Boolean(parsed.draft),
+    cover: readStringOr(parsed.cover),
+    author: readStringOr(parsed.author),
+    body: readStringOr(parsed.body),
+    commitMessage: readStringOr(parsed.commitMessage),
+    extraFrontmatter,
+  });
+  return hasMeaningfulDraftContent(restored) ? restored : null;
+}
+
 /**
  * CMS エディタの下書きをブラウザストレージへ保存・復元・破棄するヘルパークラス
  * （PAT は保存対象外とし、誤混入も確実に除外する）
@@ -178,43 +226,7 @@ export class WeBlogDraftStorage {
     }
     if (!raw) return null;
     try {
-      const parsed = JSON.parse(raw) as Partial<WeBlogCmsDraft> | null;
-      if (!parsed || typeof parsed !== "object" || parsed.version !== 1) {
-        return null;
-      }
-      const restored = buildSafeCmsDraft({
-        savedAt:
-          typeof parsed.savedAt === "string" && parsed.savedAt
-            ? parsed.savedAt
-            : new Date().toISOString(),
-        editingSha:
-          typeof parsed.editingSha === "string" ? parsed.editingSha : undefined,
-        editingPath:
-          typeof parsed.editingPath === "string"
-            ? parsed.editingPath
-            : undefined,
-        slug: typeof parsed.slug === "string" ? parsed.slug : "new-article",
-        title: typeof parsed.title === "string" ? parsed.title : "",
-        date: typeof parsed.date === "string" ? parsed.date : "",
-        updatedAt: typeof parsed.updatedAt === "string" ? parsed.updatedAt : "",
-        description:
-          typeof parsed.description === "string" ? parsed.description : "",
-        category: typeof parsed.category === "string" ? parsed.category : "",
-        tagsInput: typeof parsed.tagsInput === "string" ? parsed.tagsInput : "",
-        draft: Boolean(parsed.draft),
-        cover: typeof parsed.cover === "string" ? parsed.cover : "",
-        author: typeof parsed.author === "string" ? parsed.author : "",
-        body: typeof parsed.body === "string" ? parsed.body : "",
-        commitMessage:
-          typeof parsed.commitMessage === "string" ? parsed.commitMessage : "",
-        extraFrontmatter:
-          parsed.extraFrontmatter &&
-          typeof parsed.extraFrontmatter === "object" &&
-          !Array.isArray(parsed.extraFrontmatter)
-            ? parsed.extraFrontmatter
-            : undefined,
-      });
-      return hasMeaningfulDraftContent(restored) ? restored : null;
+      return parseStoredCmsDraftJson(raw);
     } catch {
       return null;
     }

@@ -118,6 +118,29 @@ function parseYamlScalar(raw) {
   }
   return trimmed;
 }
+function adjustFlowNestingDepth(ch, bracketDepth, braceDepth) {
+  if (ch === "[") {
+    return { matched: true, bracketDepth: bracketDepth + 1, braceDepth };
+  }
+  if (ch === "]") {
+    return {
+      matched: true,
+      bracketDepth: Math.max(0, bracketDepth - 1),
+      braceDepth,
+    };
+  }
+  if (ch === "{") {
+    return { matched: true, bracketDepth, braceDepth: braceDepth + 1 };
+  }
+  if (ch === "}") {
+    return {
+      matched: true,
+      bracketDepth,
+      braceDepth: Math.max(0, braceDepth - 1),
+    };
+  }
+  return { matched: false, bracketDepth, braceDepth };
+}
 function splitFlowItems(inner) {
   const items = [];
   let current = "";
@@ -154,23 +177,10 @@ function splitFlowItems(inner) {
       current += ch;
       continue;
     }
-    if (ch === "[") {
-      bracketDepth += 1;
-      current += ch;
-      continue;
-    }
-    if (ch === "]") {
-      bracketDepth = Math.max(0, bracketDepth - 1);
-      current += ch;
-      continue;
-    }
-    if (ch === "{") {
-      braceDepth += 1;
-      current += ch;
-      continue;
-    }
-    if (ch === "}") {
-      braceDepth = Math.max(0, braceDepth - 1);
+    const nesting = adjustFlowNestingDepth(ch, bracketDepth, braceDepth);
+    if (nesting.matched) {
+      bracketDepth = nesting.bracketDepth;
+      braceDepth = nesting.braceDepth;
       current += ch;
       continue;
     }

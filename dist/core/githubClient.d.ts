@@ -108,6 +108,7 @@ export declare class WeBlogGithubClient {
   loadTheme(fallback: WeBlogCmsThemeConfig): WeBlogCmsThemeConfig;
   /** 管理画面テーマ設定を保存する（ブラウザローカル保存） */
   saveTheme(theme: WeBlogCmsThemeConfig): void;
+  private withDefaultRepoMedia;
   /**
    * 対象リポジトリへの接続・認証および書き込み権限を確認する
    */

@@ -40,9 +40,8 @@ export function themeTokensToStyleString(tokens) {
   }
   return entries.join("; ");
 }
-export function resolveTheme(options) {
-  const { defaultTheme, activeTheme, siteThemeConfig, templateOverrides } =
-    options;
+function resolveThemeSlotComponents(options) {
+  const { defaultTheme, activeTheme, templateOverrides } = options;
   const hasDistinctActiveTheme =
     Boolean(activeTheme) && activeTheme !== defaultTheme;
   const resolvedComponents = {};
@@ -65,6 +64,13 @@ export function resolveTheme(options) {
     assignSlot(resolvedComponents, slot, defaultTheme.components[slot]);
     resolvedSources[slot] = "default";
   }
+  return { resolvedComponents, resolvedSources, hasDistinctActiveTheme };
+}
+export function resolveTheme(options) {
+  const { defaultTheme, activeTheme, siteThemeConfig, templateOverrides } =
+    options;
+  const { resolvedComponents, resolvedSources, hasDistinctActiveTheme } =
+    resolveThemeSlotComponents(options);
   const resolvedTokens = {};
   const resolvedTokenSources = {};
   const applyTokens = (source, layer) => {

@@ -97,6 +97,17 @@ export function estimateReadingTimeMinutes(markdown: string): number {
   return Math.max(1, Math.ceil(totalMinutes));
 }
 
+function resolveBoundaryNewlines(
+  text: string,
+  hasDoubleBreak: boolean,
+  hasSingleBreak: boolean,
+): string {
+  if (text.length === 0 || hasDoubleBreak) {
+    return "";
+  }
+  return hasSingleBreak ? "\n" : "\n\n";
+}
+
 /**
  * Markdown 本文の指定カーソル位置（省略時は末尾）へスニペットを挿入し、更新後テキストと新カーソル位置を返す
  */
@@ -125,22 +136,16 @@ export function insertMarkdownAtCursor(
   let insertText = snippet;
 
   if (options?.ensureNewlines) {
-    const needLeading =
-      before.length === 0
-        ? ""
-        : before.endsWith("\n\n")
-          ? ""
-          : before.endsWith("\n")
-            ? "\n"
-            : "\n\n";
-    const needTrailing =
-      after.length === 0
-        ? ""
-        : after.startsWith("\n\n")
-          ? ""
-          : after.startsWith("\n")
-            ? "\n"
-            : "\n\n";
+    const needLeading = resolveBoundaryNewlines(
+      before,
+      before.endsWith("\n\n"),
+      before.endsWith("\n"),
+    );
+    const needTrailing = resolveBoundaryNewlines(
+      after,
+      after.startsWith("\n\n"),
+      after.startsWith("\n"),
+    );
     insertText = `${needLeading}${snippet}${needTrailing}`;
   }
 

@@ -75,6 +75,17 @@ export function estimateReadingTimeMinutes(markdown) {
   }
   return Math.max(1, Math.ceil(totalMinutes));
 }
+function resolveBoundaryNewlines(text, hasDoubleBreak, hasSingleBreak) {
+  if (text.length === 0 || hasDoubleBreak) {
+    return "";
+  }
+  return hasSingleBreak
+    ? `
+`
+    : `
+
+`;
+}
 export function insertMarkdownAtCursor(body, snippet, options) {
   const selectionStart = options?.selectionStart;
   const selectionEnd = options?.selectionEnd;
@@ -90,34 +101,22 @@ export function insertMarkdownAtCursor(body, snippet, options) {
   const after = body.slice(end);
   let insertText = snippet;
   if (options?.ensureNewlines) {
-    const needLeading =
-      before.length === 0
-        ? ""
-        : before.endsWith(`
+    const needLeading = resolveBoundaryNewlines(
+      before,
+      before.endsWith(`
 
-`)
-          ? ""
-          : before.endsWith(`
-`)
-            ? `
-`
-            : `
+`),
+      before.endsWith(`
+`),
+    );
+    const needTrailing = resolveBoundaryNewlines(
+      after,
+      after.startsWith(`
 
-`;
-    const needTrailing =
-      after.length === 0
-        ? ""
-        : after.startsWith(`
-
-`)
-          ? ""
-          : after.startsWith(`
-`)
-            ? `
-`
-            : `
-
-`;
+`),
+      after.startsWith(`
+`),
+    );
     insertText = `${needLeading}${snippet}${needTrailing}`;
   }
   const nextBody = `${before}${insertText}${after}`;

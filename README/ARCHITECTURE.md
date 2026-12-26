@@ -5,7 +5,7 @@
 ## 1. 戦区サマリー & レイヤー別モジュール一覧
 
 - 解析対象モジュール数: **27**
-- 総行数: **8,876** 行
+- 総行数: **9,102** 行
 - 800 行超ファイル数: **0**
 - doc 未記載の公開要素数: **0**
 
@@ -13,25 +13,25 @@
 | :----------- | :----------------------------------------- | ---: | :--------------------------------------------------------------------------------------- |
 | `root`       | `astro.config.mjs`                         |   10 | —                                                                                        |
 | `scripts`    | `scripts/buildExports.ts`                  |  498 | `@ankred/we-blog` 公開用 ESM・Svelte・型定義パッケージビルダー (`dist/`)                 |
-| `src`        | `src/astro.ts`                             |  112 | Astro Content Collections（`astro:content`）専用の記事取得アダプタ                       |
+| `src`        | `src/astro.ts`                             |  111 | Astro Content Collections（`astro:content`）専用の記事取得アダプタ                       |
 | `src/core`   | `src/core/blogArticle.ts`                  |  437 | 記事の公開判定・一覧絞り込み・ページネーション・検索インデックス生成ロジック             |
 | `src/core`   | `src/core/cmsEditorModel.ts`               |  338 | We-Blog CMS 状態管理（`cmsState.svelte.ts`）向けの純粋ヘルパー・定数・型定義             |
 | `src/core`   | `src/core/cmsStateActions.ts`              |  494 | We-Blog CMS 状態管理の公開サイトテーマ同期・記事通信・画像添付アクション群               |
-| `src/core`   | `src/core/draftStorage.ts`                 |  251 | CMS エディタ下書きの `localStorage` 自動保存・復元・秘密情報マスク管理                   |
-| `src/core`   | `src/core/feedSeo.ts`                      |  383 | RSS XML / サイトマップ / SEO メタタグ・JSON-LD・FOUC 防止スクリプト生成                  |
+| `src/core`   | `src/core/draftStorage.ts`                 |  263 | CMS エディタ下書きの `localStorage` 自動保存・復元・秘密情報マスク管理                   |
+| `src/core`   | `src/core/feedSeo.ts`                      |  426 | RSS XML / サイトマップ / SEO メタタグ・JSON-LD・FOUC 防止スクリプト生成                  |
 | `src/core`   | `src/core/githubArticles.ts`               |  640 | GitHub Contents API を介したリポジトリ接続確認および記事 CRUD 操作                       |
 | `src/core`   | `src/core/githubBase64.ts`                 |  326 | GitHub API 連携用の Base64 変換・秘密情報マスク・パス検証ユーティリティ                  |
-| `src/core`   | `src/core/githubClient.ts`                 |  431 | GitHub Contents API を介して記事・画像・サイトテーマ設定を管理するファサードクライアント |
+| `src/core`   | `src/core/githubClient.ts`                 |  494 | GitHub Contents API を介して記事・画像・サイトテーマ設定を管理するファサードクライアント |
 | `src/core`   | `src/core/githubHttp.ts`                   |  215 | GitHub Contents API の HTTP 通信・エラー整形・Web Storage 安全アクセスヘルパー           |
-| `src/core`   | `src/core/githubMedia.ts`                  |  408 | GitHub Contents API を介した画像アップロードおよび公開サイトテーマ設定 JSON の読み書き   |
+| `src/core`   | `src/core/githubMedia.ts`                  |  430 | GitHub Contents API を介した画像アップロードおよび公開サイトテーマ設定 JSON の読み書き   |
 | `src/core`   | `src/core/index.ts`                        |  167 | `@ankred/we-blog/core` 純粋 TypeScript コア API のバレルエクスポート                     |
-| `src/core`   | `src/core/markdown.ts`                     |  151 | Markdown 抜粋生成・読了時間推定・カーソル挿入ヘルパーおよび関連モジュール窓口            |
-| `src/core`   | `src/core/markdownFrontmatter.ts`          |  624 | YAML frontmatter の非破壊パーサおよび Markdown 記事入出力ユーティリティ                  |
+| `src/core`   | `src/core/markdown.ts`                     |  156 | Markdown 抜粋生成・読了時間推定・カーソル挿入ヘルパーおよび関連モジュール窓口            |
+| `src/core`   | `src/core/markdownFrontmatter.ts`          |  639 | YAML frontmatter の非破壊パーサおよび Markdown 記事入出力ユーティリティ                  |
 | `src/core`   | `src/core/markdownFrontmatterSerialize.ts` |  258 | YAML frontmatter シリアライザおよび Markdown 記事文字列ビルダー                          |
-| `src/core`   | `src/core/markdownHtml.ts`                 |  744 | URL / HTML サニタイザおよび XSS 安全な Markdown プレビューレンダラ                       |
+| `src/core`   | `src/core/markdownHtml.ts`                 |  768 | URL / HTML サニタイザおよび XSS 安全な Markdown プレビューレンダラ                       |
 | `src/core`   | `src/core/themeCssSanitizer.ts`            |   26 | カスタム CSS および HTML `<script>` 埋込 JSON のサニタイズ・トークン検証ユーティリティ   |
-| `src/core`   | `src/core/themeEngine.ts`                  |  584 | We-Blog テーマ設定の正規化・M3 カラーパレット生成・DOM 適用エンジン                      |
-| `src/core`   | `src/core/themeRegistry.ts`                |  465 | 公開サイトテーマ登録レジストリと 3 層オーバーライド解決（template > theme > default）    |
+| `src/core`   | `src/core/themeEngine.ts`                  |  615 | We-Blog テーマ設定の正規化・M3 カラーパレット生成・DOM 適用エンジン                      |
+| `src/core`   | `src/core/themeRegistry.ts`                |  477 | 公開サイトテーマ登録レジストリと 3 層オーバーライド解決（template > theme > default）    |
 | `src/core`   | `src/core/types.ts`                        |  398 | 記事を保存する対象 GitHub リポジトリ設定（外部注入）                                     |
 | `src`        | `src/env.d.ts`                             |   23 | —                                                                                        |
 | `src`        | `src/index.ts`                             |   23 | `@ankred/we-blog` ライブラリ公開エントリポイント（CMS・コア・デフォルトテーマ）          |

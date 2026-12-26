@@ -387,6 +387,30 @@ function applySanitizedAttribute(
   return "ok";
 }
 
+function ensureBlankTargetSafeRel(attrMap: Map<string, string>): void {
+  const tokens = new Set(
+    (attrMap.get("rel") ?? "")
+      .split(/\s+/)
+      .map((t) => t.trim().toLowerCase())
+      .filter(Boolean),
+  );
+  tokens.add("noopener");
+  tokens.add("noreferrer");
+  attrMap.set("rel", Array.from(tokens).join(" "));
+}
+
+function serializeSanitizedAttributes(attrMap: Map<string, string>): string {
+  const serialized: string[] = [];
+  for (const [name, val] of attrMap.entries()) {
+    if ((name === "open" || name === "reversed") && val === "") {
+      serialized.push(name);
+    } else {
+      serialized.push(`${name}="${escapeHtml(val)}"`);
+    }
+  }
+  return serialized.length > 0 ? ` ${serialized.join(" ")}` : "";
+}
+
 /** HTML 開始タグの属性文字列を解析して安全な属性のみ再構築する */
 function sanitizeHtmlTagAttributes(
   tagName: string,
@@ -433,28 +457,29 @@ function sanitizeHtmlTagAttributes(
   }
 
   if (tagName === "a" && attrMap.get("target") === "_blank") {
-    const tokens = new Set(
-      (attrMap.get("rel") ?? "")
-        .split(/\s+/)
-        .map((t) => t.trim().toLowerCase())
-        .filter(Boolean),
-    );
-    tokens.add("noopener");
-    tokens.add("noreferrer");
-    attrMap.set("rel", Array.from(tokens).join(" "));
+    ensureBlankTargetSafeRel(attrMap);
   }
 
-  const serialized: string[] = [];
-  for (const [name, val] of attrMap.entries()) {
-    if ((name === "open" || name === "reversed") && val === "") {
-      serialized.push(name);
-    } else {
-      serialized.push(`${name}="${escapeHtml(val)}"`);
-    }
-  }
   return {
-    attrs: serialized.length > 0 ? ` ${serialized.join(" ")}` : "",
+    attrs: serializeSanitizedAttributes(attrMap),
   };
+}
+
+function findHtmlTagCloseIndex(working: string, startAfterLt: number): number {
+  let gt = startAfterLt;
+  let quote: '"' | "'" | null = null;
+  while (gt < working.length) {
+    const ch = working[gt];
+    if (quote) {
+      if (ch === quote) quote = null;
+    } else if (ch === '"' || ch === "'") {
+      quote = ch;
+    } else if (ch === ">") {
+      return gt;
+    }
+    gt += 1;
+  }
+  return -1;
 }
 
 /**
@@ -477,23 +502,8 @@ export function sanitizeArticleHtml(rawHtml: string | undefined): string {
     }
     output += working.slice(i, lt);
 
-    let gt = lt + 1;
-    let quote: '"' | "'" | null = null;
-    let foundClose = false;
-    while (gt < working.length) {
-      const ch = working[gt];
-      if (quote) {
-        if (ch === quote) quote = null;
-      } else if (ch === '"' || ch === "'") {
-        quote = ch;
-      } else if (ch === ">") {
-        foundClose = true;
-        break;
-      }
-      gt += 1;
-    }
-
-    if (!foundClose) {
+    const gt = findHtmlTagCloseIndex(working, lt + 1);
+    if (gt === -1) {
       output += "&lt;";
       i = lt + 1;
       continue;
@@ -526,10 +536,9 @@ export function sanitizeArticleHtml(rawHtml: string | undefined): string {
       rawAttrs = rawAttrs.slice(0, -1).trim();
     }
     const { attrs, dropTag } = sanitizeHtmlTagAttributes(tagName, rawAttrs);
-    if (dropTag) {
-      continue;
+    if (!dropTag) {
+      output += `<${tagName}${attrs}>`;
     }
-    output += `<${tagName}${attrs}>`;
   }
 
   return output;
@@ -625,6 +634,49 @@ function renderInlineMarkdown(
   });
 }
 
+function isMarkdownSpecialBlockStart(trimmed: string): boolean {
+  return (
+    !trimmed ||
+    trimmed.startsWith("```") ||
+    /^(#{1,6})\s+/.test(trimmed) ||
+    /^(?:---+|\*\*\*+|___+)$/.test(trimmed) ||
+    /^>\s?/.test(trimmed) ||
+    /^[-*+]\s+/.test(trimmed) ||
+    /^\d+\.\s+/.test(trimmed)
+  );
+}
+
+function consumePrefixedLines(
+  lines: readonly string[],
+  startIndex: number,
+  prefixPattern: RegExp,
+): { items: string[]; nextIndex: number } {
+  const items: string[] = [];
+  let i = startIndex;
+  while (i < lines.length && prefixPattern.test((lines[i] ?? "").trim())) {
+    items.push((lines[i] ?? "").trim().replace(prefixPattern, ""));
+    i += 1;
+  }
+  return { items, nextIndex: i };
+}
+
+function consumeFencedCodeLines(
+  lines: readonly string[],
+  startAfterFence: number,
+): { html: string; nextIndex: number } {
+  const codeLines: string[] = [];
+  let i = startAfterFence;
+  while (i < lines.length && !lines[i]?.trim().startsWith("```")) {
+    codeLines.push(lines[i] ?? "");
+    i += 1;
+  }
+  if (i < lines.length) i += 1;
+  return {
+    html: `<pre><code>${escapeHtml(codeLines.join("\n"))}</code></pre>`,
+    nextIndex: i,
+  };
+}
+
 /**
  * CMS プレビュー用の軽量かつ XSS 安全な Markdown → HTML 変換を行う
  * （生 HTML はエスケープし、許可タグのみを構築する）
@@ -641,25 +693,16 @@ export function renderSafeMarkdownPreview(
   let i = 0;
 
   while (i < lines.length) {
-    const line = lines[i] ?? "";
-    const trimmed = line.trim();
-
+    const trimmed = (lines[i] ?? "").trim();
     if (!trimmed) {
       i += 1;
       continue;
     }
 
     if (trimmed.startsWith("```")) {
-      const codeLines: string[] = [];
-      i += 1;
-      while (i < lines.length && !lines[i]?.trim().startsWith("```")) {
-        codeLines.push(lines[i] ?? "");
-        i += 1;
-      }
-      if (i < lines.length) i += 1;
-      blocks.push(
-        `<pre><code>${escapeHtml(codeLines.join("\n"))}</code></pre>`,
-      );
+      const fenced = consumeFencedCodeLines(lines, i + 1);
+      blocks.push(fenced.html);
+      i = fenced.nextIndex;
       continue;
     }
 
@@ -681,57 +724,38 @@ export function renderSafeMarkdownPreview(
     }
 
     if (/^>\s?/.test(trimmed)) {
-      const quoteLines: string[] = [];
-      while (i < lines.length && /^>\s?/.test((lines[i] ?? "").trim())) {
-        quoteLines.push((lines[i] ?? "").trim().replace(/^>\s?/, ""));
-        i += 1;
-      }
+      const quoted = consumePrefixedLines(lines, i, /^>\s?/);
       blocks.push(
-        `<blockquote><p>${quoteLines.map((q) => renderInlineMarkdown(q, options)).join("<br>")}</p></blockquote>`,
+        `<blockquote><p>${quoted.items.map((q) => renderInlineMarkdown(q, options)).join("<br>")}</p></blockquote>`,
       );
+      i = quoted.nextIndex;
       continue;
     }
 
     if (/^[-*+]\s+/.test(trimmed)) {
-      const items: string[] = [];
-      while (i < lines.length && /^[-*+]\s+/.test((lines[i] ?? "").trim())) {
-        items.push((lines[i] ?? "").trim().replace(/^[-*+]\s+/, ""));
-        i += 1;
-      }
+      const list = consumePrefixedLines(lines, i, /^[-*+]\s+/);
       blocks.push(
-        `<ul>${items.map((item) => `<li>${renderInlineMarkdown(item, options)}</li>`).join("")}</ul>`,
+        `<ul>${list.items.map((item) => `<li>${renderInlineMarkdown(item, options)}</li>`).join("")}</ul>`,
       );
+      i = list.nextIndex;
       continue;
     }
 
     if (/^\d+\.\s+/.test(trimmed)) {
-      const items: string[] = [];
-      while (i < lines.length && /^\d+\.\s+/.test((lines[i] ?? "").trim())) {
-        items.push((lines[i] ?? "").trim().replace(/^\d+\.\s+/, ""));
-        i += 1;
-      }
+      const list = consumePrefixedLines(lines, i, /^\d+\.\s+/);
       blocks.push(
-        `<ol>${items.map((item) => `<li>${renderInlineMarkdown(item, options)}</li>`).join("")}</ol>`,
+        `<ol>${list.items.map((item) => `<li>${renderInlineMarkdown(item, options)}</li>`).join("")}</ol>`,
       );
+      i = list.nextIndex;
       continue;
     }
 
     const paragraphLines: string[] = [];
-    while (i < lines.length) {
-      const current = lines[i] ?? "";
-      const currentTrimmed = current.trim();
-      if (
-        !currentTrimmed ||
-        currentTrimmed.startsWith("```") ||
-        /^(#{1,6})\s+/.test(currentTrimmed) ||
-        /^(?:---+|\*\*\*+|___+)$/.test(currentTrimmed) ||
-        /^>\s?/.test(currentTrimmed) ||
-        /^[-*+]\s+/.test(currentTrimmed) ||
-        /^\d+\.\s+/.test(currentTrimmed)
-      ) {
-        break;
-      }
-      paragraphLines.push(currentTrimmed);
+    while (
+      i < lines.length &&
+      !isMarkdownSpecialBlockStart((lines[i] ?? "").trim())
+    ) {
+      paragraphLines.push((lines[i] ?? "").trim());
       i += 1;
     }
     blocks.push(

@@ -58,6 +58,21 @@ export const DEFAULT_PAT_STORAGE_KEY = "we_blog_pat";
 export const DEFAULT_THEME_STORAGE_KEY = "we_blog_theme";
 export const DEFAULT_REPO_STORAGE_KEY = "we_blog_repo";
 export const DEFAULT_STORAGE_MODE_KEY = "we_blog_storage_mode";
+function resolveClientStorages(options) {
+  const localStorageRef =
+    options?.storage !== undefined
+      ? options.storage
+      : safeGetGlobalStorage("localStorage");
+  let sessionStorageRef;
+  if (options?.sessionStorage !== undefined) {
+    sessionStorageRef = options.sessionStorage;
+  } else if (options?.storage !== undefined) {
+    sessionStorageRef = null;
+  } else {
+    sessionStorageRef = safeGetGlobalStorage("sessionStorage");
+  }
+  return { localStorageRef, sessionStorageRef };
+}
 
 export class WeBlogGithubClient {
   storageKey;
@@ -84,16 +99,9 @@ export class WeBlogGithubClient {
     this.defaultMediaPublicPath = options?.mediaPublicPath?.trim()
       ? normalizeMediaPublicPath(options.mediaPublicPath)
       : undefined;
-    this.localStorageRef =
-      options?.storage !== undefined
-        ? options.storage
-        : safeGetGlobalStorage("localStorage");
-    this.sessionStorageRef =
-      options?.sessionStorage !== undefined
-        ? options.sessionStorage
-        : options?.storage !== undefined
-          ? null
-          : safeGetGlobalStorage("sessionStorage");
+    const storages = resolveClientStorages(options);
+    this.localStorageRef = storages.localStorageRef;
+    this.sessionStorageRef = storages.sessionStorageRef;
   }
   loadStorageMode() {
     const raw = safeStorageGet(this.localStorageRef, this.storageModeKey);
@@ -254,20 +262,58 @@ export class WeBlogGithubClient {
       JSON.stringify(theme),
     );
   }
+  withDefaultRepoMedia(repoConfig) {
+    if (!this.defaultMediaDir && !this.defaultMediaPublicPath) {
+      return repoConfig;
+    }
+    return {
+      ...repoConfig,
+      ...(repoConfig.mediaDir === undefined && this.defaultMediaDir
+        ? { mediaDir: this.defaultMediaDir }
+        : {}),
+      ...(repoConfig.mediaPublicPath === undefined &&
+      this.defaultMediaPublicPath
+        ? { mediaPublicPath: this.defaultMediaPublicPath }
+        : {}),
+    };
+  }
   verifyConnection(repoConfig, token, fetchImpl = fetch) {
-    return verifyConnectionOp(repoConfig, token, fetchImpl);
+    return verifyConnectionOp(
+      this.withDefaultRepoMedia(repoConfig),
+      token,
+      fetchImpl,
+    );
   }
   listArticles(repoConfig, token, fetchImpl = fetch) {
-    return listArticlesOp(repoConfig, token, fetchImpl);
+    return listArticlesOp(
+      this.withDefaultRepoMedia(repoConfig),
+      token,
+      fetchImpl,
+    );
   }
   getArticle(repoConfig, token, slugOrPath, fetchImpl = fetch) {
-    return getArticleOp(repoConfig, token, slugOrPath, fetchImpl);
+    return getArticleOp(
+      this.withDefaultRepoMedia(repoConfig),
+      token,
+      slugOrPath,
+      fetchImpl,
+    );
   }
   publishArticle(repoConfig, token, input, fetchImpl = fetch) {
-    return publishArticleOp(repoConfig, token, input, fetchImpl);
+    return publishArticleOp(
+      this.withDefaultRepoMedia(repoConfig),
+      token,
+      input,
+      fetchImpl,
+    );
   }
   deleteArticle(repoConfig, token, pathOrSlug, options) {
-    return deleteArticleOp(repoConfig, token, pathOrSlug, options);
+    return deleteArticleOp(
+      this.withDefaultRepoMedia(repoConfig),
+      token,
+      pathOrSlug,
+      options,
+    );
   }
   uploadImage(repoConfig, token, file, options) {
     return uploadImageOp(repoConfig, token, file, {
@@ -284,9 +330,19 @@ export class WeBlogGithubClient {
     path = DEFAULT_SITE_THEME_PATH,
     fetchImpl = fetch,
   ) {
-    return getSiteThemeConfigOp(repoConfig, token, path, fetchImpl);
+    return getSiteThemeConfigOp(
+      this.withDefaultRepoMedia(repoConfig),
+      token,
+      path,
+      fetchImpl,
+    );
   }
   saveSiteThemeConfig(repoConfig, token, config, options) {
-    return saveSiteThemeConfigOp(repoConfig, token, config, options);
+    return saveSiteThemeConfigOp(
+      this.withDefaultRepoMedia(repoConfig),
+      token,
+      config,
+      options,
+    );
   }
 }

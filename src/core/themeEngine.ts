@@ -62,6 +62,59 @@ export function createDefaultSiteThemeConfig(): WeBlogSiteThemeConfig {
   };
 }
 
+function pickBooleanOr(value: unknown, fallback = true): boolean {
+  return typeof value === "boolean" ? value : fallback;
+}
+
+function normalizeSiteThemeLayout(
+  rawLayout: Partial<WeBlogSiteThemeConfig["layout"]> | undefined,
+  defaults: WeBlogSiteThemeConfig["layout"],
+): WeBlogSiteThemeConfig["layout"] {
+  const layout =
+    rawLayout && typeof rawLayout === "object"
+      ? rawLayout
+      : ({} as Partial<WeBlogSiteThemeConfig["layout"]>);
+  const postsPerPageRaw = layout.postsPerPage;
+  const postsPerPage =
+    typeof postsPerPageRaw === "number" && Number.isFinite(postsPerPageRaw)
+      ? Math.min(100, Math.max(1, Math.floor(postsPerPageRaw)))
+      : defaults.postsPerPage;
+
+  return {
+    showReadingTime: pickBooleanOr(
+      layout.showReadingTime,
+      defaults.showReadingTime,
+    ),
+    showToc: pickBooleanOr(layout.showToc, defaults.showToc),
+    showAuthorCard: pickBooleanOr(
+      layout.showAuthorCard,
+      defaults.showAuthorCard,
+    ),
+    showRelatedArticles: pickBooleanOr(
+      layout.showRelatedArticles,
+      defaults.showRelatedArticles,
+    ),
+    postsPerPage,
+  };
+}
+
+function resolveEnableMicroformats(
+  raw: Partial<WeBlogSiteThemeConfig> & { urara?: unknown },
+  fallback = true,
+): boolean {
+  if (typeof raw.enableMicroformats === "boolean") {
+    return raw.enableMicroformats;
+  }
+  const legacy =
+    raw.urara && typeof raw.urara === "object"
+      ? (raw.urara as { enableMicroformats?: unknown })
+      : undefined;
+  if (typeof legacy?.enableMicroformats === "boolean") {
+    return legacy.enableMicroformats;
+  }
+  return fallback;
+}
+
 /**
  * 任意の入力から公開サイトテーマ設定を安全な構造へ正規化する
  */
@@ -83,11 +136,6 @@ export function normalizeSiteThemeConfig(
       ? raw.mode
       : defaults.mode;
 
-  const allowReaderToggle =
-    typeof raw.allowReaderToggle === "boolean"
-      ? raw.allowReaderToggle
-      : defaults.allowReaderToggle;
-
   const primaryColor =
     typeof raw.primaryColor === "string" && raw.primaryColor.trim()
       ? normalizeHexColor(raw.primaryColor, DEFAULT_PRIMARY_COLOR)
@@ -98,58 +146,22 @@ export function normalizeSiteThemeConfig(
       ? normalizeHexColor(raw.secondaryColor, DEFAULT_SECONDARY_COLOR)
       : defaults.secondaryColor;
 
-  const customCss =
-    typeof raw.customCss === "string" ? raw.customCss : defaults.customCss;
-
-  const rawLayout =
-    raw.layout && typeof raw.layout === "object" ? raw.layout : {};
-  const postsPerPageRaw = rawLayout.postsPerPage;
-  const postsPerPage =
-    typeof postsPerPageRaw === "number" && Number.isFinite(postsPerPageRaw)
-      ? Math.min(100, Math.max(1, Math.floor(postsPerPageRaw)))
-      : defaults.layout.postsPerPage;
-
-  const layout = {
-    showReadingTime:
-      typeof rawLayout.showReadingTime === "boolean"
-        ? rawLayout.showReadingTime
-        : defaults.layout.showReadingTime,
-    showToc:
-      typeof rawLayout.showToc === "boolean"
-        ? rawLayout.showToc
-        : defaults.layout.showToc,
-    showAuthorCard:
-      typeof rawLayout.showAuthorCard === "boolean"
-        ? rawLayout.showAuthorCard
-        : defaults.layout.showAuthorCard,
-    showRelatedArticles:
-      typeof rawLayout.showRelatedArticles === "boolean"
-        ? rawLayout.showRelatedArticles
-        : defaults.layout.showRelatedArticles,
-    postsPerPage,
-  };
-
-  // 旧形式（`urara.enableMicroformats`）で保存された設定も読み込めるようにする
-  const legacy =
-    "urara" in raw && raw.urara && typeof raw.urara === "object"
-      ? (raw.urara as { enableMicroformats?: unknown })
-      : undefined;
-  const enableMicroformats =
-    typeof raw.enableMicroformats === "boolean"
-      ? raw.enableMicroformats
-      : typeof legacy?.enableMicroformats === "boolean"
-        ? legacy.enableMicroformats
-        : defaults.enableMicroformats;
-
   return {
     activeThemeId,
     mode,
-    allowReaderToggle,
+    allowReaderToggle: pickBooleanOr(
+      raw.allowReaderToggle,
+      defaults.allowReaderToggle,
+    ),
     primaryColor,
     secondaryColor,
-    customCss,
-    layout,
-    enableMicroformats,
+    customCss:
+      typeof raw.customCss === "string" ? raw.customCss : defaults.customCss,
+    layout: normalizeSiteThemeLayout(raw.layout, defaults.layout),
+    enableMicroformats: resolveEnableMicroformats(
+      raw,
+      defaults.enableMicroformats,
+    ),
   };
 }
 
@@ -465,6 +477,41 @@ function injectSanitizedCustomCss(
   upsertStyleElement(doc, styleId, sanitized);
 }
 
+function resolvePrefersDarkOption(prefersDark?: boolean): boolean {
+  if (prefersDark !== undefined) {
+    return prefersDark;
+  }
+  return typeof globalThis.matchMedia === "function"
+    ? globalThis.matchMedia("(prefers-color-scheme: dark)").matches
+    : false;
+}
+
+function resolveDocumentOption(docOverride?: Document): Document | undefined {
+  if (docOverride !== undefined) {
+    return docOverride;
+  }
+  return typeof globalThis.document !== "undefined"
+    ? globalThis.document
+    : undefined;
+}
+
+function syncDocumentRootColorClasses(
+  doc: Document | undefined,
+  syncBody: boolean | undefined,
+  resolvedMode: "light" | "dark",
+  effectiveModeAttr?: WeBlogThemeMode,
+): void {
+  if (!doc || syncBody === false) return;
+  for (const target of [doc.body, doc.documentElement]) {
+    if (!target) continue;
+    target.classList.toggle("dark", resolvedMode === "dark");
+    target.classList.toggle("light", resolvedMode === "light");
+    if (effectiveModeAttr !== undefined) {
+      target.dataset.weBlogThemeMode = effectiveModeAttr;
+    }
+  }
+}
+
 /**
  * 公開サイト要素へカラーモード・解決済み BeerCSS 5 全変数・安全な公開サイト用カスタム CSS を適用する
  */
@@ -483,12 +530,7 @@ export function applySiteThemeToElement(
   },
 ): "light" | "dark" {
   const normalized = normalizeSiteThemeConfig(config);
-  const prefersDark =
-    options?.prefersDark ??
-    (typeof globalThis.matchMedia === "function"
-      ? globalThis.matchMedia("(prefers-color-scheme: dark)").matches
-      : false);
-
+  const prefersDark = resolvePrefersDarkOption(options?.prefersDark);
   const effectiveMode = options?.modeOverride ?? normalized.mode;
   const resolvedMode = resolveThemeMode(effectiveMode, prefersDark);
   const styleId = options?.styleElementId ?? DEFAULT_SITE_CUSTOM_CSS_ELEMENT_ID;
@@ -498,24 +540,13 @@ export function applySiteThemeToElement(
   element.dataset.weBlogTheme = normalized.activeThemeId;
   element.dataset.weBlogThemeMode = effectiveMode;
 
-  const doc =
-    options?.doc ??
-    (typeof globalThis.document !== "undefined"
-      ? globalThis.document
-      : undefined);
-
-  if (doc && options?.syncBody !== false) {
-    if (doc.body) {
-      doc.body.classList.toggle("dark", resolvedMode === "dark");
-      doc.body.classList.toggle("light", resolvedMode === "light");
-      doc.body.dataset.weBlogThemeMode = effectiveMode;
-    }
-    if (doc.documentElement) {
-      doc.documentElement.classList.toggle("dark", resolvedMode === "dark");
-      doc.documentElement.classList.toggle("light", resolvedMode === "light");
-      doc.documentElement.dataset.weBlogThemeMode = effectiveMode;
-    }
-  }
+  const doc = resolveDocumentOption(options?.doc);
+  syncDocumentRootColorClasses(
+    doc,
+    options?.syncBody,
+    resolvedMode,
+    effectiveMode,
+  );
 
   const palette = deriveThemePalette(
     normalized.primaryColor,

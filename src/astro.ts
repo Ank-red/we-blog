@@ -35,8 +35,7 @@ export async function getArticleList<
 ): Promise<WeBlogArticleEntry[]> {
   const rawCollection =
     typeof options?.collection === "string" ? options.collection.trim() : "";
-  const collectionName = (rawCollection ||
-    "article") as WeBlogAstroCollectionName;
+  const collectionName: WeBlogAstroCollectionName = rawCollection || "article";
   const articles = (await getCollection(
     collectionName,
   )) as WeBlogArticleEntry[];

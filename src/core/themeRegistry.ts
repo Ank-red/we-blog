@@ -289,19 +289,12 @@ export function themeTokensToStyleString(
   return entries.join("; ");
 }
 
-/**
- * WordPress 子テーマ／テンプレート階層方式で最終的なコンポーネントとトークンを解決する純粋関数
- *
- * 優先順位:
- * 1. 最優先 (`"template"`): `templateOverrides`
- * 2. 第 2 優先 (`"theme"`): `activeTheme`（および `siteThemeConfig` のカラー設定）
- * 3. フォールバック (`"default"`): `defaultTheme`
- */
-export function resolveTheme(
-  options: ResolveThemeOptions,
-): WeBlogResolvedTheme {
-  const { defaultTheme, activeTheme, siteThemeConfig, templateOverrides } =
-    options;
+function resolveThemeSlotComponents(options: ResolveThemeOptions): {
+  resolvedComponents: WeBlogThemeSlots;
+  resolvedSources: Record<WeBlogThemeSlotName, WeBlogThemeLayer>;
+  hasDistinctActiveTheme: boolean;
+} {
+  const { defaultTheme, activeTheme, templateOverrides } = options;
   const hasDistinctActiveTheme =
     Boolean(activeTheme) && activeTheme !== defaultTheme;
 
@@ -328,6 +321,25 @@ export function resolveTheme(
     assignSlot(resolvedComponents, slot, defaultTheme.components[slot]);
     resolvedSources[slot] = "default";
   }
+
+  return { resolvedComponents, resolvedSources, hasDistinctActiveTheme };
+}
+
+/**
+ * WordPress 子テーマ／テンプレート階層方式で最終的なコンポーネントとトークンを解決する純粋関数
+ *
+ * 優先順位:
+ * 1. 最優先 (`"template"`): `templateOverrides`
+ * 2. 第 2 優先 (`"theme"`): `activeTheme`（および `siteThemeConfig` のカラー設定）
+ * 3. フォールバック (`"default"`): `defaultTheme`
+ */
+export function resolveTheme(
+  options: ResolveThemeOptions,
+): WeBlogResolvedTheme {
+  const { defaultTheme, activeTheme, siteThemeConfig, templateOverrides } =
+    options;
+  const { resolvedComponents, resolvedSources, hasDistinctActiveTheme } =
+    resolveThemeSlotComponents(options);
 
   const resolvedTokens: WeBlogThemeTokens = {};
   const resolvedTokenSources: Record<string, WeBlogThemeLayer> = {};

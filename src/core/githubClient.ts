@@ -90,6 +90,28 @@ export const DEFAULT_REPO_STORAGE_KEY = "we_blog_repo";
 /** ストレージモード（local / session）保存用の既定ストレージキー */
 export const DEFAULT_STORAGE_MODE_KEY = "we_blog_storage_mode";
 
+function resolveClientStorages(options?: {
+  storage?: KeyValueStorage | null;
+  sessionStorage?: KeyValueStorage | null;
+}): {
+  localStorageRef: KeyValueStorage | null;
+  sessionStorageRef: KeyValueStorage | null;
+} {
+  const localStorageRef =
+    options?.storage !== undefined
+      ? options.storage
+      : safeGetGlobalStorage("localStorage");
+  let sessionStorageRef: KeyValueStorage | null;
+  if (options?.sessionStorage !== undefined) {
+    sessionStorageRef = options.sessionStorage;
+  } else if (options?.storage !== undefined) {
+    sessionStorageRef = null;
+  } else {
+    sessionStorageRef = safeGetGlobalStorage("sessionStorage");
+  }
+  return { localStorageRef, sessionStorageRef };
+}
+
 /**
  * GitHub Contents API を介して記事・画像を管理するサービスクラス
  */
@@ -129,17 +151,9 @@ export class WeBlogGithubClient {
       ? normalizeMediaPublicPath(options.mediaPublicPath)
       : undefined;
 
-    this.localStorageRef =
-      options?.storage !== undefined
-        ? options.storage
-        : safeGetGlobalStorage("localStorage");
-
-    this.sessionStorageRef =
-      options?.sessionStorage !== undefined
-        ? options.sessionStorage
-        : options?.storage !== undefined
-          ? null
-          : safeGetGlobalStorage("sessionStorage");
+    const storages = resolveClientStorages(options);
+    this.localStorageRef = storages.localStorageRef;
+    this.sessionStorageRef = storages.sessionStorageRef;
   }
 
   /** トークン保存先モード（`local` / `session`）を読み込む */
@@ -328,6 +342,22 @@ export class WeBlogGithubClient {
     );
   }
 
+  private withDefaultRepoMedia(repoConfig: WeBlogRepoConfig): WeBlogRepoConfig {
+    if (!this.defaultMediaDir && !this.defaultMediaPublicPath) {
+      return repoConfig;
+    }
+    return {
+      ...repoConfig,
+      ...(repoConfig.mediaDir === undefined && this.defaultMediaDir
+        ? { mediaDir: this.defaultMediaDir }
+        : {}),
+      ...(repoConfig.mediaPublicPath === undefined &&
+      this.defaultMediaPublicPath
+        ? { mediaPublicPath: this.defaultMediaPublicPath }
+        : {}),
+    };
+  }
+
   /**
    * 対象リポジトリへの接続・認証および書き込み権限を確認する
    */
@@ -336,7 +366,11 @@ export class WeBlogGithubClient {
     token: string,
     fetchImpl: FetchLike = fetch,
   ): Promise<WeBlogConnectionResult> {
-    return verifyConnectionOp(repoConfig, token, fetchImpl);
+    return verifyConnectionOp(
+      this.withDefaultRepoMedia(repoConfig),
+      token,
+      fetchImpl,
+    );
   }
 
   /**
@@ -347,7 +381,11 @@ export class WeBlogGithubClient {
     token: string,
     fetchImpl: FetchLike = fetch,
   ): Promise<WeBlogListArticlesResult> {
-    return listArticlesOp(repoConfig, token, fetchImpl);
+    return listArticlesOp(
+      this.withDefaultRepoMedia(repoConfig),
+      token,
+      fetchImpl,
+    );
   }
 
   /**
@@ -359,7 +397,12 @@ export class WeBlogGithubClient {
     slugOrPath: string,
     fetchImpl: FetchLike = fetch,
   ): Promise<WeBlogGetArticleResult> {
-    return getArticleOp(repoConfig, token, slugOrPath, fetchImpl);
+    return getArticleOp(
+      this.withDefaultRepoMedia(repoConfig),
+      token,
+      slugOrPath,
+      fetchImpl,
+    );
   }
 
   /**
@@ -371,7 +414,12 @@ export class WeBlogGithubClient {
     input: WeBlogPublishInput,
     fetchImpl: FetchLike = fetch,
   ): Promise<WeBlogPublishResult> {
-    return publishArticleOp(repoConfig, token, input, fetchImpl);
+    return publishArticleOp(
+      this.withDefaultRepoMedia(repoConfig),
+      token,
+      input,
+      fetchImpl,
+    );
   }
 
   /**
@@ -383,7 +431,12 @@ export class WeBlogGithubClient {
     pathOrSlug: string,
     options: { sha: string; message?: string; fetchImpl?: FetchLike },
   ): Promise<WeBlogDeleteResult> {
-    return deleteArticleOp(repoConfig, token, pathOrSlug, options);
+    return deleteArticleOp(
+      this.withDefaultRepoMedia(repoConfig),
+      token,
+      pathOrSlug,
+      options,
+    );
   }
 
   /**
@@ -413,7 +466,12 @@ export class WeBlogGithubClient {
     path = DEFAULT_SITE_THEME_PATH,
     fetchImpl: FetchLike = fetch,
   ): Promise<WeBlogGetSiteThemeResult> {
-    return getSiteThemeConfigOp(repoConfig, token, path, fetchImpl);
+    return getSiteThemeConfigOp(
+      this.withDefaultRepoMedia(repoConfig),
+      token,
+      path,
+      fetchImpl,
+    );
   }
 
   /**
@@ -425,6 +483,11 @@ export class WeBlogGithubClient {
     config: WeBlogSiteThemeConfig,
     options?: WeBlogSaveSiteThemeOptions & { fetchImpl?: FetchLike },
   ): Promise<WeBlogSaveSiteThemeResult> {
-    return saveSiteThemeConfigOp(repoConfig, token, config, options);
+    return saveSiteThemeConfigOp(
+      this.withDefaultRepoMedia(repoConfig),
+      token,
+      config,
+      options,
+    );
   }
 }
