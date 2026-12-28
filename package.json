@@ -1,6 +1,6 @@
 {
   "name": "@ankred/we-blog",
-  "version": "1.0.0-pre.7",
+  "version": "1.0.0-pre.8",
   "private": true,
   "description": "Astro + Svelte 5 製の汎用静的ブログライブラリ＋軽量ブラウザ CMS",
   "homepage": "https://github.com/Ank-red/we-blog",
