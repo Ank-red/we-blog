@@ -1,6 +1,4 @@
-/**
- * RSS XML / サイトマップ / SEO メタタグ・JSON-LD・FOUC 防止スクリプト生成
- */
+/** RSS XML / サイトマップ / SEO メタタグ・JSON-LD・FOUC 防止スクリプト生成 */
 import { filterAndSortArticles, toArticleTimestamp } from "./blogArticle.ts";
 import { extractExcerpt } from "./markdown.ts";
 import {
@@ -19,9 +17,7 @@ import type {
 const XML_INVALID_CONTROL_PATTERN =
   /[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g;
 
-/**
- * XML 1.0 禁止制御文字を除去し、XML 特殊文字を実体参照へエスケープする
- */
+/** XML 1.0 禁止制御文字を除去し、XML 特殊文字を実体参照へエスケープする */
 export function escapeXml(value: string): string {
   return value
     .replace(XML_INVALID_CONTROL_PATTERN, "")
@@ -40,9 +36,7 @@ export function serializeJsonLd(jsonLd: Record<string, unknown>): string {
   return serializeJsonForHtmlScript(jsonLd);
 }
 
-/**
- * サイト基準 URL を厳格検証（`http:` / `https:` のみ許可）し末尾スラッシュを除去して正規化する
- */
+/** サイト基準 URL を厳格検証（`http:` / `https:` のみ許可）し末尾スラッシュを除去して正規化する */
 function normalizeSiteUrl(siteUrl: string): string {
   const trimmed = siteUrl.trim();
   if (!trimmed || /[\u0000-\u001f\u007f]/.test(trimmed)) return "";
@@ -58,8 +52,8 @@ function normalizeSiteUrl(siteUrl: string): string {
 }
 
 /**
- * 相対または絶対パスをサイト基準の安全な絶対 URL（`http:` / `https:`）へ解決する
- * （`javascript:` / `vbscript:` / `data:` / `mailto:` / プロトコル相対 `//` / 制御文字は空文字で拒否）
+ * 相対または絶対パスをサイト基準の安全な絶対 URL（`http:` / `https:`）へ解決する （`javascript:` /
+ * `vbscript:` / `data:` / `mailto:` / プロトコル相対 `//` / 制御文字は空文字で拒否）
  */
 export function resolveSiteUrl(siteUrl: string, pathOrUrl: string): string {
   const base = normalizeSiteUrl(siteUrl);
@@ -98,9 +92,7 @@ export function resolveSiteUrl(siteUrl: string, pathOrUrl: string): string {
   return `${base}${cleanPath}`;
 }
 
-/**
- * 記事スラグから正規化された絶対記事 URL を組み立てる
- */
+/** 記事スラグから正規化された絶対記事 URL を組み立てる */
 export function resolveArticleUrl(
   siteMeta: WeBlogSiteMeta,
   slug: string,
@@ -121,18 +113,14 @@ export function resolveArticleUrl(
   return segments.length > 0 ? `${base}/${segments.join("/")}` : `${base}/`;
 }
 
-/**
- * 日付値を ISO 8601 文字列へ変換する（不正時は undefined）
- */
+/** 日付値を ISO 8601 文字列へ変換する（不正時は undefined） */
 function toIsoDateString(value: string | Date | undefined): string | undefined {
   const ms = toArticleTimestamp(value);
   if (ms <= 0) return undefined;
   return new Date(ms).toISOString();
 }
 
-/**
- * XML エスケープ済みの RSS 2.0 フィード XML 文字列を生成する
- */
+/** XML エスケープ済みの RSS 2.0 フィード XML 文字列を生成する */
 export function generateRssXml(
   siteMeta: WeBlogSiteMeta,
   articles: readonly WeBlogArticleEntry[],
@@ -219,9 +207,119 @@ export function generateRssXml(
   return `${channelLines.join("\n")}\n`;
 }
 
-/**
- * サイトまたは記事ページ向けの OGP / Twitter Card / Canonical / JSON-LD メタデータを生成する
- */
+function buildWebsiteSeoMeta(
+  siteMeta: WeBlogSiteMeta,
+  siteUrl: string,
+  twitterCard: "summary" | "summary_large_image",
+  defaultImage: string | undefined,
+): WeBlogSeoMeta {
+  const canonicalUrl = siteUrl ? `${siteUrl}/` : "";
+  const jsonLd: Record<string, unknown> = {
+    "@context": "https://schema.org",
+    "@type": "WebSite",
+    name: siteMeta.title,
+    description: siteMeta.description,
+    url: canonicalUrl,
+    inLanguage: siteMeta.language?.trim() || "ja",
+  };
+
+  return {
+    title: siteMeta.title,
+    description: siteMeta.description,
+    canonicalUrl,
+    ogType: "website",
+    ogTitle: siteMeta.title,
+    ogDescription: siteMeta.description,
+    ogUrl: canonicalUrl,
+    ogSiteName: siteMeta.title,
+    ogImage: defaultImage,
+    twitterCard,
+    twitterTitle: siteMeta.title,
+    twitterDescription: siteMeta.description,
+    twitterImage: defaultImage,
+    twitterSite: siteMeta.twitterSite,
+    jsonLd,
+    jsonLdJson: serializeJsonLd(jsonLd),
+  };
+}
+
+function buildBlogPostingJsonLd(params: {
+  articleTitle: string;
+  description: string;
+  canonicalUrl: string;
+  inLanguage: string;
+  publishedTime?: string;
+  modifiedTime?: string;
+  resolvedImage?: string;
+  authorName?: string;
+  tags: readonly string[];
+}): Record<string, unknown> {
+  const jsonLd: Record<string, unknown> = {
+    "@context": "https://schema.org",
+    "@type": "BlogPosting",
+    headline: params.articleTitle,
+    description: params.description,
+    url: params.canonicalUrl,
+    mainEntityOfPage: {
+      "@type": "WebPage",
+      "@id": params.canonicalUrl,
+    },
+    inLanguage: params.inLanguage,
+  };
+  if (params.publishedTime) jsonLd.datePublished = params.publishedTime;
+  if (params.modifiedTime) jsonLd.dateModified = params.modifiedTime;
+  if (params.resolvedImage) jsonLd.image = [params.resolvedImage];
+  if (params.authorName) {
+    jsonLd.author = { "@type": "Person", name: params.authorName };
+  }
+  if (params.tags.length > 0) jsonLd.keywords = params.tags.join(", ");
+  return jsonLd;
+}
+
+function resolveArticleSeoFields(
+  article: WeBlogArticleEntry,
+  siteMeta: WeBlogSiteMeta,
+  siteUrl: string,
+  defaultImage: string | undefined,
+): {
+  articleTitle: string;
+  description: string;
+  resolvedImage?: string;
+  authorName?: string;
+  tags: string[];
+} {
+  const articleTitle =
+    typeof article.data.title === "string" && article.data.title.trim()
+      ? article.data.title.trim()
+      : article.id;
+  const description =
+    (typeof article.data.description === "string" &&
+      article.data.description.trim()) ||
+    extractExcerpt(article.body ?? "", 160) ||
+    siteMeta.description;
+  const rawCover =
+    typeof article.data.cover === "string" ? article.data.cover.trim() : "";
+  const resolvedCover = rawCover
+    ? resolveSiteUrl(siteUrl, rawCover) || undefined
+    : undefined;
+  const authorName =
+    (typeof article.data.author === "string" && article.data.author.trim()) ||
+    siteMeta.author?.trim();
+  const tags = Array.isArray(article.data.tags)
+    ? article.data.tags
+        .map((tag) => String(tag).trim())
+        .filter((tag) => tag.length > 0)
+    : [];
+  return {
+    articleTitle,
+    description,
+    resolvedImage: resolvedCover ?? defaultImage,
+    authorName,
+    tags,
+  };
+}
+
+/** サイトまたは記事ページ向けの OGP / Twitter Card / Canonical / JSON-LD メタデータを生成する */
 export function buildSeoMeta(
   siteMeta: WeBlogSiteMeta,
   article?: WeBlogArticleEntry,
@@ -233,96 +331,27 @@ export function buildSeoMeta(
     : undefined;
 
   if (!article) {
-    const canonicalUrl = siteUrl ? `${siteUrl}/` : "";
-    const jsonLd: Record<string, unknown> = {
-      "@context": "https://schema.org",
-      "@type": "WebSite",
-      name: siteMeta.title,
-      description: siteMeta.description,
-      url: canonicalUrl,
-      inLanguage: siteMeta.language?.trim() || "ja",
-    };
-
-    return {
-      title: siteMeta.title,
-      description: siteMeta.description,
-      canonicalUrl,
-      ogType: "website",
-      ogTitle: siteMeta.title,
-      ogDescription: siteMeta.description,
-      ogUrl: canonicalUrl,
-      ogSiteName: siteMeta.title,
-      ogImage: defaultImage,
-      twitterCard,
-      twitterTitle: siteMeta.title,
-      twitterDescription: siteMeta.description,
-      twitterImage: defaultImage,
-      twitterSite: siteMeta.twitterSite,
-      jsonLd,
-      jsonLdJson: serializeJsonLd(jsonLd),
-    };
+    return buildWebsiteSeoMeta(siteMeta, siteUrl, twitterCard, defaultImage);
   }
 
-  const articleTitle =
-    typeof article.data.title === "string" && article.data.title.trim()
-      ? article.data.title.trim()
-      : article.id;
+  const { articleTitle, description, resolvedImage, authorName, tags } =
+    resolveArticleSeoFields(article, siteMeta, siteUrl, defaultImage);
   const pageTitle = `${articleTitle} | ${siteMeta.title}`;
-  const description =
-    (typeof article.data.description === "string" &&
-      article.data.description.trim()) ||
-    extractExcerpt(article.body ?? "", 160) ||
-    siteMeta.description;
   const canonicalUrl = resolveArticleUrl(siteMeta, article.id);
-  const rawCover =
-    typeof article.data.cover === "string" ? article.data.cover.trim() : "";
-  const resolvedCover = rawCover
-    ? resolveSiteUrl(siteUrl, rawCover) || undefined
-    : undefined;
-  const resolvedImage = resolvedCover ?? defaultImage;
-
   const publishedTime = toIsoDateString(article.data.date);
   const modifiedTime = toIsoDateString(article.data.updatedAt) ?? publishedTime;
-  const authorName =
-    (typeof article.data.author === "string" && article.data.author.trim()) ||
-    siteMeta.author?.trim();
-  const tags = Array.isArray(article.data.tags)
-    ? article.data.tags
-        .map((tag) => String(tag).trim())
-        .filter((tag) => tag.length > 0)
-    : [];
 
-  const jsonLd: Record<string, unknown> = {
-    "@context": "https://schema.org",
-    "@type": "BlogPosting",
-    headline: articleTitle,
+  const jsonLd = buildBlogPostingJsonLd({
+    articleTitle,
     description,
-    url: canonicalUrl,
-    mainEntityOfPage: {
-      "@type": "WebPage",
-      "@id": canonicalUrl,
-    },
+    canonicalUrl,
     inLanguage: siteMeta.language?.trim() || "ja",
-  };
-
-  if (publishedTime) {
-    jsonLd.datePublished = publishedTime;
-  }
-  if (modifiedTime) {
-    jsonLd.dateModified = modifiedTime;
-  }
-  if (resolvedImage) {
-    jsonLd.image = [resolvedImage];
-  }
-  if (authorName) {
-    jsonLd.author = {
-      "@type": "Person",
-      name: authorName,
-    };
-  }
-  if (tags.length > 0) {
-    jsonLd.keywords = tags.join(", ");
-  }
+    publishedTime,
+    modifiedTime,
+    resolvedImage,
+    authorName,
+    tags,
+  });
 
   return {
     title: pageTitle,
@@ -355,9 +384,7 @@ export interface WeBlogPageHeadContext {
   readerThemeInitScript: string;
 }
 
-/**
- * サイトメタ・任意の記事・公開サイトテーマ設定から Astro レイアウト共通の `<head>` 情報を組み立てる
- */
+/** サイトメタ・任意の記事・公開サイトテーマ設定から Astro レイアウト共通の `<head>` 情報を組み立てる */
 export function resolvePageHeadContext(options: {
   siteMeta: WeBlogSiteMeta;
   siteTheme?: Partial<WeBlogSiteThemeConfig>;

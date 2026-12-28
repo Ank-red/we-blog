@@ -1,6 +1,4 @@
-/**
- * We-Blog テーマ設定の正規化・M3 カラーパレット生成・DOM 適用エンジン
- */
+/** We-Blog テーマ設定の正規化・M3 カラーパレット生成・DOM 適用エンジン */
 import {
   isValidCssTokenName,
   MAX_CUSTOM_CSS_LENGTH,
@@ -40,9 +38,7 @@ export const DEFAULT_PRIMARY_COLOR = "#6750a4";
 /** 既定のセカンダリカラー */
 export const DEFAULT_SECONDARY_COLOR = "#625b71";
 
-/**
- * 公開サイトテーマ設定の既定オブジェクトを生成する
- */
+/** 公開サイトテーマ設定の既定オブジェクトを生成する */
 export function createDefaultSiteThemeConfig(): WeBlogSiteThemeConfig {
   return {
     activeThemeId: DEFAULT_SITE_THEME_ID,
@@ -62,9 +58,60 @@ export function createDefaultSiteThemeConfig(): WeBlogSiteThemeConfig {
   };
 }
 
-/**
- * 任意の入力から公開サイトテーマ設定を安全な構造へ正規化する
- */
+function pickBooleanOr(value: unknown, fallback = true): boolean {
+  return typeof value === "boolean" ? value : fallback;
+}
+
+function normalizeSiteThemeLayout(
+  rawLayout: Partial<WeBlogSiteThemeConfig["layout"]> | undefined,
+  defaults: WeBlogSiteThemeConfig["layout"],
+): WeBlogSiteThemeConfig["layout"] {
+  const layout =
+    rawLayout && typeof rawLayout === "object"
+      ? rawLayout
+      : ({} as Partial<WeBlogSiteThemeConfig["layout"]>);
+  const postsPerPageRaw = layout.postsPerPage;
+  const postsPerPage =
+    typeof postsPerPageRaw === "number" && Number.isFinite(postsPerPageRaw)
+      ? Math.min(100, Math.max(1, Math.floor(postsPerPageRaw)))
+      : defaults.postsPerPage;
+
+  return {
+    showReadingTime: pickBooleanOr(
+      layout.showReadingTime,
+      defaults.showReadingTime,
+    ),
+    showToc: pickBooleanOr(layout.showToc, defaults.showToc),
+    showAuthorCard: pickBooleanOr(
+      layout.showAuthorCard,
+      defaults.showAuthorCard,
+    ),
+    showRelatedArticles: pickBooleanOr(
+      layout.showRelatedArticles,
+      defaults.showRelatedArticles,
+    ),
+    postsPerPage,
+  };
+}
+
+function resolveEnableMicroformats(
+  raw: Partial<WeBlogSiteThemeConfig> & { urara?: unknown },
+  fallback = true,
+): boolean {
+  if (typeof raw.enableMicroformats === "boolean") {
+    return raw.enableMicroformats;
+  }
+  const legacy =
+    raw.urara && typeof raw.urara === "object"
+      ? (raw.urara as { enableMicroformats?: unknown })
+      : undefined;
+  if (typeof legacy?.enableMicroformats === "boolean") {
+    return legacy.enableMicroformats;
+  }
+  return fallback;
+}
+
+/** 任意の入力から公開サイトテーマ設定を安全な構造へ正規化する */
 export function normalizeSiteThemeConfig(
   raw?: Partial<WeBlogSiteThemeConfig> | null,
 ): WeBlogSiteThemeConfig {
@@ -83,11 +130,6 @@ export function normalizeSiteThemeConfig(
       ? raw.mode
       : defaults.mode;
 
-  const allowReaderToggle =
-    typeof raw.allowReaderToggle === "boolean"
-      ? raw.allowReaderToggle
-      : defaults.allowReaderToggle;
-
   const primaryColor =
     typeof raw.primaryColor === "string" && raw.primaryColor.trim()
       ? normalizeHexColor(raw.primaryColor, DEFAULT_PRIMARY_COLOR)
@@ -98,64 +140,26 @@ export function normalizeSiteThemeConfig(
       ? normalizeHexColor(raw.secondaryColor, DEFAULT_SECONDARY_COLOR)
       : defaults.secondaryColor;
 
-  const customCss =
-    typeof raw.customCss === "string" ? raw.customCss : defaults.customCss;
-
-  const rawLayout =
-    raw.layout && typeof raw.layout === "object" ? raw.layout : {};
-  const postsPerPageRaw = rawLayout.postsPerPage;
-  const postsPerPage =
-    typeof postsPerPageRaw === "number" && Number.isFinite(postsPerPageRaw)
-      ? Math.min(100, Math.max(1, Math.floor(postsPerPageRaw)))
-      : defaults.layout.postsPerPage;
-
-  const layout = {
-    showReadingTime:
-      typeof rawLayout.showReadingTime === "boolean"
-        ? rawLayout.showReadingTime
-        : defaults.layout.showReadingTime,
-    showToc:
-      typeof rawLayout.showToc === "boolean"
-        ? rawLayout.showToc
-        : defaults.layout.showToc,
-    showAuthorCard:
-      typeof rawLayout.showAuthorCard === "boolean"
-        ? rawLayout.showAuthorCard
-        : defaults.layout.showAuthorCard,
-    showRelatedArticles:
-      typeof rawLayout.showRelatedArticles === "boolean"
-        ? rawLayout.showRelatedArticles
-        : defaults.layout.showRelatedArticles,
-    postsPerPage,
-  };
-
-  // 旧形式（`urara.enableMicroformats`）で保存された設定も読み込めるようにする
-  const legacy =
-    "urara" in raw && raw.urara && typeof raw.urara === "object"
-      ? (raw.urara as { enableMicroformats?: unknown })
-      : undefined;
-  const enableMicroformats =
-    typeof raw.enableMicroformats === "boolean"
-      ? raw.enableMicroformats
-      : typeof legacy?.enableMicroformats === "boolean"
-        ? legacy.enableMicroformats
-        : defaults.enableMicroformats;
-
   return {
     activeThemeId,
     mode,
-    allowReaderToggle,
+    allowReaderToggle: pickBooleanOr(
+      raw.allowReaderToggle,
+      defaults.allowReaderToggle,
+    ),
     primaryColor,
     secondaryColor,
-    customCss,
-    layout,
-    enableMicroformats,
+    customCss:
+      typeof raw.customCss === "string" ? raw.customCss : defaults.customCss,
+    layout: normalizeSiteThemeLayout(raw.layout, defaults.layout),
+    enableMicroformats: resolveEnableMicroformats(
+      raw,
+      defaults.enableMicroformats,
+    ),
   };
 }
 
-/**
- * テーマモード設定と OS のダークモード設定から実際の適用モードを決定する
- */
+/** テーマモード設定と OS のダークモード設定から実際の適用モードを決定する */
 export function resolveThemeMode(
   mode: WeBlogThemeMode,
   prefersDark: boolean,
@@ -165,9 +169,7 @@ export function resolveThemeMode(
   return prefersDark ? "dark" : "light";
 }
 
-/**
- * 16 進数カラー文字列を `#rrggbb` 形式へ正規化する（不正値はフォールバックを返す）
- */
+/** 16 進数カラー文字列を `#rrggbb` 形式へ正規化する（不正値はフォールバックを返す） */
 export function normalizeHexColor(
   color: string | undefined,
   fallback = DEFAULT_PRIMARY_COLOR,
@@ -229,9 +231,7 @@ function pickContrastColor(backgroundHex: string): string {
   return relativeLuminance(backgroundHex) > 0.42 ? "#1c1b1f" : "#ffffff";
 }
 
-/**
- * アクセントカラーと解決済みカラーモードから BeerCSS 5 互換の全 M3 テーマ変数マップを算出する
- */
+/** アクセントカラーと解決済みカラーモードから BeerCSS 5 互換の全 M3 テーマ変数マップを算出する */
 export function deriveThemePalette(
   primaryColor: string | undefined,
   resolvedMode: "light" | "dark",
@@ -336,9 +336,7 @@ export function deriveThemePalette(
   };
 }
 
-/**
- * パレット変数マップを対象要素用 `<style>` テキストへ構築する
- */
+/** パレット変数マップを対象要素用 `<style>` テキストへ構築する */
 function buildScopedPaletteCss(
   scopeAttrName: string,
   scopeValue: string,
@@ -351,8 +349,8 @@ function buildScopedPaletteCss(
 }
 
 /**
- * 指定要素へ管理画面カラーモードクラス・BeerCSS 5 全変数・安全なカスタム CSS を適用する
- * （`customCss` による CSS 変数上書きを可能にするため、パレット `<style>` の直後に `customCss` `<style>` を配置する）
+ * 指定要素へ管理画面カラーモードクラス・BeerCSS 5 全変数・安全なカスタム CSS を適用する （`customCss` による CSS
+ * 変数上書きを可能にするため、パレット `<style>` の直後に `customCss` `<style>` を配置する）
  */
 export function applyThemeToElement(
   element: HTMLElement,
@@ -422,9 +420,7 @@ export function applyThemeToElement(
   return resolvedMode;
 }
 
-/**
- * `<head>` 内に指定 ID の `<style>` 要素を作成または末尾へ再配置・更新する
- */
+/** `<head>` 内に指定 ID の `<style>` 要素を作成または末尾へ再配置・更新する */
 function upsertStyleElement(
   doc: Document,
   styleId: string,
@@ -446,9 +442,7 @@ function upsertStyleElement(
   }
 }
 
-/**
- * サニタイズ済みカスタム CSS を `<head>` 内 `<style>` 要素へ注入・更新する
- */
+/** サニタイズ済みカスタム CSS を `<head>` 内 `<style>` 要素へ注入・更新する */
 function injectSanitizedCustomCss(
   docOverride: Document | undefined,
   styleId: string,
@@ -465,9 +459,42 @@ function injectSanitizedCustomCss(
   upsertStyleElement(doc, styleId, sanitized);
 }
 
-/**
- * 公開サイト要素へカラーモード・解決済み BeerCSS 5 全変数・安全な公開サイト用カスタム CSS を適用する
- */
+function resolvePrefersDarkOption(prefersDark?: boolean): boolean {
+  if (prefersDark !== undefined) {
+    return prefersDark;
+  }
+  return typeof globalThis.matchMedia === "function"
+    ? globalThis.matchMedia("(prefers-color-scheme: dark)").matches
+    : false;
+}
+
+function resolveDocumentOption(docOverride?: Document): Document | undefined {
+  if (docOverride !== undefined) {
+    return docOverride;
+  }
+  return typeof globalThis.document !== "undefined"
+    ? globalThis.document
+    : undefined;
+}
+
+function syncDocumentRootColorClasses(
+  doc: Document | undefined,
+  syncBody: boolean | undefined,
+  resolvedMode: "light" | "dark",
+  effectiveModeAttr?: WeBlogThemeMode,
+): void {
+  if (!doc || syncBody === false) return;
+  for (const target of [doc.body, doc.documentElement]) {
+    if (!target) continue;
+    target.classList.toggle("dark", resolvedMode === "dark");
+    target.classList.toggle("light", resolvedMode === "light");
+    if (effectiveModeAttr !== undefined) {
+      target.dataset.weBlogThemeMode = effectiveModeAttr;
+    }
+  }
+}
+
+/** 公開サイト要素へカラーモード・解決済み BeerCSS 5 全変数・安全な公開サイト用カスタム CSS を適用する */
 export function applySiteThemeToElement(
   element: HTMLElement,
   config: Partial<WeBlogSiteThemeConfig>,
@@ -483,12 +510,7 @@ export function applySiteThemeToElement(
   },
 ): "light" | "dark" {
   const normalized = normalizeSiteThemeConfig(config);
-  const prefersDark =
-    options?.prefersDark ??
-    (typeof globalThis.matchMedia === "function"
-      ? globalThis.matchMedia("(prefers-color-scheme: dark)").matches
-      : false);
-
+  const prefersDark = resolvePrefersDarkOption(options?.prefersDark);
   const effectiveMode = options?.modeOverride ?? normalized.mode;
   const resolvedMode = resolveThemeMode(effectiveMode, prefersDark);
   const styleId = options?.styleElementId ?? DEFAULT_SITE_CUSTOM_CSS_ELEMENT_ID;
@@ -498,24 +520,13 @@ export function applySiteThemeToElement(
   element.dataset.weBlogTheme = normalized.activeThemeId;
   element.dataset.weBlogThemeMode = effectiveMode;
 
-  const doc =
-    options?.doc ??
-    (typeof globalThis.document !== "undefined"
-      ? globalThis.document
-      : undefined);
-
-  if (doc && options?.syncBody !== false) {
-    if (doc.body) {
-      doc.body.classList.toggle("dark", resolvedMode === "dark");
-      doc.body.classList.toggle("light", resolvedMode === "light");
-      doc.body.dataset.weBlogThemeMode = effectiveMode;
-    }
-    if (doc.documentElement) {
-      doc.documentElement.classList.toggle("dark", resolvedMode === "dark");
-      doc.documentElement.classList.toggle("light", resolvedMode === "light");
-      doc.documentElement.dataset.weBlogThemeMode = effectiveMode;
-    }
-  }
+  const doc = resolveDocumentOption(options?.doc);
+  syncDocumentRootColorClasses(
+    doc,
+    options?.syncBody,
+    resolvedMode,
+    effectiveMode,
+  );
 
   const palette = deriveThemePalette(
     normalized.primaryColor,
@@ -542,8 +553,9 @@ export function applySiteThemeToElement(
 }
 
 /**
- * Astro 等の `<head>` に直接埋め込める FOUC 防止用テーマ初期化インラインスクリプトを生成する
- * （`</script>` 脱出防止のため `<` / `>` / `&` / `\u2028` / `\u2029` を安全にエスケープし、`<html>` と `<body>` の両方へ BeerCSS クラスを同期する）
+ * Astro 等の `<head>` に直接埋め込める FOUC 防止用テーマ初期化インラインスクリプトを生成する （`</script>` 脱出防止のため
+ * `<` / `>` / `&` / `\u2028` / `\u2029` を安全にエスケープし、`<html>` と `<body>` の両方へ
+ * BeerCSS クラスを同期する）
  */
 export function buildReaderThemeInitScript(options?: {
   defaultMode?: WeBlogThemeMode;
@@ -561,9 +573,7 @@ export function buildReaderThemeInitScript(options?: {
   return `(function(){try{var k=${storageKey};var m=localStorage.getItem(k)||${fallbackMode};if(m!=="light"&&m!=="dark"&&m!=="auto"){m=${fallbackMode};}var d=m==="dark"||(m==="auto"&&window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches);var a=function(el){if(!el)return;el.classList.toggle("dark",d);el.classList.toggle("light",!d);el.dataset.weBlogThemeMode=m;};a(document.documentElement);if(document.body){a(document.body);}else{document.addEventListener("DOMContentLoaded",function(){a(document.body);},{once:true});}}catch(_){}})();`;
 }
 
-/**
- * OS の `prefers-color-scheme` 変化を購読し、解除関数を返す
- */
+/** OS の `prefers-color-scheme` 変化を購読し、解除関数を返す */
 export function subscribeSystemColorScheme(
   onChange: (prefersDark: boolean) => void,
 ): () => void {

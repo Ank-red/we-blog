@@ -1,6 +1,4 @@
-/**
- * We-Blog CMS 状態管理（`cmsState.svelte.ts`）向けの純粋ヘルパー・定数・型定義
- */
+/** We-Blog CMS 状態管理（`cmsState.svelte.ts`）向けの純粋ヘルパー・定数・型定義 */
 import { isDraftArticle } from "./blogArticle.ts";
 import { encodeBytesToBase64, MAX_IMAGE_UPLOAD_BYTES } from "./githubClient.ts";
 import { extractExtraFrontmatter } from "./markdown.ts";
@@ -63,7 +61,7 @@ export function getTodayIsoDate(): string {
   return new Date().toISOString().slice(0, 10);
 }
 
-/** frontmatter の日付フィールド（文字列または Date）を YYYY-MM-DD 文字列へ正規化する */
+/** Frontmatter の日付フィールド（文字列または Date）を YYYY-MM-DD 文字列へ正規化する */
 function formatDateField(value: string | Date | undefined): string {
   if (!value) return "";
   if (value instanceof Date) {

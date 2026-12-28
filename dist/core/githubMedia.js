@@ -46,6 +46,44 @@ function prepareImageUpload(context) {
     targetPublicPath,
   };
 }
+async function handleUploadImageResponse(response, prepared, cleanToken) {
+  const { filePath, publicMarkdownPath, targetPublicPath } = prepared;
+  if (response.ok) {
+    const resData = await response.json().catch(() => ({}));
+    const resolvedPath = resData.content?.path ?? filePath;
+    const resolvedMarkdownPath =
+      targetPublicPath !== undefined && targetPublicPath.trim() !== ""
+        ? publicMarkdownPath
+        : buildMediaPublicPath(resolvedPath);
+    return {
+      ok: true,
+      path: resolvedPath,
+      markdownPath: resolvedMarkdownPath,
+      sha: resData.content?.sha,
+      downloadUrl: resData.content?.download_url,
+      status: response.status,
+      message: `画像 (${resolvedPath}) をアップロードしました`,
+    };
+  }
+  if (response.status === 409 || response.status === 422) {
+    return {
+      ok: false,
+      path: filePath,
+      markdownPath: "",
+      conflict: true,
+      status: response.status,
+      message: `同名の画像ファイルが既に存在するか競合しました (${response.status})。ファイル名を変更して再試行してください`,
+    };
+  }
+  const apiMsg = await readGitHubErrorMessage(response, [cleanToken]);
+  return {
+    ok: false,
+    path: filePath,
+    markdownPath: "",
+    status: response.status,
+    message: `画像のアップロードに失敗しました (${response.status}): ${apiMsg}`,
+  };
+}
 export async function uploadImageOp(repoConfig, token, file, options) {
   const fetchImpl = options?.fetchImpl ?? fetch;
   const valid = validateGitHubCredentials(repoConfig, token);
@@ -72,7 +110,7 @@ export async function uploadImageOp(repoConfig, token, file, options) {
       message: formatSafeErrorMessage(err, [valid.cleanToken]),
     };
   }
-  const { filePath, publicMarkdownPath, targetPublicPath } = prepared;
+  const { filePath } = prepared;
   const commitMsg =
     options?.message?.trim() || `Add: 画像 (${file.fileName.trim()}) を追加`;
   const payload = {
@@ -87,41 +125,11 @@ export async function uploadImageOp(repoConfig, token, file, options) {
       headers: buildAuthHeaders(valid.cleanToken, true),
       body: JSON.stringify(payload),
     });
-    if (response.ok) {
-      const resData = await response.json().catch(() => ({}));
-      const resolvedPath = resData.content?.path ?? filePath;
-      const resolvedMarkdownPath =
-        targetPublicPath !== undefined && targetPublicPath.trim() !== ""
-          ? publicMarkdownPath
-          : buildMediaPublicPath(resolvedPath);
-      return {
-        ok: true,
-        path: resolvedPath,
-        markdownPath: resolvedMarkdownPath,
-        sha: resData.content?.sha,
-        downloadUrl: resData.content?.download_url,
-        status: response.status,
-        message: `画像 (${resolvedPath}) をアップロードしました`,
-      };
-    }
-    if (response.status === 409 || response.status === 422) {
-      return {
-        ok: false,
-        path: filePath,
-        markdownPath: "",
-        conflict: true,
-        status: response.status,
-        message: `同名の画像ファイルが既に存在するか競合しました (${response.status})。ファイル名を変更して再試行してください`,
-      };
-    }
-    const apiMsg = await readGitHubErrorMessage(response, [valid.cleanToken]);
-    return {
-      ok: false,
-      path: filePath,
-      markdownPath: "",
-      status: response.status,
-      message: `画像のアップロードに失敗しました (${response.status}): ${apiMsg}`,
-    };
+    return await handleUploadImageResponse(
+      response,
+      prepared,
+      valid.cleanToken,
+    );
   } catch (err) {
     return {
       ok: false,
@@ -227,6 +235,42 @@ export async function getSiteThemeConfigOp(
     };
   }
 }
+async function handleSaveSiteThemeResponse(
+  response,
+  filePath,
+  isUpdate,
+  cleanToken,
+) {
+  if (response.ok) {
+    const resData = await response.json().catch(() => ({}));
+    const resolvedPath = resData.content?.path ?? filePath;
+    return {
+      ok: true,
+      path: resolvedPath,
+      sha: resData.content?.sha,
+      status: response.status,
+      message: isUpdate
+        ? `公開サイトテーマ設定 (${resolvedPath}) を更新しました`
+        : `公開サイトテーマ設定 (${resolvedPath}) を作成しました`,
+    };
+  }
+  if (response.status === 409) {
+    return {
+      ok: false,
+      path: filePath,
+      status: 409,
+      message:
+        "公開サイトテーマ設定の保存が競合しました (409 Conflict)。最新の設定を再読み込みしてからやり直してください",
+    };
+  }
+  const apiMsg = await readGitHubErrorMessage(response, [cleanToken]);
+  return {
+    ok: false,
+    path: filePath,
+    status: response.status,
+    message: `公開サイトテーマ設定の保存に失敗しました (${response.status}): ${apiMsg}`,
+  };
+}
 export async function saveSiteThemeConfigOp(
   repoConfig,
   token,
@@ -254,21 +298,16 @@ export async function saveSiteThemeConfigOp(
 `;
   const sha = options?.sha?.trim();
   const isUpdate = Boolean(sha);
-  const commitMessage =
-    options?.commitMessage?.trim() ||
-    (isUpdate
-      ? "Change: 公開サイトテーマ設定を更新"
-      : "Add: 公開サイトテーマ設定を作成");
+  const defaultCommitMsg = isUpdate
+    ? "Change: 公開サイトテーマ設定を更新"
+    : "Add: 公開サイトテーマ設定を作成";
+  const commitMessage = options?.commitMessage?.trim() || defaultCommitMsg;
   const payload = {
     message: commitMessage,
     content: encodeUtf8ToBase64(serialized),
   };
-  if (sha) {
-    payload.sha = sha;
-  }
-  if (repoConfig.branch?.trim()) {
-    payload.branch = repoConfig.branch.trim();
-  }
+  if (sha) payload.sha = sha;
+  if (repoConfig.branch?.trim()) payload.branch = repoConfig.branch.trim();
   const url = `https://api.github.com/repos/${encodeURIComponent(valid.owner)}/${encodeURIComponent(valid.repo)}/contents/${encodeGitHubPath(filePath)}`;
   try {
     const response = await fetchImpl(url, {
@@ -276,35 +315,12 @@ export async function saveSiteThemeConfigOp(
       headers: buildAuthHeaders(valid.cleanToken, true),
       body: JSON.stringify(payload),
     });
-    if (response.ok) {
-      const resData = await response.json().catch(() => ({}));
-      const resolvedPath = resData.content?.path ?? filePath;
-      return {
-        ok: true,
-        path: resolvedPath,
-        sha: resData.content?.sha,
-        status: response.status,
-        message: isUpdate
-          ? `公開サイトテーマ設定 (${resolvedPath}) を更新しました`
-          : `公開サイトテーマ設定 (${resolvedPath}) を作成しました`,
-      };
-    }
-    if (response.status === 409) {
-      return {
-        ok: false,
-        path: filePath,
-        status: 409,
-        message:
-          "公開サイトテーマ設定の保存が競合しました (409 Conflict)。最新の設定を再読み込みしてからやり直してください",
-      };
-    }
-    const apiMsg = await readGitHubErrorMessage(response, [valid.cleanToken]);
-    return {
-      ok: false,
-      path: filePath,
-      status: response.status,
-      message: `公開サイトテーマ設定の保存に失敗しました (${response.status}): ${apiMsg}`,
-    };
+    return await handleSaveSiteThemeResponse(
+      response,
+      filePath,
+      isUpdate,
+      valid.cleanToken,
+    );
   } catch (err) {
     return {
       ok: false,

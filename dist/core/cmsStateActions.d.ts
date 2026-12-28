@@ -1,6 +1,4 @@
-/**
- * We-Blog CMS 状態管理の公開サイトテーマ同期・記事通信・画像添付アクション群
- */
+/** We-Blog CMS 状態管理の公開サイトテーマ同期・記事通信・画像添付アクション群 */
 import type { WeBlogGithubClient } from "./githubClient.js";
 import type {
   WeBlogCmsArticleDetail,

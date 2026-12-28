@@ -1,6 +1,4 @@
-/**
- * `@ankred/we-blog` ライブラリ公開エントリポイント（CMS・コア・デフォルトテーマ）
- */
+/** `@ankred/we-blog` ライブラリ公開エントリポイント（CMS・コア・デフォルトテーマ） */
 export { default as Dashboard } from "./views/Dashboard.svelte";
 export * from "./core/index.js";
 export {

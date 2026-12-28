@@ -1,5 +1,5 @@
 import type { WeBlogRepoConfig } from "./types.js";
-/** fetch 互換の関数型（標準 fetch およびテスト用モック対応） */
+/** Fetch 互換の関数型（標準 fetch およびテスト用モック対応） */
 export type FetchLike = (
   input: string | URL | Request,
   init?: RequestInit,
@@ -63,30 +63,22 @@ export declare function safeStorageRemove(
   storage: KeyValueStorage | null,
   key: string,
 ): void;
-/**
- * GitHub API リクエスト用の共通ヘッダーを構築する
- */
+/** GitHub API リクエスト用の共通ヘッダーを構築する */
 export declare function buildAuthHeaders(
   cleanToken: string,
   hasJsonBody?: boolean,
 ): Record<string, string>;
-/**
- * GitHub API エラーレスポンスから PAT をマスクした安全なエラーメッセージを取り出す
- */
+/** GitHub API エラーレスポンスから PAT をマスクした安全なエラーメッセージを取り出す */
 export declare function readGitHubErrorMessage(
   response: Response,
   extraSecrets?: readonly string[],
 ): Promise<string>;
-/**
- * 例外オブジェクトから PAT をマスクした安全なエラー文字列を生成する
- */
+/** 例外オブジェクトから PAT をマスクした安全なエラー文字列を生成する */
 export declare function formatSafeErrorMessage(
   err: unknown,
   extraSecrets?: readonly string[],
 ): string;
-/**
- * 共通の owner / repo / branch / token バリデーション
- */
+/** 共通の owner / repo / branch / token バリデーション */
 export declare function validateGitHubCredentials(
   repoConfig: WeBlogRepoConfig,
   token: string,

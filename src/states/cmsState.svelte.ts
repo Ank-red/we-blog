@@ -1,6 +1,29 @@
-/**
- * We-Blog 軽量ブラウザ CMS のリアクティブ状態管理（Svelte 5 Runes）
- */
+import {
+  createEmptyEditorFields,
+  DEFAULT_CMS_THEME,
+  DEFAULT_REPO_CONFIG,
+  DEFAULT_THEME_CHOICES,
+  DRAFT_IMAGE_PLACEHOLDER_PREFIX,
+  filterCmsArticles,
+  getTodayIsoDate,
+  mapArticleToFormFields,
+  mapDraftToFormFields,
+  parseExtraFrontmatterText,
+  parseTagsInput,
+} from "../core/cmsEditorModel.ts";
+import type { CmsSiteThemeChoice, CmsTabId } from "../core/cmsEditorModel.ts";
+import {
+  attachOrUploadImageFileAction,
+  confirmDeleteArticleAction,
+  fetchArticleListAction,
+  fetchSiteThemeConfigAction,
+  openArticleAction,
+  saveSiteThemeConfigAction,
+  submitArticleAction,
+  testConnectionAction,
+  uploadLocalDraftImagesAction,
+} from "../core/cmsStateActions.ts";
+/** We-Blog 軽量ブラウザ CMS のリアクティブ状態管理（Svelte 5 Runes） */
 import {
   DEFAULT_DRAFT_STORAGE_KEY,
   WeBlogDraftStorage,
@@ -29,37 +52,10 @@ import type {
   WeBlogThemeMode,
   WeBlogThemePreset,
 } from "../core/types.ts";
-import {
-  attachOrUploadImageFileAction,
-  confirmDeleteArticleAction,
-  fetchArticleListAction,
-  fetchSiteThemeConfigAction,
-  openArticleAction,
-  saveSiteThemeConfigAction,
-  submitArticleAction,
-  testConnectionAction,
-  uploadLocalDraftImagesAction,
-} from "../core/cmsStateActions.ts";
-import {
-  createEmptyEditorFields,
-  DEFAULT_CMS_THEME,
-  DEFAULT_REPO_CONFIG,
-  DEFAULT_THEME_CHOICES,
-  DRAFT_IMAGE_PLACEHOLDER_PREFIX,
-  filterCmsArticles,
-  getTodayIsoDate,
-  mapArticleToFormFields,
-  mapDraftToFormFields,
-  parseExtraFrontmatterText,
-  parseTagsInput,
-} from "../core/cmsEditorModel.ts";
-import type { CmsSiteThemeChoice, CmsTabId } from "../core/cmsEditorModel.ts";
 
 export { type CmsSiteThemeChoice, type CmsTabId };
 
-/**
- * We-Blog 軽量ブラウザ CMS のリアクティブ状態管理クラス
- */
+/** We-Blog 軽量ブラウザ CMS のリアクティブ状態管理クラス */
 export class CmsDashboardState {
   activeTab = $state<CmsTabId>("articles");
 
@@ -265,6 +261,7 @@ export class CmsDashboardState {
 
   /**
    * 破棄確認ダイアログの選択結果を確定して閉じる。
+   *
    * @param confirmed 破棄して続行する場合は `true`
    */
   resolveDiscardConfirm(confirmed: boolean): void {

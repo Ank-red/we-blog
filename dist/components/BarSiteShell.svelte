@@ -79,20 +79,20 @@
 
 <style>
   .we-blog-site {
-    min-height: 100vh;
     display: flex;
     flex-direction: column;
-    background: var(--we-blog-surface, var(--surface, inherit));
-    color: var(--we-blog-on-surface, var(--on-surface, inherit));
+    min-height: 100vh;
     font-family: var(--we-blog-font-sans, inherit);
+    color: var(--we-blog-on-surface, var(--on-surface, inherit));
+    background: var(--we-blog-surface, var(--surface, inherit));
   }
 
   .we-blog-site-main {
     flex: 1 0 auto;
+    box-sizing: border-box;
     width: 100%;
     max-width: 1080px;
     margin: 0 auto;
     padding: 1.5rem 1.25rem;
-    box-sizing: border-box;
   }
 </style>

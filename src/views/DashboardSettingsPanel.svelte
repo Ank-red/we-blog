@@ -542,8 +542,8 @@
 
   .cms-repo-label {
     display: block;
-    opacity: 0.78;
     font-size: 0.85rem;
+    opacity: 0.78;
   }
 
   .cms-editor-head {
@@ -576,15 +576,15 @@
   .cms-color-card {
     position: relative;
     display: flex;
-    align-items: center;
     justify-content: space-between;
+    align-items: center;
     gap: 0.75rem;
+    box-sizing: border-box;
     min-height: 3rem;
     padding: 0.4rem 0.9rem;
     border: 1px solid var(--outline, rgba(128, 128, 128, 0.45));
     border-radius: 0.25rem;
     cursor: pointer;
-    box-sizing: border-box;
   }
 
   .cms-color-meta {
@@ -598,11 +598,11 @@
   }
 
   .cms-color-swatch {
+    flex-shrink: 0;
     width: 2rem;
     height: 2rem;
-    border-radius: 0.35rem;
     border: 1px solid var(--outline, rgba(128, 128, 128, 0.5));
-    flex-shrink: 0;
+    border-radius: 0.35rem;
   }
 
   .cms-color-native {

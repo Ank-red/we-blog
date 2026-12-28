@@ -557,8 +557,8 @@
 
   .cms-repo-label {
     display: block;
-    opacity: 0.78;
     font-size: 0.85rem;
+    opacity: 0.78;
   }
 
   .cms-ellipsis {
@@ -601,14 +601,14 @@
   }
 
   .cms-extra-summary {
-    cursor: pointer;
     font-weight: 600;
+    cursor: pointer;
   }
 
   .cms-section-note {
     margin: 0.5rem 0 0.75rem;
-    opacity: 0.85;
     font-size: 0.9rem;
+    opacity: 0.85;
   }
 
   .cms-field-error {
@@ -625,15 +625,15 @@
   }
 
   .cms-toolbar-hint {
+    margin-left: auto;
     font-size: 0.82rem;
     opacity: 0.75;
-    margin-left: auto;
   }
 
   .cms-editor-panes {
     display: grid;
-    gap: 1rem;
     grid-template-columns: 1fr;
+    gap: 1rem;
     margin-bottom: 1rem;
   }
 
@@ -655,24 +655,24 @@
   .cms-drop-overlay {
     position: absolute;
     inset: 0;
+    z-index: 5;
     display: grid;
     place-items: center;
-    background: var(--primary-container, rgba(103, 80, 164, 0.16));
-    color: var(--on-primary-container, inherit);
     font-weight: 600;
+    color: var(--on-primary-container, inherit);
+    background: var(--primary-container, rgba(103, 80, 164, 0.16));
     border-radius: 0.5rem;
     pointer-events: none;
-    z-index: 5;
   }
 
   .cms-preview {
     display: grid;
-    gap: 0.5rem;
     align-content: start;
+    gap: 0.5rem;
     max-height: 28rem;
     overflow-y: auto;
-    background: var(--surface-container-low, inherit);
     color: var(--on-surface, inherit);
+    background: var(--surface-container-low, inherit);
     border-color: var(--outline-variant, rgba(128, 128, 128, 0.35));
   }
 
@@ -695,10 +695,10 @@
   }
 
   .cms-preview-body :global(pre) {
-    overflow-x: auto;
     padding: 0.75rem;
-    border-radius: 0.5rem;
+    overflow-x: auto;
     background: var(--surface-container-highest, rgba(128, 128, 128, 0.14));
+    border-radius: 0.5rem;
   }
 
   .cms-preview-body :global(img) {
@@ -732,12 +732,12 @@
   }
 
   .cms-local-image-placeholder {
-    height: 96px;
     display: grid;
     place-items: center;
+    height: 96px;
+    font-size: 0.8rem;
     background: var(--surface-variant, rgba(128, 128, 128, 0.15));
     border-radius: 0.35rem;
-    font-size: 0.8rem;
   }
 
   .cms-empty-note {

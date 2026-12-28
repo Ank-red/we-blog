@@ -42,15 +42,15 @@
 
 <style>
   .we-blog-site-footer {
-    border-top: 1px solid var(--we-blog-outline, rgba(128, 128, 128, 0.35));
     margin-top: 2rem;
+    border-top: 1px solid var(--we-blog-outline, rgba(128, 128, 128, 0.35));
   }
 
   .we-blog-footer-inner {
     display: flex;
     flex-wrap: wrap;
-    align-items: center;
     justify-content: space-between;
+    align-items: center;
     gap: 0.75rem 1.25rem;
     max-width: 1080px;
     margin: 0 auto;
@@ -66,8 +66,8 @@
   }
 
   .we-blog-footer-links a {
-    color: inherit;
     text-decoration: none;
+    color: inherit;
   }
 
   .we-blog-footer-links a:hover {

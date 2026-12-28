@@ -1,6 +1,4 @@
-/**
- * GitHub Contents API を介したリポジトリ接続確認および記事 CRUD 操作
- */
+/** GitHub Contents API を介したリポジトリ接続確認および記事 CRUD 操作 */
 import {
   buildArticleFilePath,
   decodeBase64ToUtf8,
@@ -34,9 +32,7 @@ import type {
   WeBlogRepoConfig,
 } from "./types.ts";
 
-/**
- * 記事のスラグまたはフルパスをリポジトリ内パスへ解決する
- */
+/** 記事のスラグまたはフルパスをリポジトリ内パスへ解決する */
 function resolveArticlePath(
   repoConfig: WeBlogRepoConfig,
   slugOrPath: string,
@@ -60,9 +56,7 @@ function resolveArticlePath(
   return buildArticleFilePath(contentDir, cleaned);
 }
 
-/**
- * 対象リポジトリへの接続・認証および書き込み権限を確認する
- */
+/** 対象リポジトリへの接続・認証および書き込み権限を確認する */
 export async function verifyConnectionOp(
   repoConfig: WeBlogRepoConfig,
   token: string,
@@ -138,9 +132,7 @@ export async function verifyConnectionOp(
   }
 }
 
-/**
- * 指定ディレクトリの Markdown 記事一覧を取得する
- */
+/** 指定ディレクトリの Markdown 記事一覧を取得する */
 export async function listArticlesOp(
   repoConfig: WeBlogRepoConfig,
   token: string,
@@ -245,9 +237,7 @@ export async function listArticlesOp(
   }
 }
 
-/**
- * 個別記事の本文・frontmatter・SHA を取得する
- */
+/** 個別記事の本文・frontmatter・SHA を取得する */
 export async function getArticleOp(
   repoConfig: WeBlogRepoConfig,
   token: string,
@@ -323,9 +313,7 @@ export async function getArticleOp(
   }
 }
 
-/**
- * 記事公開対象のリポジトリ内ファイルパスを解決する
- */
+/** 記事公開対象のリポジトリ内ファイルパスを解決する */
 function resolvePublishArticlePath(
   repoConfig: WeBlogRepoConfig,
   input: WeBlogPublishInput,
@@ -349,9 +337,7 @@ function resolvePublishArticlePath(
   return resolveArticlePath(repoConfig, cleanExplicit);
 }
 
-/**
- * 新規作成時に同名ファイルが存在しないか事前確認する
- */
+/** 新規作成時に同名ファイルが存在しないか事前確認する */
 async function checkArticleCreateConflict(context: {
   contentsUrl: string;
   branch?: string;
@@ -408,9 +394,7 @@ async function checkArticleCreateConflict(context: {
   }
 }
 
-/**
- * GitHub Contents API へ記事本文を PUT 送信する
- */
+/** GitHub Contents API へ記事本文を PUT 送信する */
 async function putArticleContent(context: {
   contentsUrl: string;
   branch?: string;
@@ -551,9 +535,7 @@ export async function publishArticleOp(
   });
 }
 
-/**
- * 指定リポジトリの記事ファイルを削除する
- */
+/** 指定リポジトリの記事ファイルを削除する */
 export async function deleteArticleOp(
   repoConfig: WeBlogRepoConfig,
   token: string,

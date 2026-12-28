@@ -142,13 +142,13 @@
 <style>
   .we-blog-article-card {
     display: grid;
-    gap: 0.65rem;
     align-content: start;
-    border-radius: var(--we-blog-radius-card, 0.75rem);
+    gap: 0.65rem;
     background: var(
       --we-blog-surface-variant,
       var(--surface-container, inherit)
     );
+    border-radius: var(--we-blog-radius-card, 0.75rem);
   }
 
   .we-blog-card-cover-link {
@@ -159,8 +159,8 @@
 
   .we-blog-card-cover {
     display: block;
-    width: 100%;
     aspect-ratio: 16 / 9;
+    width: 100%;
     object-fit: cover;
   }
 
@@ -180,13 +180,13 @@
   }
 
   .we-blog-card-title-link {
-    color: inherit;
     text-decoration: none;
+    color: inherit;
   }
 
   .we-blog-card-title-link:hover {
-    color: var(--we-blog-primary, var(--primary, currentColor));
     text-decoration: underline;
+    color: var(--we-blog-primary, var(--primary, currentColor));
   }
 
   .we-blog-card-excerpt {

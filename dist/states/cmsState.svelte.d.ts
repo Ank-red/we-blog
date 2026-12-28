@@ -1,6 +1,5 @@
-/**
- * We-Blog 軽量ブラウザ CMS のリアクティブ状態管理（Svelte 5 Runes）
- */
+import type { CmsSiteThemeChoice, CmsTabId } from "../core/cmsEditorModel.js";
+/** We-Blog 軽量ブラウザ CMS のリアクティブ状態管理（Svelte 5 Runes） */
 import { WeBlogDraftStorage } from "../core/draftStorage.js";
 import { WeBlogGithubClient } from "../core/githubClient.js";
 import type {
@@ -15,11 +14,8 @@ import type {
   WeBlogThemeMode,
   WeBlogThemePreset,
 } from "../core/types.js";
-import type { CmsSiteThemeChoice, CmsTabId } from "../core/cmsEditorModel.js";
 export { type CmsSiteThemeChoice, type CmsTabId };
-/**
- * We-Blog 軽量ブラウザ CMS のリアクティブ状態管理クラス
- */
+/** We-Blog 軽量ブラウザ CMS のリアクティブ状態管理クラス */
 export declare class CmsDashboardState {
   activeTab: CmsTabId;
   token: string;
@@ -115,6 +111,7 @@ export declare class CmsDashboardState {
   private askDiscardConfirm;
   /**
    * 破棄確認ダイアログの選択結果を確定して閉じる。
+   *
    * @param confirmed 破棄して続行する場合は `true`
    */
   resolveDiscardConfirm(confirmed: boolean): void;

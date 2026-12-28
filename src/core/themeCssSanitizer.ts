@@ -13,9 +13,7 @@ export {
   serializeJsonForHtmlScript,
 } from "@ankred/toolkit-dev/sanitizeCss";
 
-/**
- * カスタム CSS（管理画面・公開サイト共通）から危険な構文（外部読み込み・style タグ脱出・スクリプト実行）を除去する
- */
+/** カスタム CSS（管理画面・公開サイト共通）から危険な構文（外部読み込み・style タグ脱出・スクリプト実行）を除去する */
 export function sanitizeCustomCss(rawCss: string | undefined): string {
   if (!rawCss || typeof rawCss !== "string") return "";
   return sanitizeCustomCssCore(rawCss, {

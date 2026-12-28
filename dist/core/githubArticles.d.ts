@@ -8,25 +8,19 @@ import type {
   WeBlogPublishResult,
   WeBlogRepoConfig,
 } from "./types.js";
-/**
- * 対象リポジトリへの接続・認証および書き込み権限を確認する
- */
+/** 対象リポジトリへの接続・認証および書き込み権限を確認する */
 export declare function verifyConnectionOp(
   repoConfig: WeBlogRepoConfig,
   token: string,
   fetchImpl?: FetchLike,
 ): Promise<WeBlogConnectionResult>;
-/**
- * 指定ディレクトリの Markdown 記事一覧を取得する
- */
+/** 指定ディレクトリの Markdown 記事一覧を取得する */
 export declare function listArticlesOp(
   repoConfig: WeBlogRepoConfig,
   token: string,
   fetchImpl?: FetchLike,
 ): Promise<WeBlogListArticlesResult>;
-/**
- * 個別記事の本文・frontmatter・SHA を取得する
- */
+/** 個別記事の本文・frontmatter・SHA を取得する */
 export declare function getArticleOp(
   repoConfig: WeBlogRepoConfig,
   token: string,
@@ -43,9 +37,7 @@ export declare function publishArticleOp(
   input: WeBlogPublishInput,
   fetchImpl?: FetchLike,
 ): Promise<WeBlogPublishResult>;
-/**
- * 指定リポジトリの記事ファイルを削除する
- */
+/** 指定リポジトリの記事ファイルを削除する */
 export declare function deleteArticleOp(
   repoConfig: WeBlogRepoConfig,
   token: string,

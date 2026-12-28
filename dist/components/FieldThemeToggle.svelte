@@ -14,14 +14,19 @@
   let mode = $state("auto");
   let prefersDark = $state(false);
   let initialized = $state(false);
+  function formatThemeModeLabel(current, resolved) {
+    if (current === "auto") {
+      return `自動 (${resolved === "dark" ? "ダーク" : "ライト"})`;
+    }
+    return current === "dark" ? "ダーク" : "ライト";
+  }
+  const NEXT_THEME_MODE = {
+    auto: "light",
+    light: "dark",
+    dark: "auto",
+  };
   const resolvedMode = $derived(resolveThemeMode(mode, prefersDark));
-  const modeLabel = $derived(
-    mode === "auto"
-      ? `自動 (${resolvedMode === "dark" ? "ダーク" : "ライト"})`
-      : mode === "dark"
-        ? "ダーク"
-        : "ライト",
-  );
+  const modeLabel = $derived(formatThemeModeLabel(mode, resolvedMode));
   function applyToTarget(nextMode, resolved) {
     if (typeof globalThis.document === "undefined") return;
     const apply = (el) => {
@@ -57,7 +62,7 @@
     onChange?.(mode, resolved);
   });
   function cycleMode() {
-    const next = mode === "auto" ? "light" : mode === "light" ? "dark" : "auto";
+    const next = NEXT_THEME_MODE[mode];
     mode = next;
     try {
       globalThis.localStorage?.setItem(storageKey, next);
@@ -77,7 +82,7 @@
 
 <style>
   .we-blog-theme-toggle {
-    border-radius: var(--we-blog-radius-button, 9999px);
     white-space: nowrap;
+    border-radius: var(--we-blog-radius-button, 9999px);
   }
 </style>

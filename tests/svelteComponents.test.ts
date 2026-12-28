@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import { plugin } from "bun";
 import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
+import { plugin } from "bun";
 import type { Component } from "svelte";
 import { compile, compileModule } from "svelte/compiler";
 import { render } from "svelte/server";

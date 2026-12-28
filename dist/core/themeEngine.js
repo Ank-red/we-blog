@@ -37,6 +37,44 @@ export function createDefaultSiteThemeConfig() {
     enableMicroformats: true,
   };
 }
+function pickBooleanOr(value, fallback = true) {
+  return typeof value === "boolean" ? value : fallback;
+}
+function normalizeSiteThemeLayout(rawLayout, defaults) {
+  const layout = rawLayout && typeof rawLayout === "object" ? rawLayout : {};
+  const postsPerPageRaw = layout.postsPerPage;
+  const postsPerPage =
+    typeof postsPerPageRaw === "number" && Number.isFinite(postsPerPageRaw)
+      ? Math.min(100, Math.max(1, Math.floor(postsPerPageRaw)))
+      : defaults.postsPerPage;
+  return {
+    showReadingTime: pickBooleanOr(
+      layout.showReadingTime,
+      defaults.showReadingTime,
+    ),
+    showToc: pickBooleanOr(layout.showToc, defaults.showToc),
+    showAuthorCard: pickBooleanOr(
+      layout.showAuthorCard,
+      defaults.showAuthorCard,
+    ),
+    showRelatedArticles: pickBooleanOr(
+      layout.showRelatedArticles,
+      defaults.showRelatedArticles,
+    ),
+    postsPerPage,
+  };
+}
+function resolveEnableMicroformats(raw, fallback = true) {
+  if (typeof raw.enableMicroformats === "boolean") {
+    return raw.enableMicroformats;
+  }
+  const legacy =
+    raw.urara && typeof raw.urara === "object" ? raw.urara : undefined;
+  if (typeof legacy?.enableMicroformats === "boolean") {
+    return legacy.enableMicroformats;
+  }
+  return fallback;
+}
 export function normalizeSiteThemeConfig(raw) {
   const defaults = createDefaultSiteThemeConfig();
   if (!raw || typeof raw !== "object") {
@@ -50,10 +88,6 @@ export function normalizeSiteThemeConfig(raw) {
     raw.mode === "light" || raw.mode === "dark" || raw.mode === "auto"
       ? raw.mode
       : defaults.mode;
-  const allowReaderToggle =
-    typeof raw.allowReaderToggle === "boolean"
-      ? raw.allowReaderToggle
-      : defaults.allowReaderToggle;
   const primaryColor =
     typeof raw.primaryColor === "string" && raw.primaryColor.trim()
       ? normalizeHexColor(raw.primaryColor, DEFAULT_PRIMARY_COLOR)
@@ -62,53 +96,22 @@ export function normalizeSiteThemeConfig(raw) {
     typeof raw.secondaryColor === "string" && raw.secondaryColor.trim()
       ? normalizeHexColor(raw.secondaryColor, DEFAULT_SECONDARY_COLOR)
       : defaults.secondaryColor;
-  const customCss =
-    typeof raw.customCss === "string" ? raw.customCss : defaults.customCss;
-  const rawLayout =
-    raw.layout && typeof raw.layout === "object" ? raw.layout : {};
-  const postsPerPageRaw = rawLayout.postsPerPage;
-  const postsPerPage =
-    typeof postsPerPageRaw === "number" && Number.isFinite(postsPerPageRaw)
-      ? Math.min(100, Math.max(1, Math.floor(postsPerPageRaw)))
-      : defaults.layout.postsPerPage;
-  const layout = {
-    showReadingTime:
-      typeof rawLayout.showReadingTime === "boolean"
-        ? rawLayout.showReadingTime
-        : defaults.layout.showReadingTime,
-    showToc:
-      typeof rawLayout.showToc === "boolean"
-        ? rawLayout.showToc
-        : defaults.layout.showToc,
-    showAuthorCard:
-      typeof rawLayout.showAuthorCard === "boolean"
-        ? rawLayout.showAuthorCard
-        : defaults.layout.showAuthorCard,
-    showRelatedArticles:
-      typeof rawLayout.showRelatedArticles === "boolean"
-        ? rawLayout.showRelatedArticles
-        : defaults.layout.showRelatedArticles,
-    postsPerPage,
-  };
-  const legacy =
-    "urara" in raw && raw.urara && typeof raw.urara === "object"
-      ? raw.urara
-      : undefined;
-  const enableMicroformats =
-    typeof raw.enableMicroformats === "boolean"
-      ? raw.enableMicroformats
-      : typeof legacy?.enableMicroformats === "boolean"
-        ? legacy.enableMicroformats
-        : defaults.enableMicroformats;
   return {
     activeThemeId,
     mode,
-    allowReaderToggle,
+    allowReaderToggle: pickBooleanOr(
+      raw.allowReaderToggle,
+      defaults.allowReaderToggle,
+    ),
     primaryColor,
     secondaryColor,
-    customCss,
-    layout,
-    enableMicroformats,
+    customCss:
+      typeof raw.customCss === "string" ? raw.customCss : defaults.customCss,
+    layout: normalizeSiteThemeLayout(raw.layout, defaults.layout),
+    enableMicroformats: resolveEnableMicroformats(
+      raw,
+      defaults.enableMicroformats,
+    ),
   };
 }
 export function resolveThemeMode(mode, prefersDark) {
@@ -339,13 +342,41 @@ function injectSanitizedCustomCss(docOverride, styleId, rawCss) {
   const sanitized = sanitizeCustomCss(rawCss);
   upsertStyleElement(doc, styleId, sanitized);
 }
+function resolvePrefersDarkOption(prefersDark) {
+  if (prefersDark !== undefined) {
+    return prefersDark;
+  }
+  return typeof globalThis.matchMedia === "function"
+    ? globalThis.matchMedia("(prefers-color-scheme: dark)").matches
+    : false;
+}
+function resolveDocumentOption(docOverride) {
+  if (docOverride !== undefined) {
+    return docOverride;
+  }
+  return typeof globalThis.document !== "undefined"
+    ? globalThis.document
+    : undefined;
+}
+function syncDocumentRootColorClasses(
+  doc,
+  syncBody,
+  resolvedMode,
+  effectiveModeAttr,
+) {
+  if (!doc || syncBody === false) return;
+  for (const target of [doc.body, doc.documentElement]) {
+    if (!target) continue;
+    target.classList.toggle("dark", resolvedMode === "dark");
+    target.classList.toggle("light", resolvedMode === "light");
+    if (effectiveModeAttr !== undefined) {
+      target.dataset.weBlogThemeMode = effectiveModeAttr;
+    }
+  }
+}
 export function applySiteThemeToElement(element, config, options) {
   const normalized = normalizeSiteThemeConfig(config);
-  const prefersDark =
-    options?.prefersDark ??
-    (typeof globalThis.matchMedia === "function"
-      ? globalThis.matchMedia("(prefers-color-scheme: dark)").matches
-      : false);
+  const prefersDark = resolvePrefersDarkOption(options?.prefersDark);
   const effectiveMode = options?.modeOverride ?? normalized.mode;
   const resolvedMode = resolveThemeMode(effectiveMode, prefersDark);
   const styleId = options?.styleElementId ?? DEFAULT_SITE_CUSTOM_CSS_ELEMENT_ID;
@@ -353,23 +384,13 @@ export function applySiteThemeToElement(element, config, options) {
   element.classList.toggle("light", resolvedMode === "light");
   element.dataset.weBlogTheme = normalized.activeThemeId;
   element.dataset.weBlogThemeMode = effectiveMode;
-  const doc =
-    options?.doc ??
-    (typeof globalThis.document !== "undefined"
-      ? globalThis.document
-      : undefined);
-  if (doc && options?.syncBody !== false) {
-    if (doc.body) {
-      doc.body.classList.toggle("dark", resolvedMode === "dark");
-      doc.body.classList.toggle("light", resolvedMode === "light");
-      doc.body.dataset.weBlogThemeMode = effectiveMode;
-    }
-    if (doc.documentElement) {
-      doc.documentElement.classList.toggle("dark", resolvedMode === "dark");
-      doc.documentElement.classList.toggle("light", resolvedMode === "light");
-      doc.documentElement.dataset.weBlogThemeMode = effectiveMode;
-    }
-  }
+  const doc = resolveDocumentOption(options?.doc);
+  syncDocumentRootColorClasses(
+    doc,
+    options?.syncBody,
+    resolvedMode,
+    effectiveMode,
+  );
   const palette = deriveThemePalette(
     normalized.primaryColor,
     resolvedMode,
