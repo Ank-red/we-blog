@@ -28,6 +28,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { verifyDistExportsSync } from "@ankred/toolkit-dev/packageVerify";
 import { compile, compileModule } from "svelte/compiler";
 
 /** `buildWeBlogExports` のオプション */
@@ -451,11 +452,14 @@ export async function buildWeBlogExports(
 
     const emittedFiles = collectAllFilesRecursive(outDir);
     if (shouldFormat && emittedFiles.length > 0) {
-      const fmtProc = Bun.spawnSync(["bun", "fmt", "--", ...emittedFiles], {
-        cwd: outDir,
-        stdout: "pipe",
-        stderr: "pipe",
-      });
+      const fmtProc = Bun.spawnSync(
+        ["bun", "fmt", "--no-script", "--", ...emittedFiles],
+        {
+          cwd: outDir,
+          stdout: "pipe",
+          stderr: "pipe",
+        },
+      );
       if (fmtProc.exitCode !== 0) {
         const stderr = new TextDecoder().decode(fmtProc.stderr).trim();
         throw new Error(
@@ -486,12 +490,23 @@ export async function buildWeBlogExports(
 }
 
 if (import.meta.main) {
+  const checkOnly = process.argv.slice(2).includes("--check");
+  const rootDir = path.resolve(import.meta.dir, "..");
   try {
-    const outputs = await buildWeBlogExports();
-    const count = Object.keys(outputs).length;
-    console.log(
-      `✅ 公開用パッケージ成果物を生成しました (dist/: ${count} ファイル)`,
-    );
+    if (checkOnly) {
+      const expectedFiles = await buildWeBlogExports(rootDir, {
+        write: false,
+        format: true,
+      });
+      verifyDistExportsSync({ rootDir, expectedFiles });
+      console.log("✅ dist/ と src/ の公開成果物は完全に同期しています");
+    } else {
+      const outputs = await buildWeBlogExports(rootDir);
+      const count = Object.keys(outputs).length;
+      console.log(
+        `✅ 公開用パッケージ成果物を生成しました (dist/: ${count} ファイル)`,
+      );
+    }
   } catch (err) {
     console.error(
       `[build:exports][エラー] ${err instanceof Error ? err.message : String(err)}`,

@@ -128,9 +128,20 @@
   function onDraftFieldInput(): void {
     cms.scheduleDraftAutoSave();
   }
+
+  function handleEditorKeydown(event: KeyboardEvent): void {
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") {
+      event.preventDefault();
+      cms.saveDraftNow();
+    }
+  }
 </script>
 
-<article class="border round padding cms-editor-card">
+<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+<article
+  class="border round padding cms-editor-card"
+  onkeydown={handleEditorKeydown}
+>
   <div class="row cms-editor-head">
     <div class="max cms-title-wrap">
       <h6 class="no-margin">
@@ -142,19 +153,12 @@
         {/if}
         読了目安 約 {cms.readingTimeMinutes} 分
         {#if cms.draftSavedAt}
-          · ローカル自動保存: {cms.draftSavedAt.slice(11, 19)}
+          · ローカル自動保存: {cms.draftSavedAt.slice(11, 19)} (Ctrl+S で即時保存)
+        {:else}
+          · 入力内容はブラウザへ自動一時保存されます (Ctrl+S)
         {/if}
       </small>
     </div>
-    <button
-      type="button"
-      class="small border"
-      onclick={() => {
-        cms.saveDraftNow();
-      }}
-    >
-      下書きを一時保存
-    </button>
     <button
       type="button"
       class="small border"
@@ -305,7 +309,7 @@
         bind:checked={cms.draft}
         onchange={onDraftFieldInput}
       />
-      <span>下書き（draft）として保存</span>
+      <span>非公開記事（draft: true）にする</span>
     </label>
     <div class="max"></div>
     <label class="button small border cms-upload-btn">
