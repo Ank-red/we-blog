@@ -1,6 +1,4 @@
-/**
- * CMS エディタ下書きの `localStorage` 自動保存・復元・秘密情報マスク管理
- */
+/** CMS エディタ下書きの `localStorage` 自動保存・復元・秘密情報マスク管理 */
 import { sanitizeSecretFromText } from "./githubClient.ts";
 import type { KeyValueStorage } from "./githubClient.ts";
 import { extractExtraFrontmatter } from "./markdown.ts";
@@ -35,9 +33,7 @@ function safeGetLocalStorage(): KeyValueStorage | null {
   }
 }
 
-/**
- * 下書き入力に保存する価値のある編集内容が含まれているか判定する
- */
+/** 下書き入力に保存する価値のある編集内容が含まれているか判定する */
 export function hasMeaningfulDraftContent(
   draft: Partial<WeBlogCmsDraft> | null | undefined,
 ): boolean {
@@ -69,9 +65,7 @@ export function hasMeaningfulDraftContent(
   return Boolean(slug && slug !== "new-article");
 }
 
-/**
- * 任意の値（文字列・配列・ネストオブジェクト）から PAT / Bearer / Basic トークンおよび秘密キーを再帰的に除去・マスクする
- */
+/** 任意の値（文字列・配列・ネストオブジェクト）から PAT / Bearer / Basic トークンおよび秘密キーを再帰的に除去・マスクする */
 function sanitizeUnknownValue(
   value: unknown,
   activeSecrets?: readonly string[],
@@ -91,9 +85,7 @@ function sanitizeUnknownValue(
   return value;
 }
 
-/**
- * オブジェクトから秘密フィールドとトークン文字列を再帰的に除外・マスクする
- */
+/** オブジェクトから秘密フィールドとトークン文字列を再帰的に除外・マスクする */
 function stripSensitiveKeys(
   raw: Record<string, unknown>,
   activeSecrets?: readonly string[],
@@ -108,9 +100,7 @@ function stripSensitiveKeys(
   return cleaned;
 }
 
-/**
- * 任意入力から PAT を一切含まない安全な `WeBlogCmsDraft` を構築する
- */
+/** 任意入力から PAT を一切含まない安全な `WeBlogCmsDraft` を構築する */
 export function buildSafeCmsDraft(
   input: Omit<WeBlogCmsDraft, "version" | "savedAt"> & { savedAt?: string },
   activeSecrets?: readonly string[],
@@ -199,10 +189,7 @@ function parseStoredCmsDraftJson(raw: string): WeBlogCmsDraft | null {
   return hasMeaningfulDraftContent(restored) ? restored : null;
 }
 
-/**
- * CMS エディタの下書きをブラウザストレージへ保存・復元・破棄するヘルパークラス
- * （PAT は保存対象外とし、誤混入も確実に除外する）
- */
+/** CMS エディタの下書きをブラウザストレージへ保存・復元・破棄するヘルパークラス （PAT は保存対象外とし、誤混入も確実に除外する） */
 export class WeBlogDraftStorage {
   readonly storageKey: string;
   private readonly storageRef: KeyValueStorage | null;

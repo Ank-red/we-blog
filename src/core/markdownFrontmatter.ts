@@ -1,6 +1,4 @@
-/**
- * YAML frontmatter の非破壊パーサおよび Markdown 記事入出力ユーティリティ
- */
+/** YAML frontmatter の非破壊パーサおよび Markdown 記事入出力ユーティリティ */
 import {
   buildArticleMarkdown,
   escapeYamlString,
@@ -16,9 +14,7 @@ export {
   WE_BLOG_STANDARD_FRONTMATTER_KEYS,
 };
 
-/**
- * 記事データから標準スキーマ外の未知 frontmatter フィールドを抽出する
- */
+/** 記事データから標準スキーマ外の未知 frontmatter フィールドを抽出する */
 export function extractExtraFrontmatter(
   data: WeBlogArticleData,
 ): Record<string, unknown> {
@@ -30,9 +26,7 @@ export function extractExtraFrontmatter(
   return extra;
 }
 
-/**
- * `structuredClone` が使えない値でも安全にディープコピーする
- */
+/** `structuredClone` が使えない値でも安全にディープコピーする */
 function structuredCloneSafe<T>(value: T): T {
   if (value === null || typeof value !== "object") return value;
   if (value instanceof Date) return new Date(value.getTime()) as T;
@@ -48,9 +42,7 @@ function structuredCloneSafe<T>(value: T): T {
   return copied as T;
 }
 
-/**
- * YAML ダブルクォート内のエスケープシーケンスを復元する
- */
+/** YAML ダブルクォート内のエスケープシーケンスを復元する */
 export function unescapeYamlString(value: string): string {
   let result = "";
   for (let i = 0; i < value.length; i += 1) {
@@ -86,9 +78,7 @@ export function unescapeYamlString(value: string): string {
   return result;
 }
 
-/**
- * クォート外の YAML 行末コメント（空白 + `#...`）を除去する
- */
+/** クォート外の YAML 行末コメント（空白 + `#...`）を除去する */
 function stripInlineYamlComment(raw: string): string {
   let quote: '"' | "'" | null = null;
   let escaped = false;
@@ -124,9 +114,7 @@ function stripInlineYamlComment(raw: string): string {
   return raw;
 }
 
-/**
- * YAML の単一スカラー値を型付きでパースする
- */
+/** YAML の単一スカラー値を型付きでパースする */
 function parseYamlScalar(raw: string): string | number | boolean | null {
   const trimmed = stripInlineYamlComment(raw).trim();
   if (trimmed.length >= 2 && trimmed.startsWith('"') && trimmed.endsWith('"')) {
@@ -173,9 +161,7 @@ function adjustFlowNestingDepth(
   return { matched: false, bracketDepth, braceDepth };
 }
 
-/**
- * クォート・ネスト括弧を考慮してトップレベルのカンマ区切り要素を分割する
- */
+/** クォート・ネスト括弧を考慮してトップレベルのカンマ区切り要素を分割する */
 function splitFlowItems(inner: string): string[] {
   const items: string[] = [];
   let current = "";
@@ -232,9 +218,7 @@ function splitFlowItems(inner: string): string[] {
   return items;
 }
 
-/**
- * YAML のインライン値（スカラー / フロー配列 / フローオブジェクト）をパースする
- */
+/** YAML のインライン値（スカラー / フロー配列 / フローオブジェクト）をパースする */
 function parseInlineYamlValue(raw: string): unknown {
   const cleaned = stripInlineYamlComment(raw).trim();
   if (cleaned.startsWith("[") && cleaned.endsWith("]")) {
@@ -261,9 +245,7 @@ function parseInlineYamlValue(raw: string): unknown {
   return parseYamlScalar(cleaned);
 }
 
-/**
- * YAML 行（クォート付きキー考慮）から `key: value` のコロン位置を探す
- */
+/** YAML 行（クォート付きキー考慮）から `key: value` のコロン位置を探す */
 function findYamlKeyColonIndex(line: string): number {
   let quote: '"' | "'" | null = null;
   let escaped = false;
@@ -301,17 +283,13 @@ function findYamlKeyColonIndex(line: string): number {
   return -1;
 }
 
-/**
- * 行の先頭スペース数を取得する
- */
+/** 行の先頭スペース数を取得する */
 function countIndent(line: string): number {
   const match = /^ */.exec(line);
   return match ? match[0].length : 0;
 }
 
-/**
- * 現在行以降の次の非空・非コメント行のインデックスを探す
- */
+/** 現在行以降の次の非空・非コメント行のインデックスを探す */
 function findNextContentLine(
   lines: readonly string[],
   startIndex: number,
@@ -324,9 +302,7 @@ function findNextContentLine(
   return -1;
 }
 
-/**
- * ブロックスカラー（`|`, `|-`, `>`, `>-`）を読み取る
- */
+/** ブロックスカラー（`|`, `|-`, `>`, `>-`）を読み取る */
 function parseBlockScalar(
   lines: readonly string[],
   startIndex: number,
@@ -368,9 +344,7 @@ function parseBlockScalar(
   };
 }
 
-/**
- * インデント基準の YAML ブロック配列をパースする
- */
+/** インデント基準の YAML ブロック配列をパースする */
 function parseYamlSequenceBlock(
   lines: readonly string[],
   startIndex: number,
@@ -441,9 +415,7 @@ function parseYamlSequenceBlock(
   return { value: items, nextIndex: i };
 }
 
-/**
- * インデント基準の YAML マッピングブロックをパースする
- */
+/** インデント基準の YAML マッピングブロックをパースする */
 function parseYamlMappingBlock(
   lines: readonly string[],
   startIndex: number,
@@ -526,10 +498,7 @@ function parseYamlMappingBlock(
   return { value: result, nextIndex: i };
 }
 
-/**
-/**
- * frontmatter 値を YAML 文字列比較用にテキスト化する
- */
+/** /** frontmatter 値を YAML 文字列比較用にテキスト化する */
 function stringifyFrontmatterScalar(value: unknown): string {
   if (typeof value === "string") return value;
   if (typeof value === "number" || typeof value === "boolean") {
@@ -538,9 +507,7 @@ function stringifyFrontmatterScalar(value: unknown): string {
   return value === null || value === undefined ? "" : JSON.stringify(value);
 }
 
-/**
- * frontmatter 付き Markdown 記事文字列をパースし、メタデータと本文に分離する
- */
+/** Frontmatter 付き Markdown 記事文字列をパースし、メタデータと本文に分離する */
 export function parseArticleMarkdown(raw: string): WeBlogParsedArticle {
   const normalized = raw.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
   const lines = normalized.split("\n");
@@ -601,8 +568,8 @@ export function parseArticleMarkdown(raw: string): WeBlogParsedArticle {
 }
 
 /**
- * 先頭ブロックが正当な YAML フロントマターの場合のみ剥離した本文を返す
- * （既にフロントマター除去済みの本文が水平線 `---` で始まる場合の二重剥離を防止する）
+ * 先頭ブロックが正当な YAML フロントマターの場合のみ剥離した本文を返す （既にフロントマター除去済みの本文が水平線 `---`
+ * で始まる場合の二重剥離を防止する）
  */
 export function stripLeadingFrontmatterIfValid(markdown: string): string {
   const normalized = markdown.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");

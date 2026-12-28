@@ -1,10 +1,6 @@
-/**
- * GitHub API 連携用の Base64 変換・秘密情報マスク・パス検証ユーティリティ
- */
+/** GitHub API 連携用の Base64 変換・秘密情報マスク・パス検証ユーティリティ */
 
-/**
- * バイト列を Base64 文字列へエンコードする
- */
+/** バイト列を Base64 文字列へエンコードする */
 export function encodeBytesToBase64(bytes: Uint8Array): string {
   const chunkSize = 0x8000;
   let binary = "";
@@ -17,17 +13,13 @@ export function encodeBytesToBase64(bytes: Uint8Array): string {
   return btoa(binary);
 }
 
-/**
- * UTF-8 文字列（日本語を含む）を安全に Base64 エンコードする
- */
+/** UTF-8 文字列（日本語を含む）を安全に Base64 エンコードする */
 export function encodeUtf8ToBase64(text: string): string {
   const bytes = new TextEncoder().encode(text);
   return encodeBytesToBase64(bytes);
 }
 
-/**
- * Base64 文字列（改行・空白を含む GitHub API レスポンス対応）を UTF-8 文字列へデコードする
- */
+/** Base64 文字列（改行・空白を含む GitHub API レスポンス対応）を UTF-8 文字列へデコードする */
 export function decodeBase64ToUtf8(base64: string): string {
   const cleaned = base64.replace(/\s+/g, "");
   if (!cleaned) return "";
@@ -39,9 +31,7 @@ export function decodeBase64ToUtf8(base64: string): string {
   return new TextDecoder("utf-8").decode(bytes);
 }
 
-/**
- * リポジトリ内パスをスラッシュ区切りのセグメント単位で URL エンコードする
- */
+/** リポジトリ内パスをスラッシュ区切りのセグメント単位で URL エンコードする */
 export function encodeGitHubPath(path: string): string {
   return path
     .replace(/\\/g, "/")
@@ -52,9 +42,7 @@ export function encodeGitHubPath(path: string): string {
     .join("/");
 }
 
-/**
- * エラーメッセージやログ出力から GitHub PAT・Bearer トークン等の秘密情報を `[REDACTED]` へ完全マスクする
- */
+/** エラーメッセージやログ出力から GitHub PAT・Bearer トークン等の秘密情報を `[REDACTED]` へ完全マスクする */
 export function sanitizeSecretFromText(
   text: string,
   extraSecrets?: readonly string[],
@@ -148,9 +136,7 @@ export function isValidGitBranchName(branch: string): boolean {
   );
 }
 
-/**
- * URL エンコードされた隠蔽文字列も含めて危険なパス文字・トラバーサルを検出する
- */
+/** URL エンコードされた隠蔽文字列も含めて危険なパス文字・トラバーサルを検出する */
 function hasPathTraversalPattern(raw: string): boolean {
   if (/[\u0000-\u001f\u007f]/.test(raw)) return true;
   if (/^[A-Za-z]:/.test(raw.trim())) return true;
@@ -168,9 +154,7 @@ function hasPathTraversalPattern(raw: string): boolean {
   return false;
 }
 
-/**
- * パス文字列を正規化しパストラバーサルを検証する
- */
+/** パス文字列を正規化しパストラバーサルを検証する */
 export function sanitizePathSegment(raw: string, errorMessage: string): string {
   if (hasPathTraversalPattern(raw)) {
     throw new Error(errorMessage);
@@ -189,9 +173,7 @@ export function sanitizePathSegment(raw: string, errorMessage: string): string {
   return normalized;
 }
 
-/**
- * ディレクトリパスを正規化しパストラバーサルを検証する（空文字はルートとして許容）
- */
+/** ディレクトリパスを正規化しパストラバーサルを検証する（空文字はルートとして許容） */
 export function sanitizeDirectoryPath(
   rawDir: string | undefined,
   fallback: string,
@@ -232,9 +214,7 @@ export function sanitizeSiteThemePath(rawPath: string): string {
   return clean;
 }
 
-/**
- * 記事スラグと格納ディレクトリからパストラバーサルを除外した安全な保存パスを構築する
- */
+/** 記事スラグと格納ディレクトリからパストラバーサルを除外した安全な保存パスを構築する */
 export function buildArticleFilePath(contentDir: string, slug: string): string {
   const cleanDir = sanitizeDirectoryPath(
     contentDir,
@@ -251,9 +231,7 @@ export function buildArticleFilePath(contentDir: string, slug: string): string {
   return cleanDir ? `${cleanDir}/${fileName}` : fileName;
 }
 
-/**
- * 画像ファイル名と格納ディレクトリから安全なアセット保存パスを構築する
- */
+/** 画像ファイル名と格納ディレクトリから安全なアセット保存パスを構築する */
 export function buildAssetFilePath(mediaDir: string, fileName: string): string {
   const cleanDir = sanitizeDirectoryPath(
     mediaDir,
@@ -267,9 +245,7 @@ export function buildAssetFilePath(mediaDir: string, fileName: string): string {
   return cleanDir ? `${cleanDir}/${cleanFileName}` : cleanFileName;
 }
 
-/**
- * `mediaPublicPath` プレフィックスを正規化しパストラバーサル・危険スキームを拒否する
- */
+/** `mediaPublicPath` プレフィックスを正規化しパストラバーサル・危険スキームを拒否する */
 export function normalizeMediaPublicPath(
   rawPublicPath: string,
   errorMessage = "有効な公開メディアパス（mediaPublicPath）を指定してください",
@@ -294,9 +270,7 @@ export function normalizeMediaPublicPath(
   return `/${cleanRelative}`;
 }
 
-/**
- * アセットのリポジトリパスと `mediaPublicPath` から Markdown 埋め込み用パスを導出する
- */
+/** アセットのリポジトリパスと `mediaPublicPath` から Markdown 埋め込み用パスを導出する */
 export function buildMediaPublicPath(
   repoPath: string,
   mediaPublicPath?: string,
@@ -317,9 +291,7 @@ export function buildMediaPublicPath(
   return `/${normalized}`;
 }
 
-/**
- * ファイル名から拡張子を除去したスラグを抽出する
- */
+/** ファイル名から拡張子を除去したスラグを抽出する */
 export function stripMarkdownExtension(fileName: string): string {
   return fileName.replace(/\.(md|mdx)$/i, "");
 }

@@ -1,10 +1,6 @@
-/**
- * URL / HTML サニタイザおよび XSS 安全な Markdown プレビューレンダラ
- */
+/** URL / HTML サニタイザおよび XSS 安全な Markdown プレビューレンダラ */
 
-/**
- * HTML 特殊文字をエスケープする
- */
+/** HTML 特殊文字をエスケープする */
 function escapeHtml(text: string): string {
   return text
     .replace(/&/g, "&amp;")
@@ -25,8 +21,8 @@ function isSafeLocalPreviewAssetUrl(url: string): boolean {
 }
 
 /**
- * XSS 防止のため安全なリンク URL スキームのみを許可する
- * （プロトコル相対 URL `//evil.com`・バックスラッシュ・`javascript:`・`vbscript:`・`data:` はすべて遮断）
+ * XSS 防止のため安全なリンク URL スキームのみを許可する （プロトコル相対 URL
+ * `//evil.com`・バックスラッシュ・`javascript:`・`vbscript:`・`data:` はすべて遮断）
  */
 export function sanitizeHrefUrl(
   rawUrl: string | undefined,
@@ -88,8 +84,8 @@ export function sanitizeImageUrl(rawUrl: string | undefined): string | null {
 }
 
 /**
- * XSS 防止のため安全な URL スキームのみを許可する
- * （プロトコル相対 URL `//evil.com`、`javascript:`、`vbscript:`、`data:` はすべて遮断）
+ * XSS 防止のため安全な URL スキームのみを許可する （プロトコル相対 URL
+ * `//evil.com`、`javascript:`、`vbscript:`、`data:` はすべて遮断）
  */
 export function sanitizePreviewUrl(rawUrl: string): string | null {
   return sanitizeHrefUrl(rawUrl, { allowMailto: true });
@@ -482,9 +478,7 @@ function findHtmlTagCloseIndex(working: string, startAfterLt: number): number {
   return -1;
 }
 
-/**
- * 外部から渡された記事本文 HTML（`bodyHtml` 等）から危険タグ・イベント属性・危険スキームを完全除去する
- */
+/** 外部から渡された記事本文 HTML（`bodyHtml` 等）から危険タグ・イベント属性・危険スキームを完全除去する */
 export function sanitizeArticleHtml(rawHtml: string | undefined): string {
   if (!rawHtml || typeof rawHtml !== "string") return "";
 
@@ -564,9 +558,7 @@ function applyInlineEmphasis(text: string): string {
   return formatted;
 }
 
-/**
- * 1 行分のインライン Markdown を XSS 安全な HTML へ変換する
- */
+/** 1 行分のインライン Markdown を XSS 安全な HTML へ変換する */
 function renderInlineMarkdown(
   raw: string,
   options?: RenderPreviewOptions,
@@ -677,10 +669,7 @@ function consumeFencedCodeLines(
   };
 }
 
-/**
- * CMS プレビュー用の軽量かつ XSS 安全な Markdown → HTML 変換を行う
- * （生 HTML はエスケープし、許可タグのみを構築する）
- */
+/** CMS プレビュー用の軽量かつ XSS 安全な Markdown → HTML 変換を行う （生 HTML はエスケープし、許可タグのみを構築する） */
 export function renderSafeMarkdownPreview(
   markdown: string,
   options?: RenderPreviewOptions,

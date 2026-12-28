@@ -1,8 +1,8 @@
-import { sanitizeSecretFromText } from "./githubClient.js";
 import {
   createLocalDraftImage,
   readValidatedImageFile,
 } from "./cmsEditorModel.js";
+import { sanitizeSecretFromText } from "./githubClient.js";
 export async function fetchSiteThemeConfigAction(state, deps) {
   if (!state.isSaved || !state.hasRepoConfig) {
     deps.setSiteThemeStatus(

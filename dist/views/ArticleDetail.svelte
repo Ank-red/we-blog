@@ -254,16 +254,16 @@
   }
 
   .we-blog-article-body {
-    line-height: 1.8;
     min-width: 0;
+    line-height: 1.8;
   }
 
   .we-blog-article-body :global(pre) {
-    overflow-x: auto;
     padding: 0.85rem 1rem;
-    border-radius: 0.5rem;
-    background: var(--we-blog-surface-variant, rgba(128, 128, 128, 0.14));
+    overflow-x: auto;
     font-family: var(--we-blog-font-mono, monospace);
+    background: var(--we-blog-surface-variant, rgba(128, 128, 128, 0.14));
+    border-radius: 0.5rem;
   }
 
   .we-blog-article-body :global(img) {

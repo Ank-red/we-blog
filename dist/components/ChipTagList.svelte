@@ -87,9 +87,9 @@
   }
 
   .we-blog-tag-label {
+    margin-right: 0.25rem;
     font-size: 0.85rem;
     opacity: 0.78;
-    margin-right: 0.25rem;
   }
 
   .we-blog-tag-chip {
@@ -98,7 +98,7 @@
   }
 
   .we-blog-tag-count {
-    opacity: 0.75;
     margin-left: 0.25rem;
+    opacity: 0.75;
   }
 </style>

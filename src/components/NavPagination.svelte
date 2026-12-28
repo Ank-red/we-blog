@@ -143,8 +143,8 @@
   }
 
   .we-blog-page-btn {
-    border-radius: var(--we-blog-radius-button, 9999px);
     text-decoration: none;
+    border-radius: var(--we-blog-radius-button, 9999px);
   }
 
   .we-blog-page-btn.is-disabled {

@@ -1,6 +1,4 @@
-/**
- * GitHub Contents API の HTTP 通信・エラー整形・Web Storage 安全アクセスヘルパー
- */
+/** GitHub Contents API の HTTP 通信・エラー整形・Web Storage 安全アクセスヘルパー */
 import {
   isValidGitBranchName,
   isValidGitHubOwner,
@@ -9,7 +7,7 @@ import {
 } from "./githubBase64.ts";
 import type { WeBlogRepoConfig } from "./types.ts";
 
-/** fetch 互換の関数型（標準 fetch およびテスト用モック対応） */
+/** Fetch 互換の関数型（標準 fetch およびテスト用モック対応） */
 export type FetchLike = (
   input: string | URL | Request,
   init?: RequestInit,
@@ -112,9 +110,7 @@ export function safeStorageRemove(
   }
 }
 
-/**
- * GitHub API リクエスト用の共通ヘッダーを構築する
- */
+/** GitHub API リクエスト用の共通ヘッダーを構築する */
 export function buildAuthHeaders(
   cleanToken: string,
   hasJsonBody = false,
@@ -129,9 +125,7 @@ export function buildAuthHeaders(
   return headers;
 }
 
-/**
- * GitHub API エラーレスポンスから PAT をマスクした安全なエラーメッセージを取り出す
- */
+/** GitHub API エラーレスポンスから PAT をマスクした安全なエラーメッセージを取り出す */
 export async function readGitHubErrorMessage(
   response: Response,
   extraSecrets?: readonly string[],
@@ -154,9 +148,7 @@ export async function readGitHubErrorMessage(
   return sanitizeSecretFromText(fallback, extraSecrets);
 }
 
-/**
- * 例外オブジェクトから PAT をマスクした安全なエラー文字列を生成する
- */
+/** 例外オブジェクトから PAT をマスクした安全なエラー文字列を生成する */
 export function formatSafeErrorMessage(
   err: unknown,
   extraSecrets?: readonly string[],
@@ -165,9 +157,7 @@ export function formatSafeErrorMessage(
   return sanitizeSecretFromText(raw, extraSecrets);
 }
 
-/**
- * 共通の owner / repo / branch / token バリデーション
- */
+/** 共通の owner / repo / branch / token バリデーション */
 export function validateGitHubCredentials(
   repoConfig: WeBlogRepoConfig,
   token: string,

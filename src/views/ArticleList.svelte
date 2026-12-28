@@ -51,7 +51,7 @@
 
   .we-blog-article-empty {
     text-align: center;
-    opacity: 0.8;
     border-radius: var(--we-blog-radius-card, 0.75rem);
+    opacity: 0.8;
   }
 </style>

@@ -1,6 +1,4 @@
-/**
- * 記事の公開判定・一覧絞り込み・ページネーション・検索インデックス生成ロジック
- */
+/** 記事の公開判定・一覧絞り込み・ページネーション・検索インデックス生成ロジック */
 import { estimateReadingTimeMinutes, extractExcerpt } from "./markdown.ts";
 import type {
   WeBlogAdjacentArticles,
@@ -12,18 +10,14 @@ import type {
   WeBlogTagCount,
 } from "./types.ts";
 
-/**
- * 記事の日付値を Unix ミリ秒へ変換する（不正・未設定時は 0）
- */
+/** 記事の日付値を Unix ミリ秒へ変換する（不正・未設定時は 0） */
 export function toArticleTimestamp(value: string | Date | undefined): number {
   if (!value) return 0;
   const ms = value instanceof Date ? value.getTime() : Date.parse(value);
   return Number.isFinite(ms) ? ms : 0;
 }
 
-/**
- * 記事の日付値を YYYY-MM-DD 形式の文字列へ正規化する
- */
+/** 記事の日付値を YYYY-MM-DD 形式の文字列へ正規化する */
 export function formatArticleDate(value: string | Date | undefined): string {
   if (!value) return "";
   if (value instanceof Date) {
@@ -34,9 +28,7 @@ export function formatArticleDate(value: string | Date | undefined): string {
   return value.trim();
 }
 
-/**
- * 記事配列からタグ一覧を正規化して取得する
- */
+/** 記事配列からタグ一覧を正規化して取得する */
 function extractNormalizedTags(entry: WeBlogArticleEntry): string[] {
   const rawTags = entry.data.tags;
   if (!Array.isArray(rawTags)) return [];
@@ -51,12 +43,10 @@ function extractNormalizedTags(entry: WeBlogArticleEntry): string[] {
   return result;
 }
 
-/** frontmatter の `flags` で非公開・下書きとして扱う値の一覧 */
+/** Frontmatter の `flags` で非公開・下書きとして扱う値の一覧 */
 const UNPUBLISHED_FLAGS = new Set(["unlisted", "draft", "hidden"]);
 
-/**
- * 記事が下書き（公開ビルド除外対象）かを判定する
- */
+/** 記事が下書き（公開ビルド除外対象）かを判定する */
 export function isDraftArticle(entry: WeBlogArticleEntry): boolean {
   const rawDraft: unknown = entry.data.draft;
   if (rawDraft === true) return true;
@@ -74,9 +64,7 @@ export function isDraftArticle(entry: WeBlogArticleEntry): boolean {
   return false;
 }
 
-/**
- * 下書き除外と公開日降順ソートを適用した記事一覧を返す
- */
+/** 下書き除外と公開日降順ソートを適用した記事一覧を返す */
 export function filterAndSortArticles(
   articles: readonly WeBlogArticleEntry[],
   options?: WeBlogArticleListOptions,
@@ -94,9 +82,7 @@ export function filterAndSortArticles(
   });
 }
 
-/**
- * 記事一覧から全タグと記事件数を集計し、件数降順・タグ名昇順で返す
- */
+/** 記事一覧から全タグと記事件数を集計し、件数降順・タグ名昇順で返す */
 export function getAllTags(
   articles: readonly WeBlogArticleEntry[],
   options?: WeBlogArticleListOptions,
@@ -118,9 +104,7 @@ export function getAllTags(
     });
 }
 
-/**
- * 指定タグを持つ記事を日付降順で抽出する
- */
+/** 指定タグを持つ記事を日付降順で抽出する */
 export function getArticlesByTag(
   articles: readonly WeBlogArticleEntry[],
   tag: string,
@@ -134,9 +118,7 @@ export function getArticlesByTag(
   );
 }
 
-/**
- * 記事一覧から全カテゴリと記事件数を集計し、件数降順・カテゴリ名昇順で返す
- */
+/** 記事一覧から全カテゴリと記事件数を集計し、件数降順・カテゴリ名昇順で返す */
 export function getAllCategories(
   articles: readonly WeBlogArticleEntry[],
   options?: WeBlogArticleListOptions,
@@ -159,9 +141,7 @@ export function getAllCategories(
     });
 }
 
-/**
- * 指定カテゴリに属する記事を日付降順で抽出する
- */
+/** 指定カテゴリに属する記事を日付降順で抽出する */
 export function getArticlesByCategory(
   articles: readonly WeBlogArticleEntry[],
   category: string,
@@ -177,9 +157,7 @@ export function getArticlesByCategory(
   });
 }
 
-/**
- * 配列を指定件数・ページ番号でページネーション分割する
- */
+/** 配列を指定件数・ページ番号でページネーション分割する */
 export function paginateArticles<T = WeBlogArticleEntry>(
   articles: readonly T[],
   pageSize: number,
@@ -211,9 +189,7 @@ export function paginateArticles<T = WeBlogArticleEntry>(
 export type WeBlogPaginationItem =
   { type: "page"; page: number } | { type: "ellipsis"; id: "left" | "right" };
 
-/**
- * 大量ページ時に先頭・末尾・現在ページ周辺を残し、2 ページ以上の区間を省略記号（`...`）へ集約する
- */
+/** 大量ページ時に先頭・末尾・現在ページ周辺を残し、2 ページ以上の区間を省略記号（`...`）へ集約する */
 export function buildPaginationItems(
   currentPage: number,
   totalPages: number,
@@ -278,10 +254,7 @@ export function buildPaginationItems(
   return items;
 }
 
-/**
- * 指定スラグの前後記事を取得する
- * （`prev` は 1 つ古い記事、`next` は 1 つ新しい記事、既定で `draft: true` 除外済み）
- */
+/** 指定スラグの前後記事を取得する （`prev` は 1 つ古い記事、`next` は 1 つ新しい記事、既定で `draft: true` 除外済み） */
 export function getAdjacentArticles(
   articles: readonly WeBlogArticleEntry[],
   slug: string,
@@ -298,9 +271,7 @@ export function getAdjacentArticles(
   };
 }
 
-/**
- * 指定スラグの前後記事を取得する（`getAdjacentArticles` の別名）
- */
+/** 指定スラグの前後記事を取得する（`getAdjacentArticles` の別名） */
 export function getAdjacentPosts(
   articles: readonly WeBlogArticleEntry[],
   slug: string,
@@ -309,9 +280,7 @@ export function getAdjacentPosts(
   return getAdjacentArticles(articles, slug, options);
 }
 
-/**
- * タグとカテゴリの類似度に基づいて関連記事を抽出する
- */
+/** タグとカテゴリの類似度に基づいて関連記事を抽出する */
 export function getRelatedArticles(
   articles: readonly WeBlogArticleEntry[],
   targetSlug: string,
@@ -364,9 +333,7 @@ export function getRelatedArticles(
   return scored.slice(0, limit).map((item) => item.entry);
 }
 
-/**
- * 記事配列からクライアント側軽量検索用のインデックスを構築する
- */
+/** 記事配列からクライアント側軽量検索用のインデックスを構築する */
 export function buildSearchIndex(
   articles: readonly WeBlogArticleEntry[],
   options?: WeBlogArticleListOptions,
@@ -409,9 +376,7 @@ export function buildSearchIndex(
   });
 }
 
-/**
- * 検索インデックスからクエリ（空白区切り AND 検索）および任意タグで記事を絞り込む
- */
+/** 検索インデックスからクエリ（空白区切り AND 検索）および任意タグで記事を絞り込む */
 export function searchArticles(
   index: readonly WeBlogSearchIndexItem[],
   query: string,

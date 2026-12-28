@@ -1,6 +1,4 @@
-/**
- * `@ankred/we-blog/core` 純粋 TypeScript コア API のバレルエクスポート
- */
+/** `@ankred/we-blog/core` 純粋 TypeScript コア API のバレルエクスポート */
 export {
   buildPaginationItems,
   buildSearchIndex,

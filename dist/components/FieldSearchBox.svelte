@@ -106,8 +106,8 @@
   }
 
   .we-blog-search-field {
-    margin: 0;
     min-width: min(100%, 220px);
+    margin: 0;
   }
 
   .we-blog-search-clear {
@@ -132,12 +132,12 @@
   .we-blog-search-link {
     display: grid;
     gap: 0.2rem;
-    color: inherit;
     text-decoration: none;
+    color: inherit;
   }
 
   .we-blog-search-link:hover strong {
-    color: var(--we-blog-primary, var(--primary, currentColor));
     text-decoration: underline;
+    color: var(--we-blog-primary, var(--primary, currentColor));
   }
 </style>

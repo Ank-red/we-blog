@@ -1,6 +1,4 @@
-/**
- * 内蔵デフォルト閲覧テーマ（BeerCSS Default）のコンポーネント束と登録ヘルパー
- */
+/** 内蔵デフォルト閲覧テーマ（BeerCSS Default）のコンポーネント束と登録ヘルパー */
 import ArticleCard from "./components/CardArticle.svelte";
 import { WeBlogThemeRegistry } from "./core/themeRegistry.js";
 import type {
@@ -50,9 +48,7 @@ export declare const DEFAULT_THEME_ID = "beercss-default";
 export declare const defaultBeerCssSlots: WeBlogThemeSlots;
 /** `@ankred/we-blog` 内蔵デフォルトテーマパッケージ（親テーマ） */
 export declare const defaultBeerCssTheme: WeBlogCompleteThemePackage;
-/**
- * 内蔵デフォルトテーマ（`beercss-default`）を登録済みの新規テーマレジストリを生成する
- */
+/** 内蔵デフォルトテーマ（`beercss-default`）を登録済みの新規テーマレジストリを生成する */
 export declare function createDefaultThemeRegistry(): WeBlogThemeRegistry;
 /** 既定の共有テーマレジストリ */
 export declare const defaultThemeRegistry: WeBlogThemeRegistry;

@@ -1,19 +1,32 @@
 {
   "name": "@ankred/we-blog",
-  "appTitle": "We-Blog",
-  "private": true,
-  "publishConfig": {
-    "access": "public"
-  },
   "version": "1.0.0-pre.7",
-  "type": "module",
+  "private": true,
   "description": "Astro + Svelte 5 製の汎用静的ブログライブラリ＋軽量ブラウザ CMS",
-  "sideEffects": false,
+  "homepage": "https://github.com/Ank-red/we-blog",
+  "bugs": {
+    "url": "https://github.com/Ank-red/we-blog/issues"
+  },
+  "license": "GPL-3.0-only",
+  "author": {
+    "name": "ANKRED",
+    "url": "https://ank.red",
+    "social": {
+      "x": "https://x.com/_ankred",
+      "misskey": "https://misskey.io/@Ankred"
+    }
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Ank-red/we-blog.git"
+  },
   "files": [
     "dist",
     "LICENSE",
     "README.md"
   ],
+  "type": "module",
+  "sideEffects": false,
   "main": "./dist/index.js",
   "module": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -70,23 +83,9 @@
       "default": "./dist/core/themeRegistry.js"
     }
   },
-  "author": {
-    "name": "ANKRED",
-    "url": "https://ank.red",
-    "social": {
-      "x": "https://x.com/_ankred",
-      "misskey": "https://misskey.io/@Ankred"
-    }
+  "publishConfig": {
+    "access": "public"
   },
-  "homepage": "https://github.com/Ank-red/we-blog",
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/Ank-red/we-blog.git"
-  },
-  "bugs": {
-    "url": "https://github.com/Ank-red/we-blog/issues"
-  },
-  "license": "GPL-3.0-only",
   "scripts": {
     "dev": "bun --bun astro dev",
     "build": "bun --bun astro build",
@@ -98,14 +97,6 @@
     "test": "bun test",
     "changelog": "ank-changelog",
     "release": "ank-release"
-  },
-  "toolkitDev": {
-    "release": {
-      "changelogFile": "README/CHANGELOG.md"
-    },
-    "releaseNotes": {
-      "intro": "We-Blog の最新リリースです。"
-    }
   },
   "dependencies": {
     "beercss": "^5.0.4"
@@ -119,9 +110,18 @@
     "typescript": "^6.0.3"
   },
   "peerDependencies": {
-    "typescript": "^6.0.3",
     "@astrojs/svelte": "^9.1.6",
     "astro": "^7.5.3",
-    "svelte": "^5.61.1"
+    "svelte": "^5.61.1",
+    "typescript": "^6.0.3"
+  },
+  "appTitle": "We-Blog",
+  "toolkitDev": {
+    "release": {
+      "changelogFile": "README/CHANGELOG.md"
+    },
+    "releaseNotes": {
+      "intro": "We-Blog の最新リリースです。"
+    }
   }
 }

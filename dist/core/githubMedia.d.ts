@@ -20,9 +20,7 @@ export interface UploadImageOpOptions extends WeBlogUploadImageOptions {
   };
   fetchImpl?: FetchLike;
 }
-/**
- * 画像バイナリを Base64 エンコードしてリポジトリの `mediaDir` へアップロードする
- */
+/** 画像バイナリを Base64 エンコードしてリポジトリの `mediaDir` へアップロードする */
 export declare function uploadImageOp(
   repoConfig: WeBlogRepoConfig,
   token: string,
@@ -33,8 +31,8 @@ export declare function uploadImageOp(
   options?: UploadImageOpOptions,
 ): Promise<WeBlogUploadImageResult>;
 /**
- * リポジトリ内の公開サイトテーマ設定 JSON（既定 `content/site-theme.json`）を取得する
- * （404 の場合は未作成状態として既定値を返す）
+ * リポジトリ内の公開サイトテーマ設定 JSON（既定 `content/site-theme.json`）を取得する （404
+ * の場合は未作成状態として既定値を返す）
  */
 export declare function getSiteThemeConfigOp(
   repoConfig: WeBlogRepoConfig,
@@ -42,9 +40,7 @@ export declare function getSiteThemeConfigOp(
   path?: string,
   fetchImpl?: FetchLike,
 ): Promise<WeBlogGetSiteThemeResult>;
-/**
- * 公開サイトテーマ設定 JSON（既定 `content/site-theme.json`）をリポジトリへ作成または上書き更新する
- */
+/** 公開サイトテーマ設定 JSON（既定 `content/site-theme.json`）をリポジトリへ作成または上書き更新する */
 export declare function saveSiteThemeConfigOp(
   repoConfig: WeBlogRepoConfig,
   token: string,

@@ -1,6 +1,4 @@
-/**
- * We-Blog テーマ設定の正規化・M3 カラーパレット生成・DOM 適用エンジン
- */
+/** We-Blog テーマ設定の正規化・M3 カラーパレット生成・DOM 適用エンジン */
 import {
   isValidCssTokenName,
   MAX_CUSTOM_CSS_LENGTH,
@@ -34,41 +32,31 @@ export declare const DEFAULT_SITE_THEME_ID = "beercss-default";
 export declare const DEFAULT_PRIMARY_COLOR = "#6750a4";
 /** 既定のセカンダリカラー */
 export declare const DEFAULT_SECONDARY_COLOR = "#625b71";
-/**
- * 公開サイトテーマ設定の既定オブジェクトを生成する
- */
+/** 公開サイトテーマ設定の既定オブジェクトを生成する */
 export declare function createDefaultSiteThemeConfig(): WeBlogSiteThemeConfig;
-/**
- * 任意の入力から公開サイトテーマ設定を安全な構造へ正規化する
- */
+/** 任意の入力から公開サイトテーマ設定を安全な構造へ正規化する */
 export declare function normalizeSiteThemeConfig(
   raw?: Partial<WeBlogSiteThemeConfig> | null,
 ): WeBlogSiteThemeConfig;
-/**
- * テーマモード設定と OS のダークモード設定から実際の適用モードを決定する
- */
+/** テーマモード設定と OS のダークモード設定から実際の適用モードを決定する */
 export declare function resolveThemeMode(
   mode: WeBlogThemeMode,
   prefersDark: boolean,
 ): "light" | "dark";
-/**
- * 16 進数カラー文字列を `#rrggbb` 形式へ正規化する（不正値はフォールバックを返す）
- */
+/** 16 進数カラー文字列を `#rrggbb` 形式へ正規化する（不正値はフォールバックを返す） */
 export declare function normalizeHexColor(
   color: string | undefined,
   fallback?: string,
 ): string;
-/**
- * アクセントカラーと解決済みカラーモードから BeerCSS 5 互換の全 M3 テーマ変数マップを算出する
- */
+/** アクセントカラーと解決済みカラーモードから BeerCSS 5 互換の全 M3 テーマ変数マップを算出する */
 export declare function deriveThemePalette(
   primaryColor: string | undefined,
   resolvedMode: "light" | "dark",
   secondaryColor?: string,
 ): Record<string, string>;
 /**
- * 指定要素へ管理画面カラーモードクラス・BeerCSS 5 全変数・安全なカスタム CSS を適用する
- * （`customCss` による CSS 変数上書きを可能にするため、パレット `<style>` の直後に `customCss` `<style>` を配置する）
+ * 指定要素へ管理画面カラーモードクラス・BeerCSS 5 全変数・安全なカスタム CSS を適用する （`customCss` による CSS
+ * 変数上書きを可能にするため、パレット `<style>` の直後に `customCss` `<style>` を配置する）
  */
 export declare function applyThemeToElement(
   element: HTMLElement,
@@ -80,9 +68,7 @@ export declare function applyThemeToElement(
     syncBody?: boolean;
   },
 ): "light" | "dark";
-/**
- * 公開サイト要素へカラーモード・解決済み BeerCSS 5 全変数・安全な公開サイト用カスタム CSS を適用する
- */
+/** 公開サイト要素へカラーモード・解決済み BeerCSS 5 全変数・安全な公開サイト用カスタム CSS を適用する */
 export declare function applySiteThemeToElement(
   element: HTMLElement,
   config: Partial<WeBlogSiteThemeConfig>,
@@ -98,16 +84,15 @@ export declare function applySiteThemeToElement(
   },
 ): "light" | "dark";
 /**
- * Astro 等の `<head>` に直接埋め込める FOUC 防止用テーマ初期化インラインスクリプトを生成する
- * （`</script>` 脱出防止のため `<` / `>` / `&` / `\u2028` / `\u2029` を安全にエスケープし、`<html>` と `<body>` の両方へ BeerCSS クラスを同期する）
+ * Astro 等の `<head>` に直接埋め込める FOUC 防止用テーマ初期化インラインスクリプトを生成する （`</script>` 脱出防止のため
+ * `<` / `>` / `&` / `\u2028` / `\u2029` を安全にエスケープし、`<html>` と `<body>` の両方へ
+ * BeerCSS クラスを同期する）
  */
 export declare function buildReaderThemeInitScript(options?: {
   defaultMode?: WeBlogThemeMode;
   storageKey?: string;
 }): string;
-/**
- * OS の `prefers-color-scheme` 変化を購読し、解除関数を返す
- */
+/** OS の `prefers-color-scheme` 変化を購読し、解除関数を返す */
 export declare function subscribeSystemColorScheme(
   onChange: (prefersDark: boolean) => void,
 ): () => void;

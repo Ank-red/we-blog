@@ -1,6 +1,8 @@
-/**
- * We-Blog CMS 状態管理の公開サイトテーマ同期・記事通信・画像添付アクション群
- */
+import {
+  createLocalDraftImage,
+  readValidatedImageFile,
+} from "./cmsEditorModel.ts";
+/** We-Blog CMS 状態管理の公開サイトテーマ同期・記事通信・画像添付アクション群 */
 import type { WeBlogGithubClient } from "./githubClient.ts";
 import { sanitizeSecretFromText } from "./githubClient.ts";
 import type {
@@ -10,10 +12,6 @@ import type {
   WeBlogRepoConfig,
   WeBlogSiteThemeConfig,
 } from "./types.ts";
-import {
-  createLocalDraftImage,
-  readValidatedImageFile,
-} from "./cmsEditorModel.ts";
 
 /** ステータス通知コールバック */
 export type CmsStatusFn = (

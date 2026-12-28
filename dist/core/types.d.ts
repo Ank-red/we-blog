@@ -124,7 +124,7 @@ export interface WeBlogArticleEntry {
   data: WeBlogArticleData;
   body?: string;
 }
-/** frontmatter 解析済みの Markdown 記事データ */
+/** Frontmatter 解析済みの Markdown 記事データ */
 export interface WeBlogParsedArticle {
   data: WeBlogArticleData;
   body: string;

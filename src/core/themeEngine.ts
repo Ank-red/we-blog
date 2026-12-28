@@ -1,6 +1,4 @@
-/**
- * We-Blog テーマ設定の正規化・M3 カラーパレット生成・DOM 適用エンジン
- */
+/** We-Blog テーマ設定の正規化・M3 カラーパレット生成・DOM 適用エンジン */
 import {
   isValidCssTokenName,
   MAX_CUSTOM_CSS_LENGTH,
@@ -40,9 +38,7 @@ export const DEFAULT_PRIMARY_COLOR = "#6750a4";
 /** 既定のセカンダリカラー */
 export const DEFAULT_SECONDARY_COLOR = "#625b71";
 
-/**
- * 公開サイトテーマ設定の既定オブジェクトを生成する
- */
+/** 公開サイトテーマ設定の既定オブジェクトを生成する */
 export function createDefaultSiteThemeConfig(): WeBlogSiteThemeConfig {
   return {
     activeThemeId: DEFAULT_SITE_THEME_ID,
@@ -115,9 +111,7 @@ function resolveEnableMicroformats(
   return fallback;
 }
 
-/**
- * 任意の入力から公開サイトテーマ設定を安全な構造へ正規化する
- */
+/** 任意の入力から公開サイトテーマ設定を安全な構造へ正規化する */
 export function normalizeSiteThemeConfig(
   raw?: Partial<WeBlogSiteThemeConfig> | null,
 ): WeBlogSiteThemeConfig {
@@ -165,9 +159,7 @@ export function normalizeSiteThemeConfig(
   };
 }
 
-/**
- * テーマモード設定と OS のダークモード設定から実際の適用モードを決定する
- */
+/** テーマモード設定と OS のダークモード設定から実際の適用モードを決定する */
 export function resolveThemeMode(
   mode: WeBlogThemeMode,
   prefersDark: boolean,
@@ -177,9 +169,7 @@ export function resolveThemeMode(
   return prefersDark ? "dark" : "light";
 }
 
-/**
- * 16 進数カラー文字列を `#rrggbb` 形式へ正規化する（不正値はフォールバックを返す）
- */
+/** 16 進数カラー文字列を `#rrggbb` 形式へ正規化する（不正値はフォールバックを返す） */
 export function normalizeHexColor(
   color: string | undefined,
   fallback = DEFAULT_PRIMARY_COLOR,
@@ -241,9 +231,7 @@ function pickContrastColor(backgroundHex: string): string {
   return relativeLuminance(backgroundHex) > 0.42 ? "#1c1b1f" : "#ffffff";
 }
 
-/**
- * アクセントカラーと解決済みカラーモードから BeerCSS 5 互換の全 M3 テーマ変数マップを算出する
- */
+/** アクセントカラーと解決済みカラーモードから BeerCSS 5 互換の全 M3 テーマ変数マップを算出する */
 export function deriveThemePalette(
   primaryColor: string | undefined,
   resolvedMode: "light" | "dark",
@@ -348,9 +336,7 @@ export function deriveThemePalette(
   };
 }
 
-/**
- * パレット変数マップを対象要素用 `<style>` テキストへ構築する
- */
+/** パレット変数マップを対象要素用 `<style>` テキストへ構築する */
 function buildScopedPaletteCss(
   scopeAttrName: string,
   scopeValue: string,
@@ -363,8 +349,8 @@ function buildScopedPaletteCss(
 }
 
 /**
- * 指定要素へ管理画面カラーモードクラス・BeerCSS 5 全変数・安全なカスタム CSS を適用する
- * （`customCss` による CSS 変数上書きを可能にするため、パレット `<style>` の直後に `customCss` `<style>` を配置する）
+ * 指定要素へ管理画面カラーモードクラス・BeerCSS 5 全変数・安全なカスタム CSS を適用する （`customCss` による CSS
+ * 変数上書きを可能にするため、パレット `<style>` の直後に `customCss` `<style>` を配置する）
  */
 export function applyThemeToElement(
   element: HTMLElement,
@@ -434,9 +420,7 @@ export function applyThemeToElement(
   return resolvedMode;
 }
 
-/**
- * `<head>` 内に指定 ID の `<style>` 要素を作成または末尾へ再配置・更新する
- */
+/** `<head>` 内に指定 ID の `<style>` 要素を作成または末尾へ再配置・更新する */
 function upsertStyleElement(
   doc: Document,
   styleId: string,
@@ -458,9 +442,7 @@ function upsertStyleElement(
   }
 }
 
-/**
- * サニタイズ済みカスタム CSS を `<head>` 内 `<style>` 要素へ注入・更新する
- */
+/** サニタイズ済みカスタム CSS を `<head>` 内 `<style>` 要素へ注入・更新する */
 function injectSanitizedCustomCss(
   docOverride: Document | undefined,
   styleId: string,
@@ -512,9 +494,7 @@ function syncDocumentRootColorClasses(
   }
 }
 
-/**
- * 公開サイト要素へカラーモード・解決済み BeerCSS 5 全変数・安全な公開サイト用カスタム CSS を適用する
- */
+/** 公開サイト要素へカラーモード・解決済み BeerCSS 5 全変数・安全な公開サイト用カスタム CSS を適用する */
 export function applySiteThemeToElement(
   element: HTMLElement,
   config: Partial<WeBlogSiteThemeConfig>,
@@ -573,8 +553,9 @@ export function applySiteThemeToElement(
 }
 
 /**
- * Astro 等の `<head>` に直接埋め込める FOUC 防止用テーマ初期化インラインスクリプトを生成する
- * （`</script>` 脱出防止のため `<` / `>` / `&` / `\u2028` / `\u2029` を安全にエスケープし、`<html>` と `<body>` の両方へ BeerCSS クラスを同期する）
+ * Astro 等の `<head>` に直接埋め込める FOUC 防止用テーマ初期化インラインスクリプトを生成する （`</script>` 脱出防止のため
+ * `<` / `>` / `&` / `\u2028` / `\u2029` を安全にエスケープし、`<html>` と `<body>` の両方へ
+ * BeerCSS クラスを同期する）
  */
 export function buildReaderThemeInitScript(options?: {
   defaultMode?: WeBlogThemeMode;
@@ -592,9 +573,7 @@ export function buildReaderThemeInitScript(options?: {
   return `(function(){try{var k=${storageKey};var m=localStorage.getItem(k)||${fallbackMode};if(m!=="light"&&m!=="dark"&&m!=="auto"){m=${fallbackMode};}var d=m==="dark"||(m==="auto"&&window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches);var a=function(el){if(!el)return;el.classList.toggle("dark",d);el.classList.toggle("light",!d);el.dataset.weBlogThemeMode=m;};a(document.documentElement);if(document.body){a(document.body);}else{document.addEventListener("DOMContentLoaded",function(){a(document.body);},{once:true});}}catch(_){}})();`;
 }
 
-/**
- * OS の `prefers-color-scheme` 変化を購読し、解除関数を返す
- */
+/** OS の `prefers-color-scheme` 変化を購読し、解除関数を返す */
 export function subscribeSystemColorScheme(
   onChange: (prefersDark: boolean) => void,
 ): () => void {

@@ -2,14 +2,19 @@
 /**
  * `@ankred/we-blog` 公開用 ESM・Svelte・型定義パッケージビルダー (`dist/`)
  *
- * `node_modules/@ankred/we-blog` 配下が Vite / Astro / `svelte-check` / `tsgo` (TypeScript 7) から
- * 直接読み込まれても TS 未変換エラーを起こさないよう、`src/` のライブラリソースから以下を自動生成・検証する:
- *   1. `.ts` -> `.js` + `.d.ts`（`Bun.Transpiler` + `tsc --emitDeclarationOnly`、`src/astro.ts` の `"astro:content"` 外部参照はそのまま維持）
- *   2. `.svelte.ts` -> 純粋 JS + Runes の `.svelte.js` + `.svelte.d.ts`（`compileModule()` 検証付き）
- *   3. `.svelte` -> `<script>` から TS 除去済みの `.svelte` + `.svelte.d.ts`（`compile()` 検証付き）
+ * `node_modules/@ankred/we-blog` 配下が Vite / Astro / `svelte-check` / `tsgo`
+ * (TypeScript 7) から 直接読み込まれても TS 未変換エラーを起こさないよう、`src/`
+ * のライブラリソースから以下を自動生成・検証する:
  *
- * 生成と検証・整形はすべて一時ステージング領域で完結させ、全工程成功後にのみ `dist/` を
- * 差し替えることで、途中失敗時に既存の `dist/` が消滅・破損しない構造としている。
+ * 1. `.ts` -> `.js` + `.d.ts`（`Bun.Transpiler` + `tsc
+ *    --emitDeclarationOnly`、`src/astro.ts` の `"astro:content"` 外部参照はそのまま維持）
+ * 2. `.svelte.ts` -> 純粋 JS + Runes の `.svelte.js` +
+ *    `.svelte.d.ts`（`compileModule()` 検証付き）
+ * 3. `.svelte` -> `<script>` から TS 除去済みの `.svelte` + `.svelte.d.ts`（`compile()`
+ *    検証付き）
+ *
+ * 生成と検証・整形はすべて一時ステージング領域で完結させ、全工程成功後にのみ `dist/` を 差し替えることで、途中失敗時に既存の `dist/`
+ * が消滅・破損しない構造としている。
  */
 
 import {
@@ -265,9 +270,7 @@ function collectAllFilesRecursive(
   return results.sort();
 }
 
-/**
- * ローカル `tsc` CLI（TypeScript 6 / TypeScript 7 ネイティブ両対応）で `.d.ts` を生成する
- */
+/** ローカル `tsc` CLI（TypeScript 6 / TypeScript 7 ネイティブ両対応）で `.d.ts` を生成する */
 function emitDeclarationFiles(params: {
   readonly rootDir: string;
   readonly srcDir: string;
@@ -361,7 +364,8 @@ function emitDeclarationFiles(params: {
 }
 
 /**
- * `src/` から公開用 `dist/`（純粋 ESM JS・Runes `.svelte.js`・TS 除去済み `.svelte`・`.d.ts`）を生成する
+ * `src/` から公開用 `dist/`（純粋 ESM JS・Runes `.svelte.js`・TS 除去済み
+ * `.svelte`・`.d.ts`）を生成する
  */
 export async function buildWeBlogExports(
   rootDir: string = path.resolve(import.meta.dir, ".."),

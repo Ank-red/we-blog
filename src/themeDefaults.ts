@@ -1,10 +1,8 @@
-/**
- * 内蔵デフォルト閲覧テーマ（BeerCSS Default）のコンポーネント束と登録ヘルパー
- */
-import ArticleCard from "./components/CardArticle.svelte";
 import BarSiteFooter from "./components/BarSiteFooter.svelte";
 import BarSiteHeader from "./components/BarSiteHeader.svelte";
 import BarSiteShell from "./components/BarSiteShell.svelte";
+/** 内蔵デフォルト閲覧テーマ（BeerCSS Default）のコンポーネント束と登録ヘルパー */
+import ArticleCard from "./components/CardArticle.svelte";
 import ChipTagList from "./components/ChipTagList.svelte";
 import FieldSearchBox from "./components/FieldSearchBox.svelte";
 import FieldThemeToggle from "./components/FieldThemeToggle.svelte";
@@ -58,9 +56,7 @@ export const defaultBeerCssTheme: WeBlogCompleteThemePackage = {
   components: defaultBeerCssSlots,
 };
 
-/**
- * 内蔵デフォルトテーマ（`beercss-default`）を登録済みの新規テーマレジストリを生成する
- */
+/** 内蔵デフォルトテーマ（`beercss-default`）を登録済みの新規テーマレジストリを生成する */
 export function createDefaultThemeRegistry(): WeBlogThemeRegistry {
   return new WeBlogThemeRegistry(defaultBeerCssTheme);
 }

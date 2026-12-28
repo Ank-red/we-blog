@@ -1,6 +1,4 @@
-/**
- * GitHub Contents API を介した画像アップロードおよび公開サイトテーマ設定 JSON の読み書き
- */
+/** GitHub Contents API を介した画像アップロードおよび公開サイトテーマ設定 JSON の読み書き */
 import {
   buildAssetFilePath,
   buildMediaPublicPath,
@@ -47,9 +45,7 @@ export interface UploadImageOpOptions extends WeBlogUploadImageOptions {
   fetchImpl?: FetchLike;
 }
 
-/**
- * 画像バイナリの検証とリポジトリ内／公開用パスの解決を行う
- */
+/** 画像バイナリの検証とリポジトリ内／公開用パスの解決を行う */
 function prepareImageUpload(context: {
   repoConfig: WeBlogRepoConfig;
   fileName: string;
@@ -142,9 +138,7 @@ async function handleUploadImageResponse(
   };
 }
 
-/**
- * 画像バイナリを Base64 エンコードしてリポジトリの `mediaDir` へアップロードする
- */
+/** 画像バイナリを Base64 エンコードしてリポジトリの `mediaDir` へアップロードする */
 export async function uploadImageOp(
   repoConfig: WeBlogRepoConfig,
   token: string,
@@ -212,8 +206,8 @@ export async function uploadImageOp(
 }
 
 /**
- * リポジトリ内の公開サイトテーマ設定 JSON（既定 `content/site-theme.json`）を取得する
- * （404 の場合は未作成状態として既定値を返す）
+ * リポジトリ内の公開サイトテーマ設定 JSON（既定 `content/site-theme.json`）を取得する （404
+ * の場合は未作成状態として既定値を返す）
  */
 export async function getSiteThemeConfigOp(
   repoConfig: WeBlogRepoConfig,
@@ -362,9 +356,7 @@ async function handleSaveSiteThemeResponse(
   };
 }
 
-/**
- * 公開サイトテーマ設定 JSON（既定 `content/site-theme.json`）をリポジトリへ作成または上書き更新する
- */
+/** 公開サイトテーマ設定 JSON（既定 `content/site-theme.json`）をリポジトリへ作成または上書き更新する */
 export async function saveSiteThemeConfigOp(
   repoConfig: WeBlogRepoConfig,
   token: string,

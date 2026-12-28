@@ -1,6 +1,4 @@
-/**
- * GitHub Contents API を介して記事・画像・サイトテーマ設定を管理するファサードクライアント
- */
+/** GitHub Contents API を介して記事・画像・サイトテーマ設定を管理するファサードクライアント */
 import {
   deleteArticleOp,
   getArticleOp,
@@ -112,9 +110,7 @@ function resolveClientStorages(options?: {
   return { localStorageRef, sessionStorageRef };
 }
 
-/**
- * GitHub Contents API を介して記事・画像を管理するサービスクラス
- */
+/** GitHub Contents API を介して記事・画像を管理するサービスクラス */
 export class WeBlogGithubClient {
   readonly storageKey: string;
   readonly themeStorageKey: string;
@@ -358,9 +354,7 @@ export class WeBlogGithubClient {
     };
   }
 
-  /**
-   * 対象リポジトリへの接続・認証および書き込み権限を確認する
-   */
+  /** 対象リポジトリへの接続・認証および書き込み権限を確認する */
   verifyConnection(
     repoConfig: WeBlogRepoConfig,
     token: string,
@@ -373,9 +367,7 @@ export class WeBlogGithubClient {
     );
   }
 
-  /**
-   * 指定ディレクトリの Markdown 記事一覧を取得する
-   */
+  /** 指定ディレクトリの Markdown 記事一覧を取得する */
   listArticles(
     repoConfig: WeBlogRepoConfig,
     token: string,
@@ -388,9 +380,7 @@ export class WeBlogGithubClient {
     );
   }
 
-  /**
-   * 個別記事の本文・frontmatter・SHA を取得する
-   */
+  /** 個別記事の本文・frontmatter・SHA を取得する */
   getArticle(
     repoConfig: WeBlogRepoConfig,
     token: string,
@@ -405,9 +395,7 @@ export class WeBlogGithubClient {
     );
   }
 
-  /**
-   * 指定リポジトリへ Markdown 記事を作成（または `sha` 指定で上書き更新）する
-   */
+  /** 指定リポジトリへ Markdown 記事を作成（または `sha` 指定で上書き更新）する */
   publishArticle(
     repoConfig: WeBlogRepoConfig,
     token: string,
@@ -422,9 +410,7 @@ export class WeBlogGithubClient {
     );
   }
 
-  /**
-   * 指定リポジトリの記事ファイルを削除する
-   */
+  /** 指定リポジトリの記事ファイルを削除する */
   deleteArticle(
     repoConfig: WeBlogRepoConfig,
     token: string,
@@ -439,9 +425,7 @@ export class WeBlogGithubClient {
     );
   }
 
-  /**
-   * 画像バイナリを Base64 エンコードしてリポジトリの `mediaDir` へアップロードする
-   */
+  /** 画像バイナリを Base64 エンコードしてリポジトリの `mediaDir` へアップロードする */
   uploadImage(
     repoConfig: WeBlogRepoConfig,
     token: string,
@@ -457,9 +441,7 @@ export class WeBlogGithubClient {
     });
   }
 
-  /**
-   * リポジトリ内の公開サイトテーマ設定 JSON（既定 `content/site-theme.json`）を取得する
-   */
+  /** リポジトリ内の公開サイトテーマ設定 JSON（既定 `content/site-theme.json`）を取得する */
   getSiteThemeConfig(
     repoConfig: WeBlogRepoConfig,
     token: string,
@@ -474,9 +456,7 @@ export class WeBlogGithubClient {
     );
   }
 
-  /**
-   * 公開サイトテーマ設定 JSON（既定 `content/site-theme.json`）をリポジトリへ作成または上書き更新する
-   */
+  /** 公開サイトテーマ設定 JSON（既定 `content/site-theme.json`）をリポジトリへ作成または上書き更新する */
   saveSiteThemeConfig(
     repoConfig: WeBlogRepoConfig,
     token: string,

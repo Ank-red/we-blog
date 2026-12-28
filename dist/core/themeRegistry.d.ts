@@ -1,6 +1,4 @@
-/**
- * 公開サイトテーマ登録レジストリと 3 層オーバーライド解決（template > theme > default）
- */
+/** 公開サイトテーマ登録レジストリと 3 層オーバーライド解決（template > theme > default） */
 import type { Component, Snippet } from "svelte";
 import type {
   WeBlogAdjacentArticles,
@@ -219,8 +217,8 @@ export interface ResolveThemeOptions {
 /** 内蔵デフォルトテーマ用の基準 CSS トークン */
 export declare const DEFAULT_BEERCSS_THEME_TOKENS: WeBlogThemeTokens;
 /**
- * テーマトークンオブジェクトを `style` 属性用の安全な CSS 宣言文字列へ変換する
- * （不正なカスタムプロパティ名・CSS インジェクション文字列はすべて除外）
+ * テーマトークンオブジェクトを `style` 属性用の安全な CSS 宣言文字列へ変換する （不正なカスタムプロパティ名・CSS
+ * インジェクション文字列はすべて除外）
  */
 export declare function themeTokensToStyleString(
   tokens: WeBlogThemeTokens | undefined,
@@ -229,6 +227,7 @@ export declare function themeTokensToStyleString(
  * WordPress 子テーマ／テンプレート階層方式で最終的なコンポーネントとトークンを解決する純粋関数
  *
  * 優先順位:
+ *
  * 1. 最優先 (`"template"`): `templateOverrides`
  * 2. 第 2 優先 (`"theme"`): `activeTheme`（および `siteThemeConfig` のカラー設定）
  * 3. フォールバック (`"default"`): `defaultTheme`
@@ -236,9 +235,7 @@ export declare function themeTokensToStyleString(
 export declare function resolveTheme(
   options: ResolveThemeOptions,
 ): WeBlogResolvedTheme;
-/**
- * 閲覧側テーマパッケージを登録・一覧取得・優先階層解決するレジストリクラス
- */
+/** 閲覧側テーマパッケージを登録・一覧取得・優先階層解決するレジストリクラス */
 export declare class WeBlogThemeRegistry {
   readonly defaultTheme: WeBlogCompleteThemePackage;
   private readonly themes;
@@ -251,9 +248,7 @@ export declare class WeBlogThemeRegistry {
   get(themeId: string): WeBlogThemePackage | undefined;
   /** 登録されている全テーマパッケージを返す */
   list(): WeBlogThemePackage[];
-  /**
-   * 選択テーマ ID / `siteThemeConfig` / `templateOverrides` から最終テーマを解決する
-   */
+  /** 選択テーマ ID / `siteThemeConfig` / `templateOverrides` から最終テーマを解決する */
   resolve(options?: {
     activeThemeId?: string;
     siteThemeConfig?: Partial<WeBlogSiteThemeConfig> | null;

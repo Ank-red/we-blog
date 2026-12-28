@@ -64,9 +64,7 @@ export declare const DEFAULT_THEME_STORAGE_KEY = "we_blog_theme";
 export declare const DEFAULT_REPO_STORAGE_KEY = "we_blog_repo";
 /** ストレージモード（local / session）保存用の既定ストレージキー */
 export declare const DEFAULT_STORAGE_MODE_KEY = "we_blog_storage_mode";
-/**
- * GitHub Contents API を介して記事・画像を管理するサービスクラス
- */
+/** GitHub Contents API を介して記事・画像を管理するサービスクラス */
 export declare class WeBlogGithubClient {
   readonly storageKey: string;
   readonly themeStorageKey: string;
@@ -109,43 +107,33 @@ export declare class WeBlogGithubClient {
   /** 管理画面テーマ設定を保存する（ブラウザローカル保存） */
   saveTheme(theme: WeBlogCmsThemeConfig): void;
   private withDefaultRepoMedia;
-  /**
-   * 対象リポジトリへの接続・認証および書き込み権限を確認する
-   */
+  /** 対象リポジトリへの接続・認証および書き込み権限を確認する */
   verifyConnection(
     repoConfig: WeBlogRepoConfig,
     token: string,
     fetchImpl?: FetchLike,
   ): Promise<WeBlogConnectionResult>;
-  /**
-   * 指定ディレクトリの Markdown 記事一覧を取得する
-   */
+  /** 指定ディレクトリの Markdown 記事一覧を取得する */
   listArticles(
     repoConfig: WeBlogRepoConfig,
     token: string,
     fetchImpl?: FetchLike,
   ): Promise<WeBlogListArticlesResult>;
-  /**
-   * 個別記事の本文・frontmatter・SHA を取得する
-   */
+  /** 個別記事の本文・frontmatter・SHA を取得する */
   getArticle(
     repoConfig: WeBlogRepoConfig,
     token: string,
     slugOrPath: string,
     fetchImpl?: FetchLike,
   ): Promise<WeBlogGetArticleResult>;
-  /**
-   * 指定リポジトリへ Markdown 記事を作成（または `sha` 指定で上書き更新）する
-   */
+  /** 指定リポジトリへ Markdown 記事を作成（または `sha` 指定で上書き更新）する */
   publishArticle(
     repoConfig: WeBlogRepoConfig,
     token: string,
     input: WeBlogPublishInput,
     fetchImpl?: FetchLike,
   ): Promise<WeBlogPublishResult>;
-  /**
-   * 指定リポジトリの記事ファイルを削除する
-   */
+  /** 指定リポジトリの記事ファイルを削除する */
   deleteArticle(
     repoConfig: WeBlogRepoConfig,
     token: string,
@@ -156,9 +144,7 @@ export declare class WeBlogGithubClient {
       fetchImpl?: FetchLike;
     },
   ): Promise<WeBlogDeleteResult>;
-  /**
-   * 画像バイナリを Base64 エンコードしてリポジトリの `mediaDir` へアップロードする
-   */
+  /** 画像バイナリを Base64 エンコードしてリポジトリの `mediaDir` へアップロードする */
   uploadImage(
     repoConfig: WeBlogRepoConfig,
     token: string,
@@ -170,18 +156,14 @@ export declare class WeBlogGithubClient {
       fetchImpl?: FetchLike;
     },
   ): Promise<WeBlogUploadImageResult>;
-  /**
-   * リポジトリ内の公開サイトテーマ設定 JSON（既定 `content/site-theme.json`）を取得する
-   */
+  /** リポジトリ内の公開サイトテーマ設定 JSON（既定 `content/site-theme.json`）を取得する */
   getSiteThemeConfig(
     repoConfig: WeBlogRepoConfig,
     token: string,
     path?: string,
     fetchImpl?: FetchLike,
   ): Promise<WeBlogGetSiteThemeResult>;
-  /**
-   * 公開サイトテーマ設定 JSON（既定 `content/site-theme.json`）をリポジトリへ作成または上書き更新する
-   */
+  /** 公開サイトテーマ設定 JSON（既定 `content/site-theme.json`）をリポジトリへ作成または上書き更新する */
   saveSiteThemeConfig(
     repoConfig: WeBlogRepoConfig,
     token: string,

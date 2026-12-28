@@ -385,11 +385,11 @@
   .we-blog-cms {
     display: grid;
     gap: 1rem;
-    padding: 1.5rem;
     max-width: 1080px;
     margin: 0 auto;
-    background-color: var(--surface, inherit);
+    padding: 1.5rem;
     color: var(--on-surface, inherit);
+    background-color: var(--surface, inherit);
     border-radius: 0.75rem;
   }
 
@@ -400,8 +400,8 @@
 
   .cms-repo-label {
     display: block;
-    opacity: 0.78;
     font-size: 0.85rem;
+    opacity: 0.78;
   }
 
   .cms-ellipsis {
@@ -436,15 +436,15 @@
   }
 
   .cms-draft-banner {
-    background: var(--primary-container, rgba(103, 80, 164, 0.12));
     color: var(--on-primary-container, inherit);
+    background: var(--primary-container, rgba(103, 80, 164, 0.12));
     border-color: var(--primary, #6750a4);
   }
 
   .cms-status[data-status-kind="error"] {
-    border-color: var(--error, #b3261e);
-    background: var(--error-container, rgba(179, 38, 30, 0.08));
     color: var(--on-error-container, inherit);
+    background: var(--error-container, rgba(179, 38, 30, 0.08));
+    border-color: var(--error, #b3261e);
   }
 
   .cms-status[data-status-kind="success"] {
@@ -462,26 +462,26 @@
   }
 
   .cms-search-field {
-    margin: 0;
     min-width: min(100%, 200px);
+    margin: 0;
   }
 
   .cms-sr-only {
     position: absolute;
     width: 1px;
     height: 1px;
-    padding: 0;
     margin: -1px;
+    padding: 0;
     overflow: hidden;
-    clip: rect(0, 0, 0, 0);
     white-space: nowrap;
     border: 0;
+    clip: rect(0, 0, 0, 0);
   }
 
   .cms-dialog-backdrop {
-    border: 0;
-    padding: 0;
     margin: 0;
+    padding: 0;
+    border: 0;
     border-radius: 0;
   }
 
@@ -509,7 +509,7 @@
   }
 
   .cms-delete-dialog {
-    max-width: 440px;
     width: calc(100% - 2rem);
+    max-width: 440px;
   }
 </style>

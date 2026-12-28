@@ -238,8 +238,7 @@ const resolved = registry.resolve({
 
 ## ドキュメント
 
-- ライブラリ開発者向けガイド（ローカル検証・全 13 コンポーネント検査・Worktree / リリース手順）: [`README/DEVELOPMENT.md`](./README/DEVELOPMENT.md)
-- 固有コーディング規約・ディレクトリ責務: [`README/CODING_STANDARDS.md`](./README/CODING_STANDARDS.md)
+- 開発規約・検証ゲート: [`AGENTS.md`](./AGENTS.md)
 - テーマ作成ガイド: [`README/THEME_GUIDE.md`](./README/THEME_GUIDE.md)
 - 更新履歴: [`README/CHANGELOG.md`](./README/CHANGELOG.md)
 

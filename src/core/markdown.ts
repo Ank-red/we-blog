@@ -1,6 +1,4 @@
-/**
- * Markdown 抜粋生成・読了時間推定・カーソル挿入ヘルパーおよび関連モジュール窓口
- */
+/** Markdown 抜粋生成・読了時間推定・カーソル挿入ヘルパーおよび関連モジュール窓口 */
 import {
   buildArticleMarkdown,
   escapeYamlString,
@@ -34,9 +32,7 @@ export {
   type RenderPreviewOptions,
 };
 
-/**
- * Markdown 記法を除去したプレーンテキストへ変換する
- */
+/** Markdown 記法を除去したプレーンテキストへ変換する */
 function stripMarkdownSyntax(markdown: string): string {
   const body = stripLeadingFrontmatterIfValid(markdown);
   return body
@@ -56,9 +52,7 @@ function stripMarkdownSyntax(markdown: string): string {
     .trim();
 }
 
-/**
- * Markdown 本文から装飾を除去した自動抜粋を生成する
- */
+/** Markdown 本文から装飾を除去した自動抜粋を生成する */
 export function extractExcerpt(markdown: string, maxLength = 140): string {
   if (maxLength <= 0) return "";
   const plain = stripMarkdownSyntax(markdown);
@@ -71,9 +65,7 @@ export function extractExcerpt(markdown: string, maxLength = 140): string {
   return `${chars.slice(0, maxLength).join("").trimEnd()}…`;
 }
 
-/**
- * 日本語文字数（500字/分）と英単語数（200語/分）から読了目安時間（分）を算出する
- */
+/** 日本語文字数（500字/分）と英単語数（200語/分）から読了目安時間（分）を算出する */
 export function estimateReadingTimeMinutes(markdown: string): number {
   const plain = stripMarkdownSyntax(markdown);
   if (!plain) return 0;
@@ -108,9 +100,7 @@ function resolveBoundaryNewlines(
   return hasSingleBreak ? "\n" : "\n\n";
 }
 
-/**
- * Markdown 本文の指定カーソル位置（省略時は末尾）へスニペットを挿入し、更新後テキストと新カーソル位置を返す
- */
+/** Markdown 本文の指定カーソル位置（省略時は末尾）へスニペットを挿入し、更新後テキストと新カーソル位置を返す */
 export function insertMarkdownAtCursor(
   body: string,
   snippet: string,

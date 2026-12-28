@@ -69,8 +69,8 @@
 
 <style>
   .we-blog-site-header {
-    border-bottom: 1px solid var(--we-blog-outline, rgba(128, 128, 128, 0.35));
     background: var(--we-blog-surface, var(--surface, inherit));
+    border-bottom: 1px solid var(--we-blog-outline, rgba(128, 128, 128, 0.35));
   }
 
   .we-blog-header-nav {
@@ -84,27 +84,27 @@
   }
 
   .we-blog-brand {
-    min-width: 0;
     display: grid;
     gap: 0.15rem;
+    min-width: 0;
   }
 
   .we-blog-brand-title {
+    overflow: hidden;
     font-size: 1.25rem;
     font-weight: 700;
     text-decoration: none;
-    color: inherit;
-    overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+    color: inherit;
   }
 
   .we-blog-brand-desc {
-    opacity: 0.78;
-    font-size: 0.85rem;
     overflow: hidden;
+    font-size: 0.85rem;
     text-overflow: ellipsis;
     white-space: nowrap;
+    opacity: 0.78;
   }
 
   .we-blog-nav-links {
@@ -112,21 +112,21 @@
     flex-wrap: wrap;
     align-items: center;
     gap: 0.5rem 1rem;
-    list-style: none;
     margin: 0;
     padding: 0;
+    list-style: none;
   }
 
   .we-blog-nav-links a {
+    font-weight: 500;
     text-decoration: none;
     color: inherit;
-    font-weight: 500;
   }
 
   .we-blog-nav-links a[aria-current="page"] {
-    color: var(--we-blog-primary, var(--primary, currentColor));
     text-decoration: underline;
     text-underline-offset: 0.25rem;
+    color: var(--we-blog-primary, var(--primary, currentColor));
   }
 
   .we-blog-nav-disabled {

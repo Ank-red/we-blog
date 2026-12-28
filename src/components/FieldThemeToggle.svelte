@@ -105,7 +105,7 @@
 
 <style>
   .we-blog-theme-toggle {
-    border-radius: var(--we-blog-radius-button, 9999px);
     white-space: nowrap;
+    border-radius: var(--we-blog-radius-button, 9999px);
   }
 </style>
