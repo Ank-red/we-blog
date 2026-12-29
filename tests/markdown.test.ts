@@ -406,9 +406,9 @@ describe("we-blog: markdown & frontmatter core", () => {
 
     const parsed = parseArticleMarkdown(raw);
     expect(parsed.data.title).toBe("ブロックスカラー検証");
-    expect(parsed.data.note).toBe("");
+    expect(parsed.data["note"]).toBe("");
     expect(parsed.data.tags).toEqual([]);
-    expect(parsed.data.summary).toBe("1行目\n---\n2行目");
+    expect(parsed.data["summary"]).toBe("1行目\n---\n2行目");
     expect(parsed.body).toBe("本文です。");
 
     // 既に frontmatter 除去済みの本文が水平線 `---` で始まっても最初の段落が消えない

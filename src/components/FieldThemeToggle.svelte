@@ -47,7 +47,7 @@
       if (!el) return;
       el.classList.toggle("dark", resolved === "dark");
       el.classList.toggle("light", resolved === "light");
-      el.dataset.weBlogThemeMode = nextMode;
+      el.dataset["weBlogThemeMode"] = nextMode;
     };
     if (targetSelector) {
       apply(globalThis.document.querySelector<HTMLElement>(targetSelector));

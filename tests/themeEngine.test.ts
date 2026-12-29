@@ -275,7 +275,7 @@ describe("we-blog: themeEngine", () => {
     expect(mode).toBe("dark");
     expect(fakeRoot.classList.contains("dark")).toBe(true);
     expect(fakeDoc.body.classList.contains("dark")).toBe(true);
-    expect(fakeRoot.dataset.themePreset).toBe("custom");
+    expect(fakeRoot.dataset["themePreset"]).toBe("custom");
     // パレット用 <style> が customCss 用 <style> より前に配置されていること
     expect(headChildren.map((n) => n.id)).toEqual([
       `${DEFAULT_CUSTOM_CSS_ELEMENT_ID}-vars`,

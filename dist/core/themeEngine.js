@@ -278,8 +278,8 @@ export function applyThemeToElement(element, config, options) {
   const scopeId = `${styleId}-scope`;
   element.classList.toggle("dark", resolvedMode === "dark");
   element.classList.toggle("light", resolvedMode === "light");
-  element.dataset.themePreset = config.preset;
-  element.dataset.themeMode = resolvedMode;
+  element.dataset["themePreset"] = config.preset;
+  element.dataset["themeMode"] = resolvedMode;
   element.setAttribute("data-we-blog-theme-scope", scopeId);
   const doc =
     options?.doc ??
@@ -370,7 +370,7 @@ function syncDocumentRootColorClasses(
     target.classList.toggle("dark", resolvedMode === "dark");
     target.classList.toggle("light", resolvedMode === "light");
     if (effectiveModeAttr !== undefined) {
-      target.dataset.weBlogThemeMode = effectiveModeAttr;
+      target.dataset["weBlogThemeMode"] = effectiveModeAttr;
     }
   }
 }
@@ -382,8 +382,8 @@ export function applySiteThemeToElement(element, config, options) {
   const styleId = options?.styleElementId ?? DEFAULT_SITE_CUSTOM_CSS_ELEMENT_ID;
   element.classList.toggle("dark", resolvedMode === "dark");
   element.classList.toggle("light", resolvedMode === "light");
-  element.dataset.weBlogTheme = normalized.activeThemeId;
-  element.dataset.weBlogThemeMode = effectiveMode;
+  element.dataset["weBlogTheme"] = normalized.activeThemeId;
+  element.dataset["weBlogThemeMode"] = effectiveMode;
   const doc = resolveDocumentOption(options?.doc);
   syncDocumentRootColorClasses(
     doc,

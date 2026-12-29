@@ -408,7 +408,7 @@ describe("we-blog: CMS 状態・UI コンパイル・下書き/画像/未知 fro
         "/contents/content/custom-site-theme.json",
       );
       expect("sha" in (putCalls[0]?.payload ?? {})).toBe(false);
-      expect(putCalls[0]?.payload.sha).toBeUndefined();
+      expect(putCalls[0]?.payload["sha"]).toBeUndefined();
       expect(cms.siteThemeSha).toBe("new-theme-sha-2");
       expect(cms.isSiteThemeDefault).toBe(false);
       cms.dispose();

@@ -36,11 +36,10 @@
       ? (sanitizeImageUrl(article.data.cover) ?? "")
       : "",
   );
-  const coverAlt = $derived(
-    typeof article.data.alt === "string" && article.data.alt.trim()
-      ? article.data.alt.trim()
-      : title,
-  );
+  const coverAlt = $derived.by(() => {
+    const rawAlt = article.data["alt"];
+    return typeof rawAlt === "string" && rawAlt.trim() ? rawAlt.trim() : title;
+  });
   const tags = $derived(
     Array.isArray(article.data.tags)
       ? article.data.tags.map((t) => String(t).trim()).filter(Boolean)
