@@ -8,7 +8,7 @@
         "beercss": "^5.0.4",
       },
       "devDependencies": {
-        "@ankred/toolkit-dev": "^1.6.0",
+        "@ankred/toolkit-dev": "^1.6.1",
         "@types/bun": "^1.5.0",
         "knip": "^6.58.0",
         "svelte": "^5.63.0",
@@ -24,7 +24,7 @@
     },
   },
   "packages": {
-    "@ankred/toolkit-dev": ["@ankred/toolkit-dev@1.6.0", "", { "dependencies": { "@typescript-eslint/parser": "^8.79.0", "eslint-plugin-svelte": "^3.25.0", "svelte-eslint-parser": "^1.13.0", "typescript": "^6.0.3" }, "bin": { "ank-dev": "cli.ts", "ank-fmt": "src/fmt.ts", "ank-check": "src/check.ts", "ank-files": "src/files.ts", "ank-verify": "src/verify.ts", "ank-release": "src/release.ts", "toolkit-dev": "cli.ts", "ank-changelog": "src/changelog.ts", "ank-ci-release": "src/ciRelease.ts", "ank-architecture": "src/architecture.ts", "ank-release-notes": "src/releaseNotes.ts" } }, "sha512-2aV3EWlRo2g+rIq+GJqWiJ4CWIW4dT+ujjYFyjkHcJX2GrT/xFY6Dd0GqtxDxYuHjTtxb0IpxSUYCeeokfIyzw=="],
+    "@ankred/toolkit-dev": ["@ankred/toolkit-dev@1.6.1", "", { "dependencies": { "@typescript-eslint/parser": "^8.79.0", "eslint-plugin-svelte": "^3.25.0", "svelte-eslint-parser": "^1.13.0", "typescript": "^6.0.3" }, "bin": { "ank-dev": "cli.ts", "ank-fmt": "src/fmt.ts", "ank-check": "src/check.ts", "ank-files": "src/files.ts", "ank-verify": "src/verify.ts", "ank-release": "src/release.ts", "toolkit-dev": "cli.ts", "ank-changelog": "src/changelog.ts", "ank-ci-release": "src/ciRelease.ts", "ank-architecture": "src/architecture.ts", "ank-release-notes": "src/releaseNotes.ts" } }, "sha512-monI9tKwyDJaW3d06Jx7N2YpLxv+2tUBaU+BF0xJWU8WcN/oyPjlnWGgE8St8/89IHXjRYcBERb/JDkfllqx8g=="],
 
     "@astrojs/compiler-binding": ["@astrojs/compiler-binding@0.6.0", "", { "optionalDependencies": { "@astrojs/compiler-binding-android-arm64": "0.6.0", "@astrojs/compiler-binding-darwin-arm64": "0.6.0", "@astrojs/compiler-binding-darwin-x64": "0.6.0", "@astrojs/compiler-binding-linux-arm64-gnu": "0.6.0", "@astrojs/compiler-binding-linux-arm64-musl": "0.6.0", "@astrojs/compiler-binding-linux-x64-gnu": "0.6.0", "@astrojs/compiler-binding-linux-x64-musl": "0.6.0", "@astrojs/compiler-binding-wasm32-wasi": "0.6.0", "@astrojs/compiler-binding-win32-arm64-msvc": "0.6.0", "@astrojs/compiler-binding-win32-x64-msvc": "0.6.0" } }, "sha512-csYKhihkwCtFzFO6K26sGWUYSCogtvfsIX0L19gh8JiESFXI3iZS1ePF8z9ZJBfWBMDP8eXvASqHysRzM4rvOg=="],
 
