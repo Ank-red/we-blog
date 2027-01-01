@@ -19,11 +19,6 @@
     "noUncheckedSideEffectImports": true,
     "noUnusedLocals": true,
     "noUnusedParameters": true,
-    "paths": {
-      "@ankred/toolkit-dev/packageVerify": [
-        "./scripts/toolkitDevPackageVerify.d.ts"
-      ]
-    },
     "skipLibCheck": true,
     "strict": true,
     "target": "ESNext",
