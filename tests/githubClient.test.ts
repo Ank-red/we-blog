@@ -285,8 +285,8 @@ describe("we-blog: githubClient API operations", () => {
 
     expect(updated.ok).toBe(true);
     expect(updated.sha).toBe("new-sha-222");
-    expect(capturedBody.sha).toBe("old-sha-111");
-    expect(capturedBody.branch).toBe("prime");
+    expect(capturedBody["sha"]).toBe("old-sha-111");
+    expect(capturedBody["branch"]).toBe("prime");
     expect(capturedUrl).toContain(
       "/contents/content/article/%E6%97%A5%E6%9C%AC%E8%AA%9E%E3%82%B9%E3%83%A9%E3%82%B0.md",
     );
@@ -337,8 +337,8 @@ describe("we-blog: githubClient API operations", () => {
     );
     expect(deleted.ok).toBe(true);
     expect(capturedMethod).toBe("DELETE");
-    expect(capturedBody.sha).toBe("sha-delete-1");
-    expect(capturedBody.branch).toBe("prime");
+    expect(capturedBody["sha"]).toBe("sha-delete-1");
+    expect(capturedBody["branch"]).toBe("prime");
   });
 
   test("uploadImage がバイナリを Base64 送信し Markdown 用パスを返す", async () => {
@@ -375,7 +375,7 @@ describe("we-blog: githubClient API operations", () => {
     expect(uploaded.ok).toBe(true);
     expect(uploaded.markdownPath).toBe("/images/スクリーンショット 1.png");
     expect(uploaded.sha).toBe("img-sha-1");
-    expect(capturedBody.content).toBe("iVBORw==");
+    expect(capturedBody["content"]).toBe("iVBORw==");
     expect(capturedUrl).toContain(
       "/contents/public/images/%E3%82%B9%E3%82%AF%E3%83%AA%E3%83%BC%E3%83%B3%E3%82%B7%E3%83%A7%E3%83%83%E3%83%88%201.png",
     );
@@ -500,12 +500,12 @@ describe("we-blog: githubClient API operations", () => {
     expect(capturedUrl).toBe(
       "https://api.github.com/repos/Ank-red/sample-blog/contents/content/site-theme.json",
     );
-    expect(capturedBody.sha).toBe("theme-sha-1");
-    expect(capturedBody.branch).toBe("prime");
-    expect(capturedBody.message).toBe("Change: サイトテーマ更新");
+    expect(capturedBody["sha"]).toBe("theme-sha-1");
+    expect(capturedBody["branch"]).toBe("prime");
+    expect(capturedBody["message"]).toBe("Change: サイトテーマ更新");
 
     const decodedJson = JSON.parse(
-      decodeBase64ToUtf8(String(capturedBody.content ?? "")),
+      decodeBase64ToUtf8(String(capturedBody["content"] ?? "")),
     ) as { activeThemeId: string; layout: { postsPerPage: number } };
     expect(decodedJson.activeThemeId).toBe("beercss-default");
     expect(decodedJson.layout.postsPerPage).toBe(12);

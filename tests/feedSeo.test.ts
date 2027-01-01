@@ -105,8 +105,8 @@ describe("we-blog: feedSeo", () => {
     expect(articleSeo.publishedTime).toBe("2026-12-07T00:00:00.000Z");
     expect(articleSeo.modifiedTime).toBe("2026-12-08T00:00:00.000Z");
     expect(articleSeo.jsonLd["@type"]).toBe("BlogPosting");
-    expect(articleSeo.jsonLd.headline).toBe('RSS & SEO "テスト" <記事>');
-    expect(articleSeo.jsonLd.keywords).toBe("RSS, SEO");
+    expect(articleSeo.jsonLd["headline"]).toBe('RSS & SEO "テスト" <記事>');
+    expect(articleSeo.jsonLd["keywords"]).toBe("RSS, SEO");
     expect(articleSeo.jsonLdJson).not.toContain("<");
     expect(articleSeo.jsonLdJson).not.toContain(">");
     expect(articleSeo.jsonLdJson).not.toContain("&");
@@ -153,7 +153,7 @@ describe("we-blog: feedSeo", () => {
     );
     expect(seo.ogImage).toBeUndefined();
     expect(seo.twitterImage).toBeUndefined();
-    expect(seo.jsonLd.image).toBeUndefined();
+    expect(seo.jsonLd["image"]).toBeUndefined();
     expect(seo.jsonLdJson).not.toContain("</script>");
     expect(seo.jsonLdJson).not.toContain("<");
     expect(seo.jsonLdJson).not.toContain(">");

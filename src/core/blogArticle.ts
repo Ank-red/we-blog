@@ -56,8 +56,9 @@ export function isDraftArticle(entry: WeBlogArticleEntry): boolean {
   ) {
     return true;
   }
-  if (rawDraft !== false && Array.isArray(entry.data.flags)) {
-    return entry.data.flags.some((flag) =>
+  const rawFlags = entry.data["flags"];
+  if (rawDraft !== false && Array.isArray(rawFlags)) {
+    return rawFlags.some((flag) =>
       UNPUBLISHED_FLAGS.has(String(flag).trim().toLowerCase()),
     );
   }

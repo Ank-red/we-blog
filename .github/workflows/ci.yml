@@ -89,6 +89,7 @@ jobs:
       - name: Tag, GitHub Release & npm Publish
         env:
           GH_TOKEN: ${{ github.token }}
+          INPUT_PRERELEASE: ${{ inputs.prerelease || 'auto' }}
         run: >-
-          bunx @ankred/toolkit-dev@latest ci-release --npm
-          --prerelease "${{ inputs.prerelease || 'auto' }}"
+          bunx @ankred/toolkit-dev ci-release --npm
+          --prerelease "$INPUT_PRERELEASE"

@@ -417,8 +417,8 @@ async function putArticleContent(context: {
     message: commitMessage,
     content: encodedContent,
   };
-  if (context.sha) payload.sha = context.sha;
-  if (context.branch) payload.branch = context.branch;
+  if (context.sha) payload["sha"] = context.sha;
+  if (context.branch) payload["branch"] = context.branch;
 
   try {
     const response = await context.fetchImpl(context.contentsUrl, {
@@ -573,7 +573,7 @@ export async function deleteArticleOp(
     sha: cleanSha,
   };
   if (repoConfig.branch?.trim()) {
-    payload.branch = repoConfig.branch.trim();
+    payload["branch"] = repoConfig.branch.trim();
   }
 
   const url = `https://api.github.com/repos/${encodeURIComponent(valid.owner)}/${encodeURIComponent(valid.repo)}/contents/${encodeGitHubPath(filePath)}`;

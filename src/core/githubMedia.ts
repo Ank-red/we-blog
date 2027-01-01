@@ -180,7 +180,7 @@ export async function uploadImageOp(
     message: commitMsg,
     content: encodeBytesToBase64(file.bytes),
   };
-  if (repoConfig.branch?.trim()) payload.branch = repoConfig.branch.trim();
+  if (repoConfig.branch?.trim()) payload["branch"] = repoConfig.branch.trim();
 
   const url = `https://api.github.com/repos/${encodeURIComponent(valid.owner)}/${encodeURIComponent(valid.repo)}/contents/${encodeGitHubPath(filePath)}`;
 
@@ -394,8 +394,8 @@ export async function saveSiteThemeConfigOp(
     message: commitMessage,
     content: encodeUtf8ToBase64(serialized),
   };
-  if (sha) payload.sha = sha;
-  if (repoConfig.branch?.trim()) payload.branch = repoConfig.branch.trim();
+  if (sha) payload["sha"] = sha;
+  if (repoConfig.branch?.trim()) payload["branch"] = repoConfig.branch.trim();
 
   const url = `https://api.github.com/repos/${encodeURIComponent(valid.owner)}/${encodeURIComponent(valid.repo)}/contents/${encodeGitHubPath(filePath)}`;
 

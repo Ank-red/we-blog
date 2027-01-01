@@ -67,7 +67,7 @@ describe("we-blog: CMS 状態・UI コンパイル・下書き/画像/未知 fro
     cms.body = "自動保存される本文";
     cms.scheduleDraftAutoSave();
 
-    await new Promise((r) => setTimeout(r, 40));
+    await Bun.sleep(40);
 
     const savedJson = storage.getItem(DEFAULT_DRAFT_STORAGE_KEY) ?? "";
     expect(savedJson).toContain("下書き中のタイトル");
@@ -408,7 +408,7 @@ describe("we-blog: CMS 状態・UI コンパイル・下書き/画像/未知 fro
         "/contents/content/custom-site-theme.json",
       );
       expect("sha" in (putCalls[0]?.payload ?? {})).toBe(false);
-      expect(putCalls[0]?.payload.sha).toBeUndefined();
+      expect(putCalls[0]?.payload["sha"]).toBeUndefined();
       expect(cms.siteThemeSha).toBe("new-theme-sha-2");
       expect(cms.isSiteThemeDefault).toBe(false);
       cms.dispose();

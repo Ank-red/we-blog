@@ -266,13 +266,13 @@ function buildBlogPostingJsonLd(params: {
     },
     inLanguage: params.inLanguage,
   };
-  if (params.publishedTime) jsonLd.datePublished = params.publishedTime;
-  if (params.modifiedTime) jsonLd.dateModified = params.modifiedTime;
-  if (params.resolvedImage) jsonLd.image = [params.resolvedImage];
+  if (params.publishedTime) jsonLd["datePublished"] = params.publishedTime;
+  if (params.modifiedTime) jsonLd["dateModified"] = params.modifiedTime;
+  if (params.resolvedImage) jsonLd["image"] = [params.resolvedImage];
   if (params.authorName) {
-    jsonLd.author = { "@type": "Person", name: params.authorName };
+    jsonLd["author"] = { "@type": "Person", name: params.authorName };
   }
-  if (params.tags.length > 0) jsonLd.keywords = params.tags.join(", ");
+  if (params.tags.length > 0) jsonLd["keywords"] = params.tags.join(", ");
   return jsonLd;
 }
 
